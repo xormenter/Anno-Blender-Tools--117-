@@ -11,11 +11,10 @@ import logging
 import random
 from pathlib import Path
 
-from anno117_tools.core.tagtree.tag_reader import read_tree
-
 from anno117_tools.core.domain.asset_document import FloatStyle
 from anno117_tools.core.tagtree.number_formatter import float_text_matches, parse_float
 from anno117_tools.core.tagtree.tag_node import TagNode
+from anno117_tools.core.tagtree.tag_reader import read_tree
 
 log = logging.getLogger("number_style_report")
 EXTENSIONS = {".cfg", ".ifo", ".fc"}

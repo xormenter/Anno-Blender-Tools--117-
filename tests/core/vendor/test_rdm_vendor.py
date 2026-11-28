@@ -172,6 +172,8 @@ def test_corpus_byte_identical() -> None:
     )
     assert spec and spec.loader
     tool = importlib.util.module_from_spec(spec)
+    import sys
+    sys.modules[spec.name] = tool
     spec.loader.exec_module(tool)
     files = tool.list_rdms(Path(os.environ["ANNO117_GAME_DIR"]))
     outcomes = []
