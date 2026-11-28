@@ -1,0 +1,15 @@
+# Hand-picked data paths always checked by tools/roundtrip_corpus.py (relative to the game folder).
+# One file per ConfigType (several share a file), plus special cases.
+data/base/graphics/skins/skin_05_white/roman/units/ships/flagship_01/flagship_01.cfg  # ANIMATION BONELINK COLOR FILE ORIENTATION PARTICLE RENDERFLAG SEQUENCE VISIBILITY, ';' tags
+data/shared/base/graphics/skins/skin_02_moss/celtic/buildings/residences/residence_tier03_02/residence_tier03_02_skin_02.cfg  # ANIMATION_TRANSFORM DAYNIGHT LIGHT
+shared/base/graphics/roman/buildings/ornaments/twitchdrops/flagpole_01/flagpole_01.cfg  # CLOTH COLLISION
+data/base/graphics/library/effects/fire/fire_roof_damage_01.cfg  # DAMAGE_TRANSFORM
+data/base/graphics/roman_celtic/buildings/residences/residence_tier02_estate04/residence_tier02_estate04.cfg  # DECAL
+data/base/graphics/celtic/units/inhabitants/special/parade/residents/residents_confetti_01.cfg  # DISTANCESCALE_TRANSFORM
+shared/base/graphics/library/modular_level_kits/generic/generic_platforms/platform_wooden_06.cfg  # MAIN MODEL MATERIAL
+data/dlc01/graphics/library/effects/smoke/smoke_volcano_rock_02.cfg  # OBJECTLINK_TRANSFORM
+data/base/graphics/skins/skin_01_caeso/roman/buildings/residences/residence_tier01_estate03/residence_tier01_estate03_archway_skin_01.cfg  # FIXED6 floats
+data/cdlc03/graphics/roman/buildings/ornaments/water_statue_01/water_statue_01.cfg  # raw bytes in Name
+data/base/graphics/celtic/quest/units/voada_chariot/voada_chariot_combined_02.cfg  # dangling ModelID
+data/base/graphics/roman/buildings/harbor/shipyard/shipyard_heightmesh_01.ifo  # shipyard heightmap ifo
+data/base/graphics/library/modular_level_kits/valeria_island/valeria_temple_main_01.fc  # fc with splines
