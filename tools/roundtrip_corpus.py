@@ -10,11 +10,14 @@ Sampling is stratified by top folder (data/base, data/dlc01, ..., shared) and se
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import os
 import random
 import re
+import subprocess
 import sys
+import tempfile
 import time
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
@@ -124,7 +127,7 @@ def read_fixed(path: Path | None) -> list[str]:
 def render_report(results: dict[str, list[FileResult]], args: argparse.Namespace) -> str:
     """Markdown report: totals per type, raw stats, grouped differences, slowest and rawest files."""
     out = ["# Core round-trip corpus report", ""]
-    out.append(f"game `{args.game}`, sample {args.sample}/type, seed {args.seed}, mode core-only")
+    out.append(f"game `{args.game}`, sample {args.sample}/type, seed {args.seed}, mode {MODE[args.blender]}")
     out.append("")
     out.append("| type | files | IDENTICAL | EQUIVALENT | DIFFERENT | ERROR | SKIPPED | total s | max s |")
     out.append("|---|---|---|---|---|---|---|---|---|")
@@ -178,6 +181,60 @@ def render_report(results: dict[str, list[FileResult]], args: argparse.Namespace
     return "\n".join(out) + "\n"
 
 
+MODE = {True: "blender", False: "core-only"}
+BLENDER_EXE = Path("C:/Program Files/Blender Foundation/Blender 5.3/blender.exe")
+WORKER = Path(__file__).with_name("blender_roundtrip_worker.py")
+
+
+def run_blender(args: argparse.Namespace, cfgs: list[str]) -> dict[str, list[FileResult]]:
+    """Run the worker per batch of cfgs; rows are grouped by file kind (cfg / ifo / fc / forced)."""
+    results: dict[str, list[FileResult]] = defaultdict(list)
+    forced_left = args.force_rdm
+    with tempfile.TemporaryDirectory(prefix="anno_corpus_") as tmp:
+        for number in range(0, len(cfgs), args.batch_size):
+            batch = cfgs[number : number + args.batch_size]
+            listing, out = Path(tmp) / f"b{number}.txt", Path(tmp) / f"b{number}.json"
+            listing.write_text(chr(10).join(batch), encoding="utf-8")
+            cmd = [str(args.blender_exe), "-b", "--factory-startup", "--python-exit-code", "1", "-P", str(WORKER), "--"]
+            cmd += [
+                "--list",
+                str(listing),
+                "--out",
+                str(out),
+                "--game",
+                str(args.game),
+                "--force-rdm",
+                str(forced_left),
+            ]
+            done = subprocess.run(cmd, capture_output=True, text=True, check=False)
+            if not out.is_file():
+                tail = (done.stdout + done.stderr)[-300:].replace(chr(10), " ")
+                for rel in batch:
+                    results["cfg"].append(
+                        FileResult(rel, "ERROR", 0.0, error=f"worker crashed (exit {done.returncode}): {tail}")
+                    )
+                continue
+            for row in json.loads(out.read_text(encoding="utf-8")):
+                if row["kind"] == "forced" and row["level"] != "SKIPPED":
+                    forced_left -= 1
+                results[row["kind"]].append(
+                    FileResult(
+                        row["path"], row["level"], row["seconds"], differences=row["differences"], error=row["error"]
+                    )
+                )
+                if row.get("rdm_written"):
+                    results["rdm-written"].append(
+                        FileResult(
+                            row["path"],
+                            "DIFFERENT",
+                            0.0,
+                            error=f"{row['rdm_written']} rdm written for unchanged meshes",
+                        )
+                    )
+            log.info("batch %d..%d done", number, number + len(batch))
+    return dict(results)
+
+
 def main(argv: list[str] | None = None) -> int:
     """Entry point; returns 0 when every checked file is IDENTICAL or EQUIVALENT (skipped files are ignored)."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -187,7 +244,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--seed", type=int, default=117)
     parser.add_argument("--fixed-list", type=Path, default=None)
     parser.add_argument("--report", type=Path, default=None)
-    parser.add_argument("--core-only", action="store_true", help="the only mode for now (T41 adds Blender)")
+    parser.add_argument("--core-only", action="store_true", help="core codec only (default)")
+    parser.add_argument("--blender", action="store_true", help="import + export through headless Blender")
+    parser.add_argument("--batch-size", type=int, default=25, help="cfgs per Blender process")
+    parser.add_argument("--force-rdm", type=int, default=0, help="Blender mode: forced rdm re-exports")
+    parser.add_argument("--blender-exe", type=Path, default=BLENDER_EXE)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     logging.getLogger("anno117_tools").setLevel(logging.ERROR)
@@ -198,6 +259,26 @@ def main(argv: list[str] | None = None) -> int:
     fixed = read_fixed(args.fixed_list)
     results: dict[str, list[FileResult]] = {}
     failed = False
+    if args.blender:
+        cfgs: dict[str, None] = {}
+        for ext in sorted(exts):
+            picked = stratified_sample(found[ext], args.sample, rng)
+            extra = [p for p in fixed if p.lower().endswith("." + ext) and (args.game / p).exists()]
+            for rel in extra + picked:
+                owner = rel.rsplit(".", 1)[0] + ".cfg"
+                if (args.game / owner).is_file():
+                    cfgs[owner] = None
+        results = run_blender(args, list(cfgs))
+        for ext, rows in results.items():
+            levels = Counter(row.level for row in rows)
+            failed = failed or bool(levels.get("DIFFERENT") or levels.get("ERROR"))
+            log.info("%s: %d files %s", ext, len(rows), dict(levels))
+        report = render_report(results, args)
+        if args.report is not None:
+            args.report.write_text(report, encoding="utf-8")
+        else:
+            sys.stdout.write(report)
+        return 1 if failed else 0
     for ext in sorted(exts):
         picked = stratified_sample(found[ext], args.sample, rng)
         extra = [p for p in fixed if p.lower().endswith("." + ext) and p not in picked and (args.game / p).exists()]
