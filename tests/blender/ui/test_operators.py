@@ -116,6 +116,9 @@ def test_new_asset_with_groups_and_all_parts_exports(env: Env, tmp_path: Path) -
     first_id = int(bpy.context.active_object.anno.element.fields["Id"].int_value)
     assert bpy.ops.anno.add_dummy() == {"FINISHED"}
     assert int(bpy.context.active_object.anno.element.fields["Id"].int_value) == first_id + 1
+    bpy.context.active_object.anno.element.fields[
+        "Name"
+    ].string_value = "Dummy2"  # fc.duplicate_dummy_name blocks export
     assert bpy.ops.anno.add_ifo_box(box_type="IFO_HitBox") == {"FINISHED"}
     assert bpy.ops.anno.add_ifo_polygon(polygon_type="IFO_QuayArea") == {"FINISHED"}
 
