@@ -16,6 +16,7 @@ from ...core.geometry.coordinate_system import COORD_VERSION
 from ...core.infra.text_escape import escape, unescape
 from ...core.validation.issue import Severity
 from .. import kinds
+from .bone_link import apply_bone_link, find_bone_link
 from .new_elements import new_main_element
 
 if TYPE_CHECKING:
@@ -69,6 +70,7 @@ class AssetMapper:
         ctx.store(main, root.anno.element, skip_lists=self.MAIN_OBJECT_LISTS)
         ctx.objects_by_uid[main.uid] = root
         ctx.build_children(main, root, lists)
+        self._link_bones(main, lists, ctx)
 
         if asset.info is not None:
             props.info_float_style = asset.info.float_style.value
@@ -77,6 +79,21 @@ class AssetMapper:
             props.fc_float_style = asset.feedback.float_style.value
             ctx.mappers.get("FC_FILE").build(asset.feedback.root, root, ctx)
         return root
+
+    @staticmethod
+    def _link_bones(main: Element, lists: tuple[str, ...], ctx: BuildContext) -> None:
+        """Post-build hook (T28): parent every part with a BONELINK_TRANSFORM to its bone."""
+        models = [ctx.objects_by_uid.get(item.uid) for item in main.items("Models")]
+        for key in lists:
+            for item in main.items(key):
+                obj = ctx.objects_by_uid.get(item.uid)
+                if obj is None or find_bone_link(item) is None:
+                    continue
+                try:
+                    apply_bone_link(obj, item, models, ctx)
+                except Exception:
+                    log.exception("bone link of %s failed", item.uid)
+                    ctx.add_issue(Severity.WARNING, "bonelink.failed", f"Bone link of {obj.name} failed", uid=item.uid)
 
     def extract_asset(self, root: bpy.types.Object, ctx: ExtractContext) -> ModelAsset:
         """Rebuild the ModelAsset from the scene tree below ``root``. Failures raise (export is blocked)."""
