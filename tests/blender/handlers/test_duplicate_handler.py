@@ -1,0 +1,120 @@
+"""Duplicate handler: fresh uids and pointer remapping for Shift+D copies."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from typing import Any
+
+import bpy
+import pytest
+
+from anno117_tools.bridge import kinds
+from anno117_tools.bridge.handlers import duplicate_handler
+from anno117_tools.bridge.handlers.duplicate_handler import DuplicateWatcher
+
+
+def make_part(name: str, uid: str, kind: str = kinds.MODEL) -> Any:
+    obj = bpy.data.objects.new(name, None)
+    bpy.context.scene.collection.objects.link(obj)
+    obj.anno.kind = kind
+    obj.anno.element.spec = "MODEL"
+    obj.anno.element.uid = uid
+    return obj
+
+
+def add_ref(owner: Any, target: Any, sub: bool = False) -> Any:
+    data = owner.anno.element
+    if sub:
+        data = owner.anno.element.sub_elements.add()
+        data.spec = "SEQUENCE_TRACK"
+        data.uid = f"sub-{owner.name}"
+    item = data.fields.add()
+    item.name = "Target"
+    item.ref_object = target
+    return item
+
+
+@pytest.fixture
+def cleanup() -> Iterator[None]:
+    before = set(bpy.data.objects.keys())
+    yield
+    for obj in [o for o in bpy.data.objects if o.name not in before]:
+        bpy.data.objects.remove(obj)
+
+
+def test_blender_native_duplicate_behaviour(cleanup: None) -> None:
+    """Records what bpy.ops.object.duplicate does by itself (results are in the T32 report)."""
+    duplicate_handler.unregister_extra()  # observe Blender alone
+    a, b = make_part("nat_a", "ua"), make_part("nat_b", "ub")
+    add_ref(a, b)
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in (a, b):
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = a
+    bpy.ops.object.duplicate()
+    a2 = bpy.data.objects["nat_a.001"]
+    print("NATIVE uid copied:", a2.anno.element.uid, "ref target:", a2.anno.element.fields[0].ref_object.name)
+    assert a2.anno.element.uid == "ua"  # Blender copies the uid string: fresh uids are needed
+    assert a2.anno.element.fields[0].ref_object is not None
+    duplicate_handler.register_extra()
+
+
+def test_watcher_fixes_duplicates_and_remaps(cleanup: None) -> None:
+    a, b = make_part("w_a", "ua"), make_part("w_b", "ub")
+    add_ref(a, b)
+    watcher = DuplicateWatcher()
+    watcher.check(force=True)
+    a2, b2 = a.copy(), b.copy()
+    for obj in (a2, b2):
+        bpy.context.scene.collection.objects.link(obj)
+    assert watcher.check() == 2
+    assert a.anno.element.uid == "ua" and b.anno.element.uid == "ub"
+    assert a2.anno.element.uid not in ("ua", "ub", "") and a2.anno.element.uid != b2.anno.element.uid
+    assert a2.anno.element.fields[0].ref_object == b2
+    assert a.anno.element.fields[0].ref_object == b
+    assert watcher.check() == 0
+
+
+def test_duplicate_model_keeps_track_pointing_at_original(cleanup: None) -> None:
+    root = make_part("seq_root", "ur", kinds.ASSET)
+    model = make_part("seq_model", "um")
+    track = add_ref(root, model, sub=True)
+    root_sub_uid = root.anno.element.sub_elements[0].uid
+    watcher = DuplicateWatcher()
+    watcher.check(force=True)
+    model2 = model.copy()
+    bpy.context.scene.collection.objects.link(model2)
+    assert watcher.check() == 1
+    assert model2.anno.element.uid != "um"
+    assert track.ref_object == model
+    assert root.anno.element.sub_elements[0].uid == root_sub_uid
+
+
+def test_copies_get_fresh_sub_uids(cleanup: None) -> None:
+    a = make_part("s_a", "ua")
+    b = make_part("s_b", "ub")
+    add_ref(a, b, sub=True)
+    watcher = DuplicateWatcher()
+    watcher.check(force=True)
+    a2 = a.copy()
+    bpy.context.scene.collection.objects.link(a2)
+    watcher.check()
+    assert a2.anno.element.sub_elements[0].uid != a.anno.element.sub_elements[0].uid
+
+
+def test_unseen_duplicates_use_name_suffix_after_load(cleanup: None) -> None:
+    a = make_part("l_a", "ux")
+    a2 = make_part("l_a.001", "ux")
+    DuplicateWatcher().check(force=True)
+    assert a.anno.element.uid == "ux"
+    assert a2.anno.element.uid != "ux"
+
+
+def test_register_extra_is_idempotent() -> None:
+    duplicate_handler.register_extra()
+    duplicate_handler.register_extra()
+    handlers = bpy.app.handlers.depsgraph_update_post
+    assert sum(1 for h in handlers if getattr(h, "_anno_duplicate_handler", False)) == 1
+    duplicate_handler.unregister_extra()
+    assert not any(getattr(h, "_anno_duplicate_handler", False) for h in handlers)
+    assert not any(getattr(h, "_anno_duplicate_handler", False) for h in bpy.app.handlers.load_post)
