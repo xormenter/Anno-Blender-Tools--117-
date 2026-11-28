@@ -49,3 +49,32 @@ def test_build_25_vanilla_props(tmp_path: Path) -> None:
         sys.stderr.write(f"  FAILED {DataPath(path.text).text}: {entry.error if entry else ''}\n")
     assert len(built) >= 20
     index.close()
+
+
+def test_warm_import_of_a_vanilla_building_with_sub_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Import a random vanilla cfg that has FILE parts twice: the second (warm cache) import is timed (target < 3 s)."""
+    import time
+
+    import bpy
+
+    from anno117_tools.bridge.services.import_service import ImportService
+
+    assert GAME is not None
+    fs = LayeredFileSystem([DirectorySource(Path(GAME), "game")])
+    pool = [p for p in fs.iter_files(None, ".cfg") if "/buildings/" in p.key]
+    rng = random.Random(38)
+    rng.shuffle(pool)
+    chosen = next((p for p in pool[:200] if b"<Files>" in fs.read(p)), None)
+    if chosen is None:
+        pytest.skip("no sampled building has sub-files")
+    monkeypatch.setenv("ANNO117_GAME_DIR", GAME)
+    monkeypatch.setenv("ANNO117_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setenv("ANNO117_WORKERS", "1")
+    service = ImportService(bpy.context)
+    started = time.perf_counter()
+    service.import_now(chosen)
+    cold = time.perf_counter() - started
+    started = time.perf_counter()
+    service.import_now(chosen)
+    warm = time.perf_counter() - started
+    print(f"\n{chosen.text}: cold {cold:.1f} s, warm {warm:.2f} s")

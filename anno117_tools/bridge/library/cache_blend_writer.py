@@ -24,7 +24,7 @@ from .. import kinds
 from ..mapping.build_context import SubFileProvider
 from ..services.import_service import ImportService
 from ..services.project_service import ProjectService
-from .cache_sub_file_provider import cache_blend_path
+from .library_linker import cache_blend_path
 
 if TYPE_CHECKING:
     from bpy.types import Collection, Context, Object, Scene
@@ -138,7 +138,7 @@ def write_cache_blend(
     tag_tuple = tuple(tags) if tags is not None else tags_for(data_path)
     try:
         project = _GraphicsOnlyProject(context, settings, fs)
-        ImportService(context, project).import_now(data_path, collection=collection)
+        ImportService(context, project, ensure_library=False).import_now(data_path, collection=collection)
         issues.extend(_scene_issues(scene))
         issues.extend(_link_sub_files(collection, sub_files, data_path))
         _mark_asset(collection, data_path, tag_tuple)

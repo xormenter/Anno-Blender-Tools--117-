@@ -17,6 +17,7 @@ from ...core.domain.data_path import DataPath
 from ...core.domain.element import Element
 from ...core.errors import AnnoError
 from ...core.geometry.rdm_mesh_reader import read_rdm_meshes
+from ...core.library.library_index import LibraryIndex, bulk_stats
 from ...core.schema.field_spec import FieldKind
 from ...core.schema.schema_registry import SchemaRegistry
 from ...core.validation.issue import Issue, Severity
@@ -26,6 +27,7 @@ from ...core.vfs.path_resolver import lod_paths, model_path_candidates, relative
 from ..jobs.job import CancelToken, Job, JobGenerator, PhaseTimings, Progress
 from ..jobs.job_runner import run_blocking
 from ..jobs.worker_pool import WorkerPool
+from ..library.library_linker import LibraryLinker, open_library
 from ..mapping.asset_mapper import AssetMapper
 from ..mapping.build_context import BuildContext
 from .project_service import ProjectService
@@ -46,14 +48,19 @@ class _ImportState:
     collection: Collection | None
     ctx: BuildContext | None = None
     pool: WorkerPool | None = None
+    token: CancelToken | None = None
+    linker: LibraryLinker | None = None
+    library_index: LibraryIndex | None = None
+    keep_index: bool = False  # a queued build job still needs the index after the import
     issues: list[Issue] = field(default_factory=list)
 
 
 class ImportService:
     """Builds the import job. Orchestration only: parsing, mapping and validation live in core and the mappers."""
 
-    def __init__(self, context: Context, project: ProjectService | None = None) -> None:
+    def __init__(self, context: Context, project: ProjectService | None = None, *, ensure_library: bool = True) -> None:
         self.context = context
+        self.ensure_library = ensure_library  # False in library workers: they link sub-files themselves
         self.project = project or ProjectService(context)
 
     def needs_confirmation(self, cfg_file: Path | DataPath) -> bool:
@@ -84,6 +91,7 @@ class ImportService:
 
     def _run(self, token: CancelToken, st: _ImportState) -> JobGenerator:
         timings = PhaseTimings()
+        st.token = token
         try:
             root = yield from self._phases(st, timings)
         except Exception as exc:
@@ -94,6 +102,8 @@ class ImportService:
         finally:
             if st.pool is not None:
                 st.pool.shutdown()
+            if st.library_index is not None and not st.keep_index:
+                st.library_index.close()
         timings.mark(None)
         log.info("%s", timings.table(f"import {st.cfg_file}"))
         return root
@@ -114,6 +124,10 @@ class ImportService:
         timings.mark("gather")
         rdm_paths = self._gather_rdms(asset, registry, fs)
 
+        yield Progress("ensure-lib", 0.22)
+        timings.mark("ensure-lib")
+        yield from self._ensure_lib(st, asset)
+
         yield Progress("prefetch", 0.25, f"{len(rdm_paths)} models")
         timings.mark("prefetch")
         prefetched = yield from self._prefetch(st, rdm_paths, fs)
@@ -128,6 +142,7 @@ class ImportService:
             settings=self.project.settings,
             collection=collection,
             prefetched=prefetched,
+            sub_files=st.linker,
         )
         st.ctx = ctx
         if st.collection is None:
@@ -143,6 +158,8 @@ class ImportService:
         assert self.context.view_layer is not None
         self.context.view_layer.update()
         self._select(root)
+        if st.linker is not None:
+            st.keep_index = st.linker.start_queued_builds(self.context)
         self.project.store_issues([*st.issues, *ctx.issues])
         yield Progress("done", 1.0)
         return root
@@ -182,6 +199,40 @@ class ImportService:
                     break
         return list(found)
 
+    def _ensure_lib(self, st: _ImportState, asset: ModelAsset) -> Any:
+        """Phase ensure-lib (03 §2 step 5): build the sub-files (FILE cfgs) the library does not have yet.
+
+        Waits for the build job inside this job. Any failure only leaves the FILE objects as placeholders.
+        """
+        settings = self.project.settings
+        paths = _collect_file_paths(asset.graphics.root)
+        if not self.ensure_library or settings.game_dir is None or not paths:
+            return
+        try:
+            index, service = open_library(settings)
+            st.library_index = index
+            st.linker = LibraryLinker(settings, index, service)
+            if index.count() == 0:
+                game_fs = LayeredFileSystem([DirectorySource(settings.game_dir, "game")])
+                found, stats = bulk_stats(game_fs)
+                index.refresh(game_fs, found, stats)
+            known = [p for p in paths if index.get(p) is not None]
+            if not known:
+                return
+            job = service.ensure_built(known)
+            while not job.done:
+                if st.token is not None and st.token.cancelled:
+                    job.cancel()
+                    return
+                progress = job.step()
+                if progress is not None:
+                    yield Progress("ensure-lib", 0.22, progress.message)
+            if job.error is not None:
+                raise job.error
+        except Exception as exc:
+            log.exception("library build for the sub-files of %s failed", st.cfg_file)
+            st.issues.append(Issue(Severity.WARNING, "library.build_failed", str(exc), path=str(st.cfg_file)))
+
     def _prefetch(self, st: _ImportState, paths: list[DataPath], fs: LayeredFileSystem) -> Any:
         """Read and decode every rdm on the pool. A failing one becomes an issue; the mapper shows a placeholder."""
         assert st.pool is not None
@@ -217,6 +268,20 @@ class ImportService:
             st.pool.shutdown()
         if st.ctx is not None:
             st.ctx.remove_created()
+
+
+def _collect_file_paths(element: Element) -> list[DataPath]:
+    """``FileName`` of every FILE element below ``element`` (each cfg once)."""
+    found: dict[DataPath, None] = {}
+    if element.spec == "FILE":
+        name = element.value("FileName")
+        if isinstance(name, str) and name:
+            found.setdefault(DataPath.of(name))
+    for child_list in element.lists:
+        for child in child_list.items:
+            for path in _collect_file_paths(child):
+                found.setdefault(path)
+    return list(found)
 
 
 def _collect_paths(element: Element, registry: SchemaRegistry, out: dict[str, None]) -> None:
