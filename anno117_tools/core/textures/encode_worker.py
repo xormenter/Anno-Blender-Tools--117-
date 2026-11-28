@@ -9,9 +9,7 @@ otherwise leaves multiprocessing's default. Pixels travel as arrays or as ``.npy
 from __future__ import annotations
 
 import logging
-import multiprocessing
 import sys
-from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -84,6 +82,9 @@ def run_jobs(jobs: list[TextureJob], max_workers: int) -> list[JobResult]:
     """Run jobs, results in the order of ``jobs``. ``max_workers <= 1`` runs in this process."""
     if max_workers <= 1 or len(jobs) <= 1:
         return [_safe(j) for j in jobs]
+    import multiprocessing  # lazy: keeps add-on registration fast
+    from concurrent.futures import ProcessPoolExecutor
+
     ctx = multiprocessing.get_context("spawn")
     if Path(sys.executable).name.lower().startswith("python"):
         ctx.set_executable(sys.executable)

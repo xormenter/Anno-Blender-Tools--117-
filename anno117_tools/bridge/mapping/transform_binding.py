@@ -70,17 +70,28 @@ def _f32(value: float) -> float:
     return float(np.float32(value))
 
 
+_NOISE = 4e-6
+
+
+def _near(a: float, b: float) -> bool:
+    """True when ``a`` and ``b`` differ by matrix-decomposition float noise only."""
+    return abs(a - b) <= _NOISE * max(1.0, abs(a), abs(b))
+
+
 def _set(item: Element, key: str, new: tuple[float, ...] | float, default: tuple[float, ...] | float) -> Element:
     old = item.field(key)
     rounded: tuple[float, ...] | float
     rounded = tuple(_f32(v) for v in new) if isinstance(new, tuple) else _f32(new)
     if old is None:
-        if rounded == default:
+        if isinstance(rounded, tuple) and isinstance(default, tuple):
+            if all(_near(a, b) for a, b in zip(rounded, default, strict=False)):
+                return item
+        elif not isinstance(rounded, tuple) and not isinstance(default, tuple) and _near(rounded, float(default)):
             return item
     elif isinstance(old.value, tuple) and isinstance(rounded, tuple):
-        if tuple(0.0 if c is None else _f32(c) for c in old.value) == rounded:
+        if all(_near(0.0 if c is None else float(c), r) for c, r in zip(old.value, rounded, strict=False)):
             return item
-    elif old.value == rounded:
+    elif isinstance(old.value, (int, float)) and not isinstance(rounded, tuple) and _near(float(old.value), rounded):
         return item
     return item.with_field(FieldValue(key, rounded))
 

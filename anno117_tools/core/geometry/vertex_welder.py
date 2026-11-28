@@ -24,6 +24,27 @@ def _key(q: F32) -> npt.NDArray[np.int32]:
     return flat.view(np.int32)
 
 
+def _unique_rows(keys: npt.NDArray[np.int32]) -> tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]]:
+    """(first occurrence index per unique row, inverse index per row).
+
+    Rows are hashed to 64 bit and uniqued on the hash (fast); the result is verified against the real rows and
+    falls back to the exact (slow) void-row unique on a hash collision.
+    """
+    with np.errstate(over="ignore"):
+        h = np.zeros(keys.shape[0], np.uint64)
+        mult = np.uint64(0x9E3779B97F4A7C15)
+        for j in range(keys.shape[1]):
+            h = (h ^ keys[:, j].astype(np.uint32).astype(np.uint64)) * mult
+            h ^= h >> np.uint64(29)
+    _, first, inverse = np.unique(h, return_index=True, return_inverse=True)
+    inverse = inverse.reshape(-1)
+    if np.array_equal(keys[first[inverse]], keys):
+        return first, inverse
+    void = keys.view(np.dtype((np.void, keys.shape[1] * 4))).reshape(keys.shape[0])
+    _, first, inverse = np.unique(void, return_index=True, return_inverse=True)
+    return first, inverse.reshape(-1)
+
+
 def weld(corners: CornerArrays, fmt: VertexFormat) -> MeshArrays:
     """Corners -> ``MeshArrays`` with unique vertices in order of first use and submeshes per material slot.
 
@@ -73,9 +94,7 @@ def weld(corners: CornerArrays, fmt: VertexFormat) -> MeshArrays:
             cols.append(_key(quantize_unorm(corners.vertex_weights[cv].astype(np.float32), els["W"].kind)))
 
     keys = np.ascontiguousarray(np.concatenate(cols, axis=1))
-    void = keys.view(np.dtype((np.void, keys.shape[1] * 4))).reshape(c)
-    _, first, inverse = np.unique(void, return_index=True, return_inverse=True)
-    inverse = inverse.reshape(-1)
+    first, inverse = _unique_rows(keys)
     rank = np.empty(first.shape[0], np.int64)  # unique id -> order of first use
     by_use = np.argsort(first, kind="stable")
     rank[by_use] = np.arange(first.shape[0])

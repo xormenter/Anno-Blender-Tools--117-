@@ -109,7 +109,7 @@ class ExportService:
 
         yield Progress("compute", 0.3)
         timings.mark("compute")
-        asset = bounds_step.compute_bounds(asset, ctx)
+        asset = bounds_step.compute_bounds(asset, ctx, str(root.anno.asset.source_hash))
 
         yield Progress("validate", 0.4)
         timings.mark("validate")

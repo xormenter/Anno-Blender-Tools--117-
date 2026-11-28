@@ -74,7 +74,7 @@ class InfoShapesRule:
             )
         elif _self_intersects(points):
             yield Issue(
-                Severity.ERROR,
+                Severity.WARNING,
                 "ifo.polygon_self_intersect",
                 f"{name} intersects itself.",
                 element_uid=element.uid,

@@ -65,6 +65,8 @@ class ExtractContext:
         self.issues: list[Issue] = []
         self.mesh_exports: list[MeshExport] = []
         self.image_exports: list[ImageExport] = []
+        # per mesh datablock (pointer): welded (arrays, vertex_format) of a changed mesh, or None when unchanged
+        self.mesh_cache: dict[int, tuple[MeshArrays, str] | None] = {}
         self._uid_by_ptr: dict[int, str] = {}
         self._claimed: set[str] = set()
 

@@ -334,6 +334,30 @@ def _aabb(element: Element, positions: Any) -> Element:
     return element
 
 
+def _changed_arrays(
+    obj: bpy.types.Object, mesh: bpy.types.Mesh, level: int, skinned: bool, ctx: ExtractContext, uid: str
+) -> tuple[MeshArrays, str] | None:
+    """Welded arrays and vertex format of ``mesh`` when it was edited since import, else None (once per mesh)."""
+    if skinned:
+        # Skinned meshes are never rewritten: compare the raw mesh (no armature pose) with the import hash.
+        if not mesh.anno.source_hash or baseline_hash(mesh) == mesh.anno.source_hash:
+            return None
+        ctx.add_issue(
+            Severity.ERROR,
+            "mesh.skinned_edit_unsupported",
+            f"{obj.name}: editing skinned meshes is not supported yet; the original rdm is kept",
+            uid=uid,
+        )
+        return None
+    corners = _corners(obj, mesh, ctx)
+    if mesh.anno.source_hash and change_hash(corners) == mesh.anno.source_hash:
+        return None
+    fmt_name = derive_vertex_format(
+        None, False, 0, len(corners.corner_colors), len(corners.corner_uvs), str(mesh.anno.vertex_format) or None
+    )
+    return weld(corners, VertexFormat.parse(fmt_name)), fmt_name
+
+
 def export_model_mesh(obj: bpy.types.Object, element: Element, ctx: ExtractContext) -> Element:
     """Add a ``MeshExport`` per changed LOD mesh and update ``FileName``/AABB; unchanged meshes add nothing."""
     uid = ctx.uid_of(obj)
@@ -342,23 +366,15 @@ def export_model_mesh(obj: bpy.types.Object, element: Element, ctx: ExtractConte
     for level, mesh, written in _targets(obj):
         if is_placeholder_mesh(mesh):
             continue
-        corners = _corners(obj, mesh, ctx)
-        if mesh.anno.source_hash and change_hash(corners) == mesh.anno.source_hash:
+        key = mesh.as_pointer()
+        if key not in ctx.mesh_cache:
+            ctx.mesh_cache[key] = _changed_arrays(obj, mesh, level, skinned, ctx, uid)
+        cached = ctx.mesh_cache[key]
+        if cached is None:
             continue
-        if skinned:
-            ctx.add_issue(
-                Severity.ERROR,
-                "mesh.skinned_edit_unsupported",
-                f"{obj.name}: editing skinned meshes is not supported yet; the original rdm is kept",
-                uid=uid,
-            )
-            continue
+        arrays, fmt_name = cached
         known = written or str(mesh.anno.data_path)
         path = _rdm_path(known) if known else _new_path(obj, mesh, level)
-        fmt_name = derive_vertex_format(
-            None, False, 0, len(corners.corner_colors), len(corners.corner_uvs), str(mesh.anno.vertex_format) or None
-        )
-        arrays = weld(corners, VertexFormat.parse(fmt_name))
         meta = unescape_text(str(mesh.anno.rdm_meta)) if mesh.anno.rdm_meta else ""
         if not any(e.data_path == path and e.mesh == mesh for e in ctx.mesh_exports):
             ctx.mesh_exports.append(MeshExport(path, arrays, fmt_name, mesh, meta))

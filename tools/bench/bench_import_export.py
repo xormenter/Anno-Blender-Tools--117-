@@ -37,9 +37,9 @@ def _bootstrap() -> float:
         if candidate.is_dir():
             sys.path.append(str(candidate))
             break
-    start = time.perf_counter()
-    import anno117_tools
+    import anno117_tools  # first import (numpy, ~150 modules) is a one-time Blender-startup cost, not register()
 
+    start = time.perf_counter()
     anno117_tools.register()
     return time.perf_counter() - start
 

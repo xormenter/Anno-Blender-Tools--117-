@@ -20,6 +20,7 @@ from ....core.domain.element import Element, FieldValue
 from ....core.domain.transform import Transform
 from ....core.geometry.bounds import Aabb, MainBounds, aabb_of_points, main_bounds, transform_aabb
 from ....core.geometry.quaternion import quat_to_matrix
+from ...mapping.bounds_inputs import bounds_inputs_hash
 from ...mapping.transform_binding import driving_index, transform_of
 
 if TYPE_CHECKING:
@@ -135,13 +136,15 @@ def update_main(main: Element, bounds: MainBounds, *, mesh_exported: bool) -> El
     return main
 
 
-def compute_bounds(asset: ModelAsset, ctx: ExtractContext) -> ModelAsset:
+def compute_bounds(asset: ModelAsset, ctx: ExtractContext, source_hash: str = "") -> ModelAsset:
     """Return the asset with up-to-date MAIN bounds; an asset without models/AABBs is returned unchanged."""
     root = asset.graphics.root
     mains = [m for m in root.items("Config") if m.spec == "MAIN"]
     if not mains:
         return asset
     main = mains[0]
+    if source_hash and not ctx.mesh_exports and bounds_inputs_hash(main) == source_hash:
+        return asset  # nothing the bounds depend on changed: keep the stored values byte for byte
     bounds = compute_main_bounds(main)
     if bounds is None:
         return asset

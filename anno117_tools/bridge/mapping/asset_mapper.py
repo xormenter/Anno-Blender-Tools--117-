@@ -17,6 +17,7 @@ from ...core.infra.text_escape import escape, unescape
 from ...core.validation.issue import Severity
 from .. import kinds
 from .bone_link import apply_bone_link, find_bone_link
+from .bounds_inputs import bounds_inputs_hash
 from .new_elements import new_main_element
 
 if TYPE_CHECKING:
@@ -67,6 +68,7 @@ class AssetMapper:
         else:
             ctx.store(cfg, props.cfg_root, skip_lists=("Config",))
         lists = tuple(key for key in self.MAIN_OBJECT_LISTS if main.has_list(key))
+        props.source_hash = bounds_inputs_hash(main)
         ctx.store(main, root.anno.element, skip_lists=self.MAIN_OBJECT_LISTS)
         ctx.objects_by_uid[main.uid] = root
         ctx.build_children(main, root, lists)
