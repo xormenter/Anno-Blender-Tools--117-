@@ -1,0 +1,399 @@
+{
+  "schema_version": 1,
+  "file_type": "IFO",
+  "root": "IFO_FILE",
+  "elements": {
+    "IFO_BoundingBox": {
+      "tag": "BoundingBox",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"field": "Name", "kind": "STRING"},
+        {"field": "Position", "kind": "VECTOR", "components": ["x", "y", "z", "xf", "yf", "zf"], "style": "NESTED", "optional": false},
+        {"field": "Rotation", "kind": "VECTOR", "components": ["x", "y", "z", "w", "Direction", "xf", "yf", "zf", "wf"], "style": "NESTED", "optional": false},
+        {"field": "Direction", "kind": "FLOAT"},
+        {"field": "Extents", "kind": "VECTOR", "components": ["x", "y", "z", "xf", "yf", "zf"], "style": "NESTED", "optional": false},
+        {"list": "Transform", "container": false, "item_tag": "Transform", "item_specs": ["IFO_BoundingBox_Transform"]},
+        {"list": "Transformer", "container": false, "item_tag": "Transformer", "item_specs": ["IFO_BoundingBox_Transformer"]}
+      ]
+    },
+    "IFO_BoundingBox_Transform": {
+      "tag": "Transform",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"field": "Flags", "kind": "INT"},
+        {"field": "Pivot", "kind": "VECTOR", "components": ["xf", "yf", "zf"], "style": "NESTED"}
+      ]
+    },
+    "IFO_BoundingBox_Transformer": {
+      "tag": "Transformer",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"field": "Flags", "kind": "INT"}
+      ]
+    },
+    "IFO_BuildBlocker": {
+      "tag": "BuildBlocker",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"list": "Position", "container": false, "item_tag": "Position", "item_specs": ["IFO_BuildBlocker_Position"]}
+      ]
+    },
+    "IFO_BuildBlocker_Position": {
+      "tag": "Position",
+      "config_type": null,
+      "keep_order": true,
+      "help": "",
+      "entries": [
+        {"field": "xf", "kind": "FLOAT"},
+        {"field": "zf", "kind": "FLOAT"}
+      ]
+    },
+    "IFO_Dummy": {
+      "tag": "Dummy",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"field": "Position", "kind": "VECTOR", "components": ["xf", "yf", "zf"], "style": "NESTED", "optional": false},
+        {"field": "Rotation", "kind": "VECTOR", "components": ["xf", "yf", "zf", "wf"], "style": "NESTED", "optional": false},
+        {"field": "Extents", "kind": "VECTOR", "components": ["xf", "yf", "zf"], "style": "NESTED", "optional": false},
+        {"list": "Transform", "container": false, "item_tag": "Transform", "item_specs": ["IFO_Dummy_Transform"]},
+        {"field": "Name", "kind": "STRING", "optional": false},
+        {"field": "HeightAdaptaion", "kind": "INT"}
+      ]
+    },
+    "IFO_Dummy_Transform": {
+      "tag": "Transform",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"field": "Pivot", "kind": "VECTOR", "components": ["xf", "yf", "zf"], "style": "NESTED", "optional": false},
+        {"field": "Flags", "kind": "INT"}
+      ]
+    },
+    "IFO_FILE": {
+      "tag": "",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"list": "BoundingBox", "container": false, "item_tag": "BoundingBox", "item_specs": ["IFO_BoundingBox"]},
+        {"list": "MeshBoundingBox", "container": false, "item_tag": "MeshBoundingBox", "item_specs": ["IFO_MeshBoundingBox"]},
+        {"field": "DisableFeedbackArea", "kind": "INT"},
+        {"field": "UsedVisibleFlags", "kind": "INT"},
+        {"field": "VersionNumber", "kind": "STRING"},
+        {"list": "BuildBlocker", "container": false, "item_tag": "BuildBlocker", "item_specs": ["IFO_BuildBlocker"]},
+        {"list": "Dummy", "container": false, "item_tag": "Dummy", "item_specs": ["IFO_Dummy"]},
+        {"list": "FeedbackBlocker", "container": false, "item_tag": "FeedbackBlocker", "item_specs": ["IFO_FeedbackBlocker"]},
+        {"list": "UnevenBlocker", "container": false, "item_tag": "UnevenBlocker", "item_specs": ["IFO_UnevenBlocker"]},
+        {"list": "WaterBlocker", "container": false, "item_tag": "WaterBlocker", "item_specs": ["IFO_WaterBlocker"]},
+        {"list": "IntersectBox", "container": false, "item_tag": "IntersectBox", "item_specs": ["IFO_IntersectBox"]},
+        {"list": "QuayArea", "container": false, "item_tag": "QuayArea", "item_specs": ["IFO_QuayArea"]},
+        {"list": "PriorityFeedbackBlocker", "container": false, "item_tag": "PriorityFeedbackBlocker", "item_specs": ["IFO_PriorityFeedbackBlocker"]},
+        {"list": "FeedbackArea", "container": false, "item_tag": "FeedbackArea", "item_specs": ["IFO_FeedbackArea"]},
+        {"list": "Sequence", "container": false, "item_tag": "Sequence", "item_specs": ["IFO_Sequence"]},
+        {"list": "HitBox", "container": false, "item_tag": "HitBox", "item_specs": ["IFO_HitBox"]},
+        {"list": "MeshHeightmap", "container": false, "item_tag": "MeshHeightmap", "item_specs": ["IFO_MeshHeightmap"]}
+      ]
+    },
+    "IFO_FeedbackArea": {
+      "tag": "FeedbackArea",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"list": "XZ", "container": false, "item_tag": "XZ", "item_specs": ["IFO_FeedbackArea_XZ"]},
+        {"list": "AQ", "container": false, "item_tag": "AQ", "item_specs": ["IFO_FeedbackArea_AQ"]}
+      ]
+    },
+    "IFO_FeedbackArea_AQ": {
+      "tag": "AQ",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"list": "AABBMin", "container": false, "item_tag": "AABBMin", "item_specs": ["IFO_FeedbackArea_AQ_AABBMin"]}
+      ]
+    },
+    "IFO_FeedbackArea_AQ_AABBMin": {
+      "tag": "AABBMin",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"field": "X", "kind": "FLOAT", "optional": false},
+        {"field": "Z", "kind": "FLOAT", "optional": false}
+      ]
+    },
+    "IFO_FeedbackArea_XZ": {
+      "tag": "XZ",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"list": "AABBMin", "container": false, "item_tag": "AABBMin", "item_specs": ["IFO_FeedbackArea_XZ_AABBMin"]}
+      ]
+    },
+    "IFO_FeedbackArea_XZ_AABBMin": {
+      "tag": "AABBMin",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"field": "X", "kind": "FLOAT", "optional": false},
+        {"field": "Z", "kind": "FLOAT", "optional": false}
+      ]
+    },
+    "IFO_FeedbackBlocker": {
+      "tag": "FeedbackBlocker",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"list": "Position", "container": false, "item_tag": "Position", "item_specs": ["IFO_FeedbackBlocker_Position"]}
+      ]
+    },
+    "IFO_FeedbackBlocker_Position": {
+      "tag": "Position",
+      "config_type": null,
+      "keep_order": true,
+      "help": "",
+      "entries": [
+        {"field": "xf", "kind": "FLOAT"},
+        {"field": "zf", "kind": "FLOAT", "optional": false}
+      ]
+    },
+    "IFO_HeightmapCell": {
+      "tag": "i ",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"field": "Height", "kind": "FLOAT"},
+        {"list": "Transform", "container": false, "item_tag": "Transform", "item_specs": ["IFO_HeightmapCell_Transform"]}
+      ]
+    },
+    "IFO_HeightmapCell_Transform": {
+      "tag": "Transform",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"field": "Flags", "kind": "INT", "optional": false},
+        {"field": "Pivot", "kind": "VECTOR", "components": ["xf", "yf", "zf"], "style": "NESTED", "optional": false}
+      ]
+    },
+    "IFO_HitBox": {
+      "tag": "HitBox",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"field": "Position", "kind": "VECTOR", "components": ["xf", "yf", "zf"], "style": "NESTED", "optional": false},
+        {"field": "Rotation", "kind": "VECTOR", "components": ["xf", "yf", "zf", "wf"], "style": "NESTED", "optional": false},
+        {"field": "Extents", "kind": "VECTOR", "components": ["xf", "yf", "zf"], "style": "NESTED", "optional": false},
+        {"list": "Transform", "container": false, "item_tag": "Transform", "item_specs": ["IFO_HitBox_Transform"]},
+        {"field": "Name", "kind": "STRING", "optional": false},
+        {"field": "HeightAdaptaion", "kind": "INT"}
+      ]
+    },
+    "IFO_HitBox_Transform": {
+      "tag": "Transform",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"field": "Pivot", "kind": "VECTOR", "components": ["xf", "yf", "zf"], "style": "NESTED", "optional": false}
+      ]
+    },
+    "IFO_IntersectBox": {
+      "tag": "IntersectBox",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"field": "Position", "kind": "VECTOR", "components": ["xf", "yf", "zf"], "style": "NESTED", "optional": false},
+        {"field": "Rotation", "kind": "VECTOR", "components": ["xf", "yf", "zf", "wf"], "style": "NESTED", "optional": false},
+        {"field": "Extents", "kind": "VECTOR", "components": ["xf", "yf", "zf"], "style": "NESTED", "optional": false},
+        {"list": "Transform", "container": false, "item_tag": "Transform", "item_specs": ["IFO_IntersectBox_Transform"]},
+        {"field": "Name", "kind": "STRING", "optional": false},
+        {"field": "HeightAdaptaion", "kind": "INT"}
+      ]
+    },
+    "IFO_IntersectBox_Transform": {
+      "tag": "Transform",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"field": "Flags", "kind": "INT"},
+        {"field": "Pivot", "kind": "VECTOR", "components": ["xf", "yf", "zf"], "style": "NESTED", "optional": false}
+      ]
+    },
+    "IFO_MeshBoundingBox": {
+      "tag": "MeshBoundingBox",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"field": "Name", "kind": "STRING"},
+        {"field": "Position", "kind": "VECTOR", "components": ["xf", "yf", "zf"], "style": "NESTED", "optional": false},
+        {"field": "Rotation", "kind": "VECTOR", "components": ["xf", "yf", "zf", "wf"], "style": "NESTED", "optional": false},
+        {"field": "Direction", "kind": "FLOAT"},
+        {"field": "Extents", "kind": "VECTOR", "components": ["xf", "yf", "zf"], "style": "NESTED", "optional": false},
+        {"list": "Transform", "container": false, "item_tag": "Transform", "item_specs": ["IFO_MeshBoundingBox_Transform"]},
+        {"list": "Transformer", "container": false, "item_tag": "Transformer", "item_specs": ["IFO_MeshBoundingBox_Transformer"]}
+      ]
+    },
+    "IFO_MeshBoundingBox_Transform": {
+      "tag": "Transform",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"field": "Flags", "kind": "INT"},
+        {"field": "Pivot", "kind": "VECTOR", "components": ["xf", "yf", "zf"], "style": "NESTED"}
+      ]
+    },
+    "IFO_MeshBoundingBox_Transformer": {
+      "tag": "Transformer",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"field": "Flags", "kind": "INT"}
+      ]
+    },
+    "IFO_MeshHeightmap": {
+      "tag": "MeshHeightmap",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"field": "StartPos", "kind": "VECTOR", "components": ["x", "y"], "style": "NESTED", "optional": false},
+        {"field": "StepSize", "kind": "VECTOR", "components": ["x", "y"], "style": "NESTED", "optional": false},
+        {"field": "MaxHeight", "kind": "FLOAT", "optional": false},
+        {"list": "Heightmap", "container": false, "item_tag": "Heightmap", "item_specs": ["IFO_MeshHeightmap_Heightmap"]}
+      ]
+    },
+    "IFO_MeshHeightmap_Heightmap": {
+      "tag": "Heightmap",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"field": "Width", "kind": "INT", "optional": false},
+        {"field": "Height", "kind": "INT", "optional": false},
+        {"list": "Map", "container": true, "item_tag": "i", "item_specs": ["IFO_HeightmapCell"]}
+      ]
+    },
+    "IFO_PriorityFeedbackBlocker": {
+      "tag": "PriorityFeedbackBlocker",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"list": "Position", "container": false, "item_tag": "Position", "item_specs": ["IFO_PriorityFeedbackBlocker_Position"]}
+      ]
+    },
+    "IFO_PriorityFeedbackBlocker_Position": {
+      "tag": "Position",
+      "config_type": null,
+      "keep_order": true,
+      "help": "",
+      "entries": [
+        {"field": "xf", "kind": "FLOAT", "optional": false},
+        {"field": "zf", "kind": "FLOAT", "optional": false}
+      ]
+    },
+    "IFO_QuayArea": {
+      "tag": "QuayArea",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"list": "Position", "container": false, "item_tag": "Position", "item_specs": ["IFO_QuayArea_Position"]}
+      ]
+    },
+    "IFO_QuayArea_Position": {
+      "tag": "Position",
+      "config_type": null,
+      "keep_order": true,
+      "help": "",
+      "entries": [
+        {"field": "xf", "kind": "FLOAT", "optional": false},
+        {"field": "zf", "kind": "FLOAT", "optional": false}
+      ]
+    },
+    "IFO_Sequence": {
+      "tag": "Sequence",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"field": "Id", "kind": "INT", "optional": false},
+        {"field": "Duration", "kind": "INT", "optional": false},
+        {"field": "Looped", "kind": "BOOL", "optional": false},
+        {"field": "Speed", "kind": "FLOAT", "optional": false},
+        {"list": "SequenceMarker", "container": false, "item_tag": "SequenceMarker", "item_specs": ["IFO_Sequence_SequenceMarker"]}
+      ]
+    },
+    "IFO_Sequence_SequenceMarker": {
+      "tag": "SequenceMarker",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"field": "SequenceMarkerID", "kind": "INT", "optional": false},
+        {"field": "MarkerPosition", "kind": "INT", "optional": false}
+      ]
+    },
+    "IFO_UnevenBlocker": {
+      "tag": "UnevenBlocker",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"list": "Position", "container": false, "item_tag": "Position", "item_specs": ["IFO_UnevenBlocker_Position"]}
+      ]
+    },
+    "IFO_UnevenBlocker_Position": {
+      "tag": "Position",
+      "config_type": null,
+      "keep_order": true,
+      "help": "",
+      "entries": [
+        {"field": "xf", "kind": "FLOAT"},
+        {"field": "zf", "kind": "FLOAT"}
+      ]
+    },
+    "IFO_WaterBlocker": {
+      "tag": "WaterBlocker",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"list": "Position", "container": false, "item_tag": "Position", "item_specs": ["IFO_WaterBlocker_Position"]}
+      ]
+    },
+    "IFO_WaterBlocker_Position": {
+      "tag": "Position",
+      "config_type": null,
+      "keep_order": true,
+      "help": "",
+      "entries": [
+        {"field": "xf", "kind": "FLOAT"},
+        {"field": "zf", "kind": "FLOAT", "optional": false}
+      ]
+    }
+  }
+}

@@ -1,0 +1,258 @@
+{
+ "schema_version": 1,
+ "file_type": "IFO",
+ "root": "IFO_FILE",
+ "elements": {
+  "IFO_FILE": {
+   "tag": "Info",
+   "help": "Root of an .ifo file: the <Info> element (the nameless file root holds it).",
+   "entries": [
+    {
+     "list": "PathBlocker",
+     "container": false,
+     "item_tag": "PathBlocker",
+     "item_specs": [
+      "IFO_PathBlocker"
+     ]
+    },
+    {
+     "list": "PriorityFeedbackBlocker",
+     "container": false,
+     "item_tag": "PriorityFeedbackBlocker",
+     "item_specs": [
+      "IFO_PriorityFeedbackBlocker"
+     ]
+    },
+    {
+     "list": "CreateFeedbackBlockingAsInverseFromFeedback",
+     "container": false,
+     "item_tag": "CreateFeedbackBlockingAsInverseFromFeedback",
+     "item_specs": [
+      "IFO_CreateFeedbackBlockingAsInverseFromFeedback"
+     ]
+    }
+   ]
+  },
+  "IFO_BuildBlocker_Position": {
+   "keep_order": true,
+   "help": "One polygon point. Missing xf/zf mean 0 and stay absent on export (H2).",
+   "entries": [
+    {
+     "field": "xf",
+     "kind": "FLOAT",
+     "optional": true
+    },
+    {
+     "field": "yf",
+     "kind": "FLOAT",
+     "optional": true,
+     "after": "xf"
+    },
+    {
+     "field": "zf",
+     "kind": "FLOAT",
+     "optional": true
+    }
+   ]
+  },
+  "IFO_FeedbackBlocker_Position": {
+   "keep_order": true,
+   "help": "One polygon point. Missing xf/zf mean 0 and stay absent on export (H2).",
+   "entries": [
+    {
+     "field": "xf",
+     "kind": "FLOAT",
+     "optional": true
+    },
+    {
+     "field": "yf",
+     "kind": "FLOAT",
+     "optional": true,
+     "after": "xf"
+    },
+    {
+     "field": "zf",
+     "kind": "FLOAT",
+     "optional": true
+    }
+   ]
+  },
+  "IFO_PriorityFeedbackBlocker_Position": {
+   "keep_order": true,
+   "help": "One polygon point. Missing xf/zf mean 0 and stay absent on export (H2).",
+   "entries": [
+    {
+     "field": "xf",
+     "kind": "FLOAT",
+     "optional": true
+    },
+    {
+     "field": "yf",
+     "kind": "FLOAT",
+     "optional": true,
+     "after": "xf"
+    },
+    {
+     "field": "zf",
+     "kind": "FLOAT",
+     "optional": true
+    }
+   ]
+  },
+  "IFO_UnevenBlocker_Position": {
+   "keep_order": true,
+   "help": "One polygon point. Missing xf/zf mean 0 and stay absent on export (H2).",
+   "entries": [
+    {
+     "field": "xf",
+     "kind": "FLOAT",
+     "optional": true
+    },
+    {
+     "field": "yf",
+     "kind": "FLOAT",
+     "optional": true,
+     "after": "xf"
+    },
+    {
+     "field": "zf",
+     "kind": "FLOAT",
+     "optional": true
+    }
+   ]
+  },
+  "IFO_WaterBlocker_Position": {
+   "keep_order": true,
+   "help": "One polygon point. Missing xf/zf mean 0 and stay absent on export (H2).",
+   "entries": [
+    {
+     "field": "xf",
+     "kind": "FLOAT",
+     "optional": true
+    },
+    {
+     "field": "yf",
+     "kind": "FLOAT",
+     "optional": true,
+     "after": "xf"
+    },
+    {
+     "field": "zf",
+     "kind": "FLOAT",
+     "optional": true
+    }
+   ]
+  },
+  "IFO_QuayArea_Position": {
+   "keep_order": true,
+   "help": "One polygon point. Missing xf/zf mean 0 and stay absent on export (H2).",
+   "entries": [
+    {
+     "field": "xf",
+     "kind": "FLOAT",
+     "optional": true
+    },
+    {
+     "field": "yf",
+     "kind": "FLOAT",
+     "optional": true,
+     "after": "xf"
+    },
+    {
+     "field": "zf",
+     "kind": "FLOAT",
+     "optional": true
+    }
+   ]
+  },
+  "IFO_PathBlocker_Position": {
+   "keep_order": true,
+   "help": "One polygon point. Missing xf/zf mean 0 and stay absent on export (H2).",
+   "entries": [
+    {
+     "field": "xf",
+     "kind": "FLOAT",
+     "optional": true
+    },
+    {
+     "field": "yf",
+     "kind": "FLOAT",
+     "optional": true,
+     "after": "xf"
+    },
+    {
+     "field": "zf",
+     "kind": "FLOAT",
+     "optional": true
+    }
+   ],
+   "tag": "Position",
+   "config_type": null
+  },
+  "IFO_PathBlocker": {
+   "tag": "PathBlocker",
+   "config_type": null,
+   "keep_order": false,
+   "help": "Path blocker polygon (H3).",
+   "entries": [
+    {
+     "list": "Position",
+     "container": false,
+     "item_tag": "Position",
+     "item_specs": [
+      "IFO_PathBlocker_Position"
+     ]
+    }
+   ]
+  },
+  "IFO_PriorityFeedbackBlocker": {
+   "tag": "PriorityFeedbackBlocker",
+   "config_type": null,
+   "keep_order": false,
+   "help": "Priority feedback blocker polygon (H3).",
+   "entries": [
+    {
+     "list": "Position",
+     "container": false,
+     "item_tag": "Position",
+     "item_specs": [
+      "IFO_PriorityFeedbackBlocker_Position"
+     ]
+    }
+   ]
+  },
+  "IFO_CreateFeedbackBlockingAsInverseFromFeedback": {
+   "tag": "CreateFeedbackBlockingAsInverseFromFeedback",
+   "config_type": null,
+   "keep_order": false,
+   "help": "Marker (H3); content unknown in v1, kept as raw fragments.",
+   "entries": []
+  },
+  "IFO_HeightmapCell": {
+   "tag": "i",
+   "help": "One heightmap cell; an empty cell is written <i />.",
+   "entries": [
+    {
+     "field": "Height",
+     "kind": "FLOAT",
+     "optional": true
+    }
+   ]
+  },
+  "IFO_HeightmapCell_Transform": {
+   "help": "Observed Transform{Flags, Pivot} of some cells.",
+   "entries": [
+    {
+     "field": "Flags",
+     "kind": "INT",
+     "optional": true
+    },
+    {
+     "field": "Pivot",
+     "kind": "VECTOR",
+     "optional": true
+    }
+   ]
+  }
+ }
+}

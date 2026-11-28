@@ -9,16 +9,18 @@ from fractions import Fraction
 from typing import Any
 
 from .classifier import Classifier
-from .scanner import CONTAINER, ELEM, EMPTY, LEAF, STRUCT, STRUCT_REP, SpecStats, StatsTable
+from .scanner import CONTAINER, ELEM, EMPTY, LEAF, LEAF_REP, STRUCT, STRUCT_REP, SpecStats, StatsTable
 
 Entry = dict[str, Any]
 Report = dict[str, Any]
 
-_NESTED_SETS: tuple[frozenset[str], ...] = (
-    frozenset("xyz"),
-    frozenset("xyzw"),
-    frozenset("rgb"),
-    frozenset("rgba"),
+# Component families of NESTED vectors; a vector may use any subset of one family (ifo omits zeros, H2).
+_NESTED_FAMILIES: tuple[tuple[str, ...], ...] = (
+    ("x", "y", "z", "w"),
+    ("xf", "yf", "zf", "wf"),
+    ("r", "g", "b", "a"),
+    # old ifo files carry fixed-point x/y/z/w (and Direction) next to the float xf/yf/zf/wf in one node
+    ("x", "y", "z", "w", "Direction", "xf", "yf", "zf", "wf"),
 )
 
 
@@ -106,7 +108,8 @@ def _entries(name: str, stats: SpecStats, classifier: Classifier, report: Report
             entry = _list_entry(stats, tag, container=False)
         elif found == {STRUCT}:
             entry = _nested_entry(stats, tag)
-        elif found <= {LEAF, EMPTY}:
+        elif LEAF in found and found <= {LEAF, EMPTY, LEAF_REP}:
+            # a leaf that is repeated in some elements stays a field; the codec keeps the duplicates raw
             scalars.append(tag)
             continue
         if entry is None:
@@ -139,12 +142,22 @@ def _list_entry(stats: SpecStats, tag: str, container: bool) -> Entry | None:
 
 
 def _nested_entry(stats: SpecStats, tag: str) -> Entry | None:
-    shapes = {comps for (t, comps) in stats.nested if t == tag}
-    if len(shapes) != 1:
+    """VECTOR/NESTED when most occurrences use components of one family; odd nodes stay raw in the codec."""
+    observed = {comps: count for (t, comps), count in stats.nested.items() if t == tag}
+    best: tuple[int, tuple[str, ...]] | None = None
+    for family in _NESTED_FAMILIES:
+        fits = {c: n for c, n in observed.items() if len(set(c)) == len(c) and set(c) <= set(family)}
+        total = sum(fits.values())
+        if total and (best is None or total > best[0]):  # ties keep the earlier (smaller) family
+            best = (total, family)
+    if best is None:
         return None
-    comps = next(iter(shapes))
-    if len(set(comps)) != len(comps) or frozenset(comps) not in _NESTED_SETS:
-        return None
+    family = best[1]
+    variants = Counter({c: n for c, n in observed.items() if len(set(c)) == len(c) and set(c) <= set(family)})
+    union = {c for comps in variants for c in comps}
+    whole = [(count, comps) for comps, count in variants.items() if set(comps) == union]
+    # the observed order of the most common variant that has every component, else the family order
+    comps = max(whole, key=lambda cc: (cc[0], cc[1]))[1] if whole else tuple(c for c in family if c in union)
     entry: Entry = {"field": tag, "kind": "VECTOR", "components": list(comps), "style": "NESTED"}
     if stats.present[tag] == stats.occurrences:
         entry["optional"] = False
@@ -199,6 +212,9 @@ def _scalar_entry(name: str, stats: SpecStats, tag: str, classifier: Classifier)
         extension = min(exts.items(), key=lambda kv: (-kv[1], kv[0]))[0] if exts else ""
         entry["kind"] = "PATH"
         entry["path_role"] = classifier.path_role(name, tag, extension)
+    elif facts.get("bw", 0) == n:
+        entry["kind"] = "BOOL"
+        entry["bool_words"] = True
     elif facts.get("int", 0) == n:
         entry["kind"] = "BOOL" if facts.get("b01", 0) == n else "INT"
     elif facts.get("float", 0) == n:

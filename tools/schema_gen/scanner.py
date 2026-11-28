@@ -88,7 +88,7 @@ def scan_tree(root: TagNode, classifier: Classifier, table: StatsTable | None = 
 
 
 def leaf_facts(tag: str, node: TagNode) -> list[str]:
-    """Facts about one leaf value: nonempty, int, float, b01, path, ext:<e>, heading, bin."""
+    """Facts about one leaf value: nonempty, int, float, b01, path, ext:<e>, heading, bin, bw."""
     if node.data is not None:
         return ["n", "bin"]
     text = node.text
@@ -108,6 +108,8 @@ def leaf_facts(tag: str, node: TagNode) -> list[str]:
             facts.append("ext:" + ext.group(1).lower())
     if text == tag and "[" in tag:
         facts.append("heading")
+    if text in ("True", "False"):
+        facts.append("bw")  # boolean word (fc)
     return facts
 
 
@@ -164,13 +166,17 @@ def _scan_structured(
     stats: SpecStats, name: str, child: TagNode, repeated: bool, classifier: Classifier, table: StatsTable
 ) -> None:
     ctag = child.name
-    elements = [(grand, classifier.item_spec(name, grand)) for grand in child.children]
+    in_container = getattr(classifier, "container_item_spec", None)
+    if callable(in_container):  # optional hook: the spec of a container item may depend on the container tag
+        elements = [(grand, in_container(name, ctag, grand)) for grand in child.children]
+    else:
+        elements = [(grand, classifier.item_spec(name, grand)) for grand in child.children]
     specs = [(grand.name, spec) for grand, spec in elements if spec is not None]
     if specs:
         stats.shapes[(ctag, CONTAINER if len(specs) == len(elements) and not repeated else MIXED)] += 1
         for grand, spec in elements:
             if spec is not None:
-                stats.items[(ctag, grand.name, spec)] += 1
+                stats.items[(ctag, grand.name.rstrip(), spec)] += 1
                 _scan_element(grand, spec, grand.name, classifier.config_type(grand), classifier, table)
         return
     stats.shapes[(ctag, STRUCT_REP if repeated else STRUCT)] += 1
