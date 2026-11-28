@@ -1,0 +1,13 @@
+site_name: Anno 117 Tools
+docs_dir: .
+exclude_docs: |
+  task-reports/
+  mkdocs.yml
+nav:
+  - Home: index.md
+  - Getting started: getting-started.md
+  - Architecture: architecture.md
+  - Contributing: contributing.md
+  - Decisions:
+      - ADR-0001: decisions/ADR-0001-architecture-baseline.md
+  - Field reference: reference/index.md

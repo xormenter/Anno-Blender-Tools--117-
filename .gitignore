@@ -8,3 +8,5 @@ __pycache__/
 dist/
 *.blend1
 /scratch/
+anno117_tools/wheels/
+build/
