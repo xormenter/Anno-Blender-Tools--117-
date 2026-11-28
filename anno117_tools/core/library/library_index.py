@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import sqlite3
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -12,6 +12,7 @@ from pathlib import Path
 from ..domain.data_path import DataPath
 from ..errors import AnnoError
 from ..infra.content_hash import hash_bytes
+from ..vfs.file_source import FileStat
 from ..vfs.layered_file_system import LayeredFileSystem
 from .cache_key import CONVERTER_VERSION
 from .dependency_scanner import scan_dependencies
@@ -95,6 +96,16 @@ def _row_to_entry(row: tuple[object, ...]) -> LibraryEntry:
     )
 
 
+def bulk_stats(fs: LayeredFileSystem, suffix: str = ".cfg") -> tuple[list[DataPath], dict[str, FileStat]]:
+    """List files with `suffix` and their stats in one directory scan (fast path for `refresh`)."""
+    paths: list[DataPath] = []
+    stats: dict[str, FileStat] = {}
+    for path, info in fs.iter_files_with_stat(None, suffix):
+        paths.append(path)
+        stats[path.key] = info
+    return paths, stats
+
+
 def _like_escape(text: str) -> str:
     return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
@@ -133,8 +144,16 @@ class LibraryIndex:
         self._db.commit()
 
     # ---- refresh -------------------------------------------------------------------------
-    def refresh(self, fs: LayeredFileSystem, file_paths: Iterable[DataPath]) -> RefreshStats:
-        """Sync the index with `file_paths`: add new, detect changed (stat, then hash), drop vanished."""
+    def refresh(
+        self,
+        fs: LayeredFileSystem,
+        file_paths: Iterable[DataPath],
+        stats: Mapping[str, FileStat] | None = None,
+    ) -> RefreshStats:
+        """Sync the index with `file_paths`: add new, detect changed (stat, then hash), drop vanished.
+
+        `stats` maps DataPath keys to precomputed stats (see `bulk_stats`); missing keys fall back to `fs.stat`.
+        """
         db = self._db
         existing = {
             str(r[0]).lower(): (int(r[1] or 0), int(r[2] or 0), str(r[3] or ""))
@@ -150,7 +169,9 @@ class LibraryIndex:
             seen.add(key)
             old = existing.get(key)
             try:
-                st = fs.stat(path)
+                st = stats.get(key) if stats is not None else None
+                if st is None:
+                    st = fs.stat(path)
                 if old is not None and old[0] == st.size and old[1] == st.mtime_ns:
                     unchanged += 1
                     continue

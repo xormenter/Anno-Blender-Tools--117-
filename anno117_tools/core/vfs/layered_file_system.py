@@ -59,6 +59,18 @@ class LayeredFileSystem:
                 seen.add(path.key)
                 yield path
 
+    def iter_files_with_stat(
+        self, prefix: DataPath | None = None, suffix: str = ""
+    ) -> Iterator[tuple[DataPath, FileStat]]:
+        """Like `iter_files` but also yields the stat of the winning layer's file, without per-file lookups."""
+        seen: set[str] = set()
+        for source in self._sources:
+            for path, info in source.iter_files_with_stat(prefix, suffix):
+                if path.key in seen:
+                    continue
+                seen.add(path.key)
+                yield path, info
+
     def real_path(self, path: DataPath) -> Path | None:
         """Disk location of `path` in the layer that provides it; None for memory layers."""
         return self._require(path).real_path(path)

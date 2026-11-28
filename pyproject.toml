@@ -23,6 +23,10 @@ module = "anno117_tools.core.*"
 strict = true
 
 [[tool.mypy.overrides]]
+module = "anno117_tools.vendor.*"
+ignore_errors = true
+
+[[tool.mypy.overrides]]
 module = ["bpy", "mathutils", "gpu", "bmesh", "etcpak"]
 ignore_missing_imports = true
 

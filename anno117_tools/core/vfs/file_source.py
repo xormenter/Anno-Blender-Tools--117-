@@ -27,4 +27,8 @@ class FileSource(Protocol):
 
     def iter_files(self, prefix: DataPath | None = None, suffix: str = "") -> Iterator[DataPath]: ...
 
+    def iter_files_with_stat(
+        self, prefix: DataPath | None = None, suffix: str = ""
+    ) -> Iterator[tuple[DataPath, FileStat]]: ...
+
     def real_path(self, path: DataPath) -> Path | None: ...  # None for non-disk sources

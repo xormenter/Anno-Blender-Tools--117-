@@ -45,6 +45,13 @@ class MemorySource:
             if key.startswith(base) and key.endswith(wanted):
                 yield path
 
+    def iter_files_with_stat(
+        self, prefix: DataPath | None = None, suffix: str = ""
+    ) -> Iterator[tuple[DataPath, FileStat]]:
+        """Like `iter_files` but also yields each file's stat."""
+        for path in self.iter_files(prefix, suffix):
+            yield path, self.stat(path)
+
     def real_path(self, path: DataPath) -> Path | None:
         """Memory files have no disk location; always None (after checking existence)."""
         self._entry(path)

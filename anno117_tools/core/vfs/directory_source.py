@@ -94,6 +94,13 @@ class DirectorySource:
 
         Yielded paths are relative to the root. Symbolic links to folders are not followed.
         """
+        for path, _ in self.iter_files_with_stat(prefix, suffix):
+            yield path
+
+    def iter_files_with_stat(
+        self, prefix: DataPath | None = None, suffix: str = ""
+    ) -> Iterator[tuple[DataPath, FileStat]]:
+        """Like `iter_files` but also yields each file's stat (from the directory scan)."""
         if prefix is None or not prefix.text:
             start: Path | None = self.root
             start_rel = ""
@@ -116,8 +123,13 @@ class DirectorySource:
                 child_rel = f"{rel}/{entry.name}" if rel else entry.name
                 if entry.is_dir(follow_symlinks=False):
                     stack.append((Path(entry.path), child_rel))
-                elif entry.is_file() and entry.name.lower().endswith(wanted):
-                    yield DataPath.of(child_rel)
+                elif entry.name.lower().endswith(wanted) and entry.is_file():
+                    try:
+                        info = entry.stat()
+                    except OSError as exc:
+                        log.warning("cannot stat %s: %s", entry.path, exc)
+                        continue
+                    yield DataPath.of(child_rel), FileStat(size=info.st_size, mtime_ns=info.st_mtime_ns)
 
     def real_path(self, path: DataPath) -> Path:
         """Return the resolved absolute disk path of `path`. Raises MissingFileError."""
