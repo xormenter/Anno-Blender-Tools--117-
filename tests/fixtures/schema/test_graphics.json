@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "file_type": "CFG",
+  "root": "CFG_FILE",
+  "elements": {
+    "CFG_FILE": {"tag": "", "config_type": null, "entries": [
+      {"list": "Config", "container": false, "item_tag": "Config", "item_specs": ["MAIN"]}
+    ]},
+    "MAIN": {"tag": "Config", "config_type": "MAIN", "entries": [
+      {"field": "ConfigType", "kind": "STRING", "optional": false},
+      {"field": "RenderPropertyFlags", "kind": "INT"},
+      {"field": "Center", "kind": "VECTOR", "components": ["x", "y", "z"], "style": "FLAT"},
+      {"field": "Radius", "kind": "FLOAT"},
+      {"list": "Models", "container": true, "item_tag": "Config", "item_specs": ["MODEL"]},
+      {"list": "Files", "container": true, "item_tag": "Config", "item_specs": ["FILE"]},
+      {"list": "Particles", "container": true, "item_tag": "Config", "item_specs": ["PARTICLE"]},
+      {"list": "Sequences", "container": true, "item_tag": "Config", "item_specs": ["SEQUENCE"]}
+    ]},
+    "MODEL": {"tag": "Config", "config_type": "MODEL", "entries": [
+      {"field": "ConfigType", "kind": "STRING", "optional": false},
+      {"field": "Name", "kind": "STRING"},
+      {"field": "FileName", "kind": "PATH", "path_role": "rdm"},
+      {"field": "AABBMin", "kind": "VECTOR", "components": ["x", "y", "z"], "style": "NESTED"},
+      {"list": "Transformer", "container": true, "item_tag": "Config", "item_specs": ["ORIENTATION_TRANSFORM", "BONELINK_TRANSFORM"]},
+      {"list": "Materials", "container": true, "item_tag": "Config", "item_specs": ["MATERIAL"]}
+    ]},
+    "FILE": {"tag": "Config", "config_type": "FILE", "entries": [
+      {"field": "ConfigType", "kind": "STRING", "optional": false},
+      {"field": "FileName", "kind": "PATH", "path_role": "cfg"},
+      {"field": "AdaptTerrainHeight", "kind": "BOOL"},
+      {"list": "Transformer", "container": true, "item_tag": "Config", "item_specs": ["ORIENTATION_TRANSFORM"]}
+    ]},
+    "PARTICLE": {"tag": "Config", "config_type": "PARTICLE", "entries": [
+      {"field": "ConfigType", "kind": "STRING", "optional": false},
+      {"field": "FileName", "kind": "PATH", "path_role": "rdp"},
+      {"list": "Transformer", "container": true, "item_tag": "Config", "item_specs": ["ORIENTATION_TRANSFORM"]}
+    ]},
+    "ORIENTATION_TRANSFORM": {"tag": "Config", "config_type": "ORIENTATION_TRANSFORM", "entries": [
+      {"field": "ConfigType", "kind": "STRING", "optional": false},
+      {"field": "Conditions", "kind": "INT"},
+      {"field": "Position", "kind": "VECTOR", "components": ["x", "y", "z"], "style": "FLAT"},
+      {"field": "Rotation", "kind": "VECTOR", "components": ["x", "y", "z", "w"], "style": "FLAT"},
+      {"field": "Scale", "kind": "FLOAT"},
+      {"field": "NonUniformScale", "kind": "VECTOR", "components": ["x", "y", "z"], "style": "FLAT"}
+    ]},
+    "BONELINK_TRANSFORM": {"tag": "Config", "config_type": "BONELINK_TRANSFORM", "entries": [
+      {"field": "ConfigType", "kind": "STRING", "optional": false},
+      {"field": "Conditions", "kind": "INT"},
+      {"field": "ModelID", "kind": "REF", "ref_list": "Models"},
+      {"field": "BoneHash", "kind": "INT"}
+    ]},
+    "MATERIAL": {"tag": "Config", "config_type": "MATERIAL", "keep_order": true, "entries": [
+      {"field": "ConfigType", "kind": "STRING", "optional": false},
+      {"field": "Name", "kind": "STRING"},
+      {"field": "ShaderID", "kind": "INT"},
+      {"field": "Common [ModelCommon]", "kind": "HEADING"},
+      {"field": "cModelDiffTex", "kind": "PATH", "path_role": "texture"},
+      {"field": "DIFFUSE_ENABLED", "kind": "BOOL"},
+      {"field": "cDiffuseColor", "kind": "VECTOR", "components": ["r", "g", "b"], "style": "FLAT"},
+      {"field": "DistanceScaleStartDistance;", "kind": "FLOAT"}
+    ]},
+    "SEQUENCE": {"tag": "Config", "config_type": "SEQUENCE", "entries": [
+      {"field": "ConfigType", "kind": "STRING", "optional": false},
+      {"field": "SequenceID", "kind": "INT"},
+      {"list": "Track", "container": false, "item_tag": "Track", "item_specs": ["TRACK"]}
+    ]},
+    "TRACK": {"tag": "Track", "config_type": null, "entries": [
+      {"field": "TrackID", "kind": "INT"},
+      {"list": "TrackElement", "container": false, "item_tag": "TrackElement", "item_specs": ["TRACK_ELEMENT"]}
+    ]},
+    "TRACK_ELEMENT": {"tag": "TrackElement", "config_type": null, "entries": [
+      {"field": "Type", "kind": "INT"},
+      {"field": "ModelID", "kind": "REF", "ref_list": "Models"},
+      {"field": "ParticleID", "kind": "REF", "ref_list": "Particles"}
+    ]}
+  }
+}
