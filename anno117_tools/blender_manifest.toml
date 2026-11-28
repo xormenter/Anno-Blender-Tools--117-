@@ -1,0 +1,13 @@
+schema_version = "1.0.0"
+id = "anno117_tools"
+version = "0.1.0"
+name = "Anno 117 Tools"
+tagline = "Import and export Anno 117 assets"
+maintainer = "xormenter"
+type = "add-on"
+blender_version_min = "5.3.0"
+license = ["SPDX:GPL-3.0-or-later"]
+tags = ["Import-Export"]
+
+[permissions]
+files = "Read the Anno 117 game folder and write mod files"

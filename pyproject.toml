@@ -1,0 +1,52 @@
+[project]
+name = "anno117-tools"
+version = "0.1.0"
+requires-python = ">=3.11"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "PTH", "RUF"]
+ignore = ["UP007", "UP042"]  # contract code uses typing.Union aliases and (str, Enum)
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.mypy]
+python_version = "3.11"
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = "anno117_tools.core.*"
+strict = true
+
+[[tool.mypy.overrides]]
+module = ["bpy", "mathutils", "gpu", "bmesh", "etcpak"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests/core"]
+pythonpath = ["."]
+addopts = "--import-mode=importlib"
+markers = [
+    "corpus: needs ANNO117_GAME_DIR",
+    "slow: long-running, run with ANNO117_SLOW=1",
+]
+
+[tool.importlinter]
+root_package = "anno117_tools"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Layers: ui > bridge > core"
+type = "layers"
+layers = ["anno117_tools.ui", "anno117_tools.bridge", "anno117_tools.core"]
+
+[[tool.importlinter.contracts]]
+name = "core is free of Blender modules"
+type = "forbidden"
+source_modules = ["anno117_tools.core"]
+forbidden_modules = ["bpy", "mathutils", "bmesh", "gpu"]
+allow_indirect_imports = true

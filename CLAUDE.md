@@ -1,0 +1,24 @@
+# Anno 117 Tools (Blender 5.3 extension)
+
+Plan and task packages: `C:\Users\Lars\Desktop\newAnnoAddon\anno-addon-plan\anno-addon-plan\tasks\` (read `00-agent-briefing.md`, `01-architecture-contract.md` first).
+
+## Rules (01 §2, §8, §12a)
+- Python 3.11 compatible (Blender runs 3.13). Every module starts with `from __future__ import annotations`.
+- Relative imports only inside `anno117_tools`; tests import absolutely.
+- Layers: `core` (no bpy/mathutils/bmesh/gpu) < `bridge` < `ui`. `vendor` only imported by core/geometry rdm_mesh_reader/writer, vertex_format.
+- One public class per file, frozen slotted dataclasses, tuples for collections, no module-level mutable state, no `print`, no bare `except`.
+- Type hints everywhere; mypy strict on `core`.
+- Discovery, no central lists: `BPY_CLASSES`, `REGISTER_PRIORITY`, `register_extra`/`unregister_extra`, `MAPPERS`, `RULES`, `FIXES`, `MENU_ITEMS`.
+- Logging via `logging.getLogger(__name__)`. Never crash Blender: catch `Exception` at every Blender callback and per-element/per-file boundary, `log.exception` with path+uid, record an `Issue`, continue with a placeholder. Export is the exception: any failed element blocks that asset's export. Never `except Exception: pass`.
+- Contract files (01 §3) and `pyproject.toml` must not be edited by task agents; report a CONTRACT ISSUE instead.
+
+## Commands (from repo root)
+```
+.venv\Scripts\python -m pytest tests/core -q
+.venv\Scripts\python -m ruff check anno117_tools tests tools
+.venv\Scripts\python -m ruff format anno117_tools tests tools
+.venv\Scripts\python -m mypy anno117_tools/core
+.venv\Scripts\lint-imports
+"C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --factory-startup --python-exit-code 1 -P tools/run_blender_tests.py -- tests/blender -q
+```
+Game files are read-only and never copied into the repo; corpus tests need `ANNO117_GAME_DIR` (`@pytest.mark.corpus`).

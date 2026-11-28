@@ -1,0 +1,9 @@
+numpy
+pytest
+hypothesis
+ruff
+mypy
+import-linter
+fake-bpy-module-latest
+pre-commit
+etcpak==0.9.15

@@ -1,0 +1,23 @@
+repos:
+  - repo: local
+    hooks:
+      - id: ruff
+        name: ruff check
+        entry: .venv/Scripts/python -m ruff check anno117_tools tests tools
+        language: system
+        pass_filenames: false
+      - id: ruff-format
+        name: ruff format
+        entry: .venv/Scripts/python -m ruff format --check anno117_tools tests tools
+        language: system
+        pass_filenames: false
+      - id: mypy-core
+        name: mypy core
+        entry: .venv/Scripts/python -m mypy anno117_tools/core
+        language: system
+        pass_filenames: false
+      - id: lint-imports
+        name: import-linter
+        entry: .venv/Scripts/lint-imports
+        language: system
+        pass_filenames: false
