@@ -318,6 +318,13 @@ class LibraryIndex:
             rows = self._db.execute("SELECT dep_path FROM deps WHERE data_path=? AND kind=?", (data_path.text, kind))
         return [str(r[0]) for r in rows]
 
+    def dependants(self, data_path: DataPath) -> list[str]:
+        """Paths of entries that depend on `data_path` (reverse of `dependencies`)."""
+        rows = self._db.execute(
+            "SELECT DISTINCT data_path FROM deps WHERE dep_path=? ORDER BY data_path", (data_path.text,)
+        )
+        return [str(r[0]) for r in rows]
+
     # ---- status updates ------------------------------------------------------------------
     def mark_built(self, data_path: DataPath, cache_key: str, blend_path: str, preview_path: str) -> None:
         """Record a successful build."""

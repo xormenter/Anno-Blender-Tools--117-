@@ -213,3 +213,15 @@ def test_corpus_refresh_timing(tmp_path: Path) -> None:
     print(f"CORPUS n={len(paths)} first={t1 - t0:.1f}s second={t2 - t1:.1f}s")
     assert first.added == idx.count() and second.unchanged == idx.count()
     assert t1 - t0 < 60 and t2 - t1 < 15  # targets 30 s / 2 s: see report (VFS stat cost)
+
+
+def test_dependants_reverse_of_dependencies(tmp_path):
+    from anno117_tools.core.domain.data_path import DataPath
+    from anno117_tools.core.library.library_index import LibraryIndex
+
+    index = LibraryIndex(tmp_path / "idx.sqlite")
+    index._db.execute("INSERT INTO deps(data_path, dep_path, kind) VALUES ('a.cfg','b.cfg','cfg')")
+    index._db.execute("INSERT INTO deps(data_path, dep_path, kind) VALUES ('c.cfg','b.cfg','cfg')")
+    assert index.dependants(DataPath("b.cfg")) == ["a.cfg", "c.cfg"]
+    assert index.dependants(DataPath("a.cfg")) == []
+    index.close()
