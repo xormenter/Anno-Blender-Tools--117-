@@ -298,8 +298,8 @@ class ElementCodec:
         return None
 
     def _decode_nested(self, node: TagNode, fspec: FieldSpec, ctx: DecodeContext) -> FieldValue | None:
-        if node.data is not None or node.text is not None:
-            return None
+        if node.data is not None or node.text is not None or node.empty:
+            return None  # <Name /> would not come back as an empty vector
         comps = fspec.components
         values: list[float | None] = [None] * len(comps)
         texts: list[str | None] = [None] * len(comps)
@@ -311,8 +311,8 @@ class ElementCodec:
             index = comps.index(name)
             if values[index] is not None:
                 return None
-            if not ctx.lenient_shape and index < previous:
-                return None  # cfg/fc: another component order would not come back byte-exact
+            if index < previous:
+                return None  # another component order would not come back byte-exact
             previous = index
             number = parse_float(child.text or "")
             if number is None:

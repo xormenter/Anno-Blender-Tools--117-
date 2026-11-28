@@ -360,7 +360,7 @@ def test_fc_bool_words_binary_and_nested_partial() -> None:
     raw_el = codec.decode(bad.children[0], reg.spec("THING"), ctx)
     assert raw_el.field("On") is None and raw_el.field("Box") is None and len(raw_el.raw) == 2
     lenient = codec.decode(bad.children[0], reg.spec("THING"), DecodeContext(lenient_shape=True))
-    assert lenient.value("Box") == (1.0, 2.0)
+    assert lenient.value("Box") is None  # out-of-order components stay raw (byte-exact)
 
 
 def test_lenient_shape_and_empty_when_blank() -> None:

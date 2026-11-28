@@ -18,3 +18,12 @@
 - `entry_order.resolve_entry_order(element, spec)`: merge of stored order and schema order.
 - `ctx.stats` counters: `raw_fragments`, `raw_containers`, `raw_elements`, `raw_whole_nodes`, `text_overrides`,
   `decode_errors`.
+
+## Document level (T17)
+- `document_codec.DocumentCodec`: whole file <-> `AssetDocument`. The ifo tree is nameless; its single `<Info>` child is
+  decoded with `IFO_FILE` (tag `Info`) and re-wrapped on write. `AssetDocument.short_close` keeps legacy ifo files
+  that close tags with `</>`.
+- `reference_pass` (`resolve_references`, `make_encode_context`) and `asset_reader` (`read_asset`, `asset_files`) build on it.
+- AssetDocument ending: a top-level file end other than the style default (CRLF for cfg/fc, nothing for ifo) is
+  stored as latin-1 text in the file root's `Element.text` (file roots have no text of their own) and restored on write.
+- NESTED vectors with components in a non-schema order stay raw (byte-exact), also in ifo.

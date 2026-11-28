@@ -26,8 +26,8 @@ SAMPLE = """<Info>
   <BoundingBox>
     <Name>BoundingBox</Name>
     <Position>
-      <yf>1.5</yf>
       <xf>0.25</xf>
+      <yf>1.5</yf>
       <zf>0</zf>
     </Position>
     <Rotation>

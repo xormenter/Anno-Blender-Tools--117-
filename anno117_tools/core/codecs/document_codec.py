@@ -57,11 +57,16 @@ class DocumentCodec:
         ctx = DecodeContext(float_style=style, lenient_shape=file_type is FileType.IFO)
         if stats is not None:
             ctx.stats = stats
-        root = self._codec.decode(tree, self._registry.root_spec(file_type), ctx)
+        spec = self._registry.root_spec(file_type)
+        body = tree
+        if file_type is FileType.IFO and len(tree.children) == 1 and tree.children[0].name == spec.tag:
+            body = tree.children[0]  # the ifo tree is nameless; its single child is <Info>
+        root = self._codec.decode(body, spec, ctx)
         ending = self._ending(tree, file_type)
         if ending is not None:
             root = replace(root, text=ending.decode("latin-1"))
-        doc = AssetDocument(file_type=file_type, root=root, float_style=style, preamble=preamble)
+        short = file_type is FileType.IFO and any(n.short for n in tree.iter() if n.verbatim is None)
+        doc = AssetDocument(file_type=file_type, root=root, float_style=style, preamble=preamble, short_close=short)
         return resolve_references(doc, self._registry)
 
     @staticmethod
@@ -78,9 +83,15 @@ class DocumentCodec:
         tree = self._codec.encode(doc.root, make_encode_context(doc))
         ending = tree.text
         tree.text = None
+        if doc.file_type is FileType.IFO and tree.name == self._registry.root_spec(doc.file_type).tag and tree.name:
+            tree = TagNode(name="", children=[tree], tail=b"")
         apply_style(tree, TagStyle(doc.file_type.value))
         if ending is not None and tree.children and tree.children[-1].verbatim is None:
             tree.children[-1].tail = ending.encode("latin-1")
+        if doc.short_close:
+            for node in tree.iter():
+                if node.verbatim is None and not node.empty and node.name:
+                    node.short = True
         tree.head = b""
         tree.trail = doc.preamble
         return write_tree(tree)

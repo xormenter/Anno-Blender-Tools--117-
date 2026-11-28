@@ -26,6 +26,7 @@ class AssetDocument:
     root: Element  # spec CFG_FILE / IFO_FILE / FC_FILE
     float_style: FloatStyle = FloatStyle.SHORTEST
     preamble: bytes = b""  # bytes before the first tag (e.g. a BOM), written back unchanged
+    short_close: bool = False  # ifo only: the file closes tags with the generic </> (legacy files)
 
 
 @dataclass(frozen=True, slots=True)
