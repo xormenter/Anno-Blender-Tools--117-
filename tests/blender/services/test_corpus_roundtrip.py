@@ -42,7 +42,8 @@ def test_corpus_roundtrip_with_models(tmp_path: Path, monkeypatch: pytest.Monkey
         rdms = [p for p in report.written if p.suffix == ".rdm"]
         same = out.is_file() and out.read_bytes() == cfg.read_bytes()
         print(
-            f"RT {cfg.name} meshes={len(meshes)} placeholders={placeholders} same={same} rdm_written={len(rdms)} issues={issues}"
+            f"RT {cfg.name} meshes={len(meshes)} placeholders={placeholders} same={same}"
+            f" rdm_written={len(rdms)} issues={issues}"
             f" report={[i.code for i in report.issues]}"
         )
         if not same:
