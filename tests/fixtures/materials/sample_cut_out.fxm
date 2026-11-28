@@ -1,0 +1,10 @@
+material CutOutSample
+{
+	section Main
+	{
+		Texture2D cModelDiffTex
+		{
+			default = "a.png"
+		}
+	}
+}
