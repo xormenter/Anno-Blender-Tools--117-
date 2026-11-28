@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AssetList>
+  <Groups>
+    <Group>
+      <Assets>
+        <Asset>
+          <Template>Collectable</Template>
+          <Values>
+            <Standard>
+              <GUID>1000212</GUID>
+              <Name>Collectable Flotsam Water</Name>
+            </Standard>
+          </Values>
+        </Asset>
+        <Asset>
+          <Template>River</Template>
+          <Values>
+            <Standard>
+              <GUID>1001608</GUID>
+              <Name>River</Name>
+              <ID>River</ID>
+            </Standard>
+          </Values>
+        </Asset>
+        <Asset>
+          <Template>FeedbackActor</Template>
+          <Values>
+            <Standard>
+              <GUID>28573</GUID>
+              <Name>RO| resolver fire 01</Name>
+            </Standard>
+          </Values>
+        </Asset>
+        <Asset>
+          <Template>Duplicate</Template>
+          <Values>
+            <Standard>
+              <GUID>1000212</GUID>
+              <Name>Second entry with the same GUID</Name>
+            </Standard>
+          </Values>
+        </Asset>
+        <Asset>
+          <Template>NoGuid</Template>
+          <Values>
+            <Standard>
+              <Name>Nameless</Name>
+            </Standard>
+          </Values>
+        </Asset>
+        <Asset>
+          <Template>BadGuid</Template>
+          <Values>
+            <Standard>
+              <GUID>abc</GUID>
+              <Name>Bad GUID</Name>
+            </Standard>
+          </Values>
+        </Asset>
+      </Assets>
+    </Group>
+  </Groups>
+</AssetList>
