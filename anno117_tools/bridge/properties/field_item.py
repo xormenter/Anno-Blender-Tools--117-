@@ -14,6 +14,7 @@ from bpy.props import (
 )
 
 from ...core.schema.field_spec import FieldKind
+from .field_access import MAX_VECTOR_COMPONENTS
 
 _KIND_ITEMS = tuple((kind.value, kind.value, "") for kind in FieldKind)
 
@@ -27,7 +28,9 @@ class AnnoFieldItem(bpy.types.PropertyGroup):
         "int_value": IntProperty(name="Int", default=0),
         "int_as_text": BoolProperty(name="Int As Text", default=False),
         "float_value": FloatProperty(name="Float", default=0.0),
-        "vector_value": FloatVectorProperty(name="Vector", size=4, default=(0.0, 0.0, 0.0, 0.0)),
+        "vector_value": FloatVectorProperty(
+            name="Vector", size=MAX_VECTOR_COMPONENTS, default=(0.0,) * MAX_VECTOR_COMPONENTS
+        ),
         "vector_mask": IntProperty(name="Vector Mask", default=0),
         "vector_len": IntProperty(name="Vector Length", default=0),
         "string_value": StringProperty(name="Value", default=""),

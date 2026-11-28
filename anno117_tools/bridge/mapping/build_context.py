@@ -119,10 +119,14 @@ class BuildContext:
         """Build the child objects of ``element``'s lists (see ``children.build_children``)."""
         return _children.build_children(self, element, parent_obj, list_keys)
 
-    def defer_ref(self, item: Any, target_uid: str) -> None:
-        """Remember that ``item.ref_object`` must point to the object of ``target_uid`` (see resolve_refs)."""
+    def defer_ref(self, item: Any, target_uid: str, path: str | None = None) -> None:
+        """Remember that ``item.ref_object`` must point to the object of ``target_uid`` (see resolve_refs).
+
+        ``path`` is the data path of ``item`` from its ID when the caller knows it; ``path_from_id`` is linear in
+        the collection size, so computing it per item is quadratic on large files.
+        """
         owner = item.id_data
-        self._pending.append(PendingRef(owner, owner.as_pointer(), item.path_from_id(), target_uid))
+        self._pending.append(PendingRef(owner, owner.as_pointer(), path or item.path_from_id(), target_uid))
 
     def resolve_refs(self) -> None:
         """Set ``ref_object`` of all deferred references; a missing target is marked unresolved with an issue."""

@@ -111,10 +111,17 @@ def test_set_scalar_rejects_vector_kind() -> None:
         set_scalar(obj.anno.element.fields, "V", FieldKind.VECTOR, 1)
 
 
-def test_set_vector_rejects_five_components() -> None:
-    obj = _make_model("T_five")
+def test_set_vector_nine_components_round_trip() -> None:
+    obj = _make_model("T_nine")
+    values = tuple(float(i) for i in range(9))
+    set_vector(obj.anno.element.fields, "V", values)
+    assert get_vector(obj.anno.element.fields, "V") == values
+
+
+def test_set_vector_rejects_too_many_components() -> None:
+    obj = _make_model("T_many")
     with pytest.raises(ValueError):
-        set_vector(obj.anno.element.fields, "V", (1.0, 2.0, 3.0, 4.0, 5.0))
+        set_vector(obj.anno.element.fields, "V", (0.0,) * 17)
 
 
 def test_round_trip_through_saved_blend(tmp_path: Path) -> None:

@@ -34,7 +34,7 @@ def _comps(value: object, fallback: tuple[float, ...]) -> tuple[float, ...]:
     return tuple(out)
 
 
-def _transform_of(item: Element) -> Transform:
+def transform_of(item: Element) -> Transform:
     scale = item.value("Scale", _DEFAULTS.scale)
     pos = _comps(item.value("Position"), _DEFAULTS.position)
     rot = _comps(item.value("Rotation"), _DEFAULTS.rotation)
@@ -47,7 +47,7 @@ def _transform_of(item: Element) -> Transform:
     )
 
 
-def _driving_index(element: Element) -> int:
+def driving_index(element: Element) -> int:
     for index, item in enumerate(element.items("Transformer")):
         if item.spec == _ORIENTATION and item.value("Conditions", 0) == 0:
             return index
@@ -56,9 +56,9 @@ def _driving_index(element: Element) -> int:
 
 def apply_transform(obj: bpy.types.Object, element: Element, root: bpy.types.Object, ctx: BuildContext) -> None:
     """Place ``obj`` from the first unconditional ORIENTATION_TRANSFORM of ``element`` (identity if none)."""
-    index = _driving_index(element)
+    index = driving_index(element)
     if index >= 0:
-        transform = _transform_of(element.items("Transformer")[index])
+        transform = transform_of(element.items("Transformer")[index])
         local = Matrix(transform_to_blender_matrix(transform).tolist())
     else:
         local = Matrix.Identity(4)
@@ -92,7 +92,7 @@ def extract_transform(obj: bpy.types.Object, element: Element, root: bpy.types.O
     transformers = element.items("Transformer")
     if 0 <= index < len(transformers):
         item = transformers[index]
-        previous = _transform_of(item)
+        previous = transform_of(item)
         new = blender_matrix_to_transform(m, previous)
         if new is previous:
             return element

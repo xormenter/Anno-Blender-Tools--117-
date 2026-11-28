@@ -17,7 +17,8 @@ if TYPE_CHECKING:
 _INT32_MIN = -(2**31)
 _INT32_MAX = 2**31 - 1
 _TEXT_KINDS = frozenset({FieldKind.STRING, FieldKind.PATH, FieldKind.HEADING, FieldKind.BINARY})
-_MAX_COMPONENTS = 4
+MAX_VECTOR_COMPONENTS = 16  # BoundingBox/IntersectBox vectors need 6 or 9
+_MAX_COMPONENTS = MAX_VECTOR_COMPONENTS
 
 
 def find_field(fields: Any, key: str) -> AnnoFieldItem | None:

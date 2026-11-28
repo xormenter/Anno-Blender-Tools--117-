@@ -15,7 +15,7 @@ from ..materials.material_builder import MaterialBuilder
 from .decal_plane import get_unit_plane_mesh
 from .material_slots import build_material_slots, extract_material_slots
 from .part_mapper import asset_root_of
-from .transform_binding import _driving_index, _transform_of, apply_transform, extract_transform
+from .transform_binding import apply_transform, driving_index, extract_transform, transform_of
 
 if TYPE_CHECKING:
     from .build_context import BuildContext
@@ -35,10 +35,10 @@ def _extents(element: Element) -> tuple[float, float, float]:
 
 def _transform_scale(element: Element) -> np.ndarray:
     """Blender-space column lengths of the driving transformer (the part that is not Extents)."""
-    index = _driving_index(element)
+    index = driving_index(element)
     if index < 0:
         return np.ones(3)
-    m = np.array(transform_to_blender_matrix(_transform_of(element.items("Transformer")[index])), dtype=np.float64)
+    m = np.array(transform_to_blender_matrix(transform_of(element.items("Transformer")[index])), dtype=np.float64)
     norms = np.linalg.norm(m[:3, :3], axis=0)
     return np.where(norms > 1e-12, norms, 1.0)
 

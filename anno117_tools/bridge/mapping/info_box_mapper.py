@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from typing import TYPE_CHECKING
 
 import bpy
@@ -19,8 +18,6 @@ if TYPE_CHECKING:
     from .extract_context import ExtractContext
 
 TOL = 1e-5
-STASH_PROP = "anno_box_vectors"
-_NATIVE = ("Position", "Rotation", "Extents")
 _NAMES = (("xf", "yf", "zf", "wf"), ("x", "y", "z", "w"))
 
 
@@ -96,15 +93,7 @@ class InfoBoxMapper:
         ctx.link(obj)
         obj.parent = parent
         obj.anno.kind = self.kind
-        stash: dict[str, list[object]] = {}
-        stored = element
-        for key in _NATIVE:  # AnnoFieldItem holds at most 4 components; these vectors can have 6 or 9 slots
-            fv = element.field(key)
-            if fv is not None:
-                stash[key] = [list(fv.value) if isinstance(fv.value, tuple) else fv.value, fv.text and list(fv.text)]
-                stored = stored.without_field(key)
-        obj[STASH_PROP] = json.dumps(stash)
-        ctx.store(stored, obj.anno.element)
+        ctx.store(element, obj.anno.element)
         s = element.spec
         pos = read_vector(element, "Position", components_of(ctx, s, "Position"), (0.0, 0.0, 0.0))
         rot = read_vector(element, "Rotation", components_of(ctx, s, "Rotation"), (0.0, 0.0, 0.0, 1.0))
@@ -118,10 +107,6 @@ class InfoBoxMapper:
 
     def extract(self, obj: bpy.types.Object, ctx: ExtractContext) -> Element:
         element = ctx.load(obj.anno.element)
-        for key, (value, text) in json.loads(str(obj.get(STASH_PROP, "{}"))).items():
-            element = element.with_field(
-                FieldValue(key, tuple(value) if isinstance(value, list) else value, tuple(text) if text else None)
-            )
         s = element.spec
         local = asset_root_of(obj).matrix_world.inverted() @ obj.matrix_world
         loc, quat, scale = local.decompose()

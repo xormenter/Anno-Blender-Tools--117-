@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import random
+import time
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -26,7 +27,7 @@ from anno117_tools.core.infra.settings import Settings
 from anno117_tools.core.schema.schema_registry import SchemaRegistry
 from anno117_tools.core.vfs.layered_file_system import LayeredFileSystem
 
-MAX_CORPUS_BYTES = 500_000  # larger files make element_store/defer_ref quadratic (see T25 report)
+MAX_CORPUS_BYTES = 500_000  # keeps the 50-file sample fast (~4 s per file)
 REGISTRY = SchemaRegistry.load_default()
 CODEC = DocumentCodec(REGISTRY)
 
@@ -205,3 +206,49 @@ def test_corpus_sample() -> None:
             print("CORPUS_DIFF", f.name, flush=True)
     print(f"CORPUS fc identical {same}/{len(sample)}")
     assert same == len(sample)
+
+
+def large_fc_bytes(dummies: int) -> bytes:
+    """A synthetic fc with many dummies and as many walk steps referencing them (stresses defer_ref)."""
+    items = "".join(dummy(f"d{i}", i + 1, ("1", "0", "2"), "0.5") for i in range(dummies))
+    steps = "".join(
+        "<i><hasValue>1</hasValue>\r\n<elementType>0</elementType>\r\n<WalkSequence>7</WalkSequence>\r\n"
+        f"<StartDummyId>{i + 1}</StartDummyId>\r\n<TargetDummyId>{(i + 1) % dummies + 1}</TargetDummyId>\r\n"
+        f"<StartDummy>d{i}</StartDummy>\r\n<TargetDummy>d{(i + 1) % dummies}</TargetDummy>\r\n"
+        f"<StartDummyId>{i + 1}</StartDummyId>\r\n<TargetDummyId>{(i + 1) % dummies + 1}</TargetDummyId>\r\n</i>\r\n"
+        for i in range(dummies)
+    )
+    config = (
+        "<i><hasValue>1</hasValue>\r\n<MainObject>0</MainObject>\r\n<SequenceDefinitions><i><hasValue>1</hasValue>\r\n"
+        f"<Loop0><hasValue>1</hasValue>\r\n<ElementContainer><Elements>{steps}</Elements>\r\n</ElementContainer>\r\n"
+        "</Loop0>\r\n</i>\r\n</SequenceDefinitions>\r\n</i>\r\n"
+    )
+    body = (
+        f"<DummyRoot><hasValue>1</hasValue>\r\n<Name></Name>\r\n<Groups></Groups>\r\n<Dummies>{items}</Dummies>\r\n"
+        f"<Id>{dummies + 1}</Id>\r\n</DummyRoot>\r\n<IdCounter>{dummies + 2}</IdCounter>\r\n"
+        f"<FeedbackDefinition><FeedbackConfigs>{config}</FeedbackConfigs>\r\n</FeedbackDefinition>\r\n"
+    )
+    return body.encode("latin-1")
+
+
+def test_large_fc_builds_in_seconds(ctx: BuildContext) -> None:
+    data = large_fc_bytes(1500)
+    start = time.perf_counter()
+    fb, doc = build_fc(ctx, data)
+    elapsed = time.perf_counter() - start
+    assert elapsed < 30, f"build of a large fc took {elapsed:.1f}s (quadratic?)"
+    assert extract(ctx, fb, doc) == data
+
+
+@pytest.mark.corpus
+def test_coliseum_small_builds_in_seconds(ctx: BuildContext) -> None:
+    game = Path(os.environ.get("ANNO117_GAME_DIR", r"D:\Anno-Modding\Anno 117"))
+    files = list((game / "data").rglob("coliseum_small.fc"))
+    if not files:
+        pytest.skip("coliseum_small.fc not available")
+    data = files[0].read_bytes()
+    start = time.perf_counter()
+    fb, doc = build_fc(ctx, data)
+    elapsed = time.perf_counter() - start
+    assert elapsed < 30, f"coliseum_small.fc build took {elapsed:.1f}s"
+    assert extract(ctx, fb, doc) == data

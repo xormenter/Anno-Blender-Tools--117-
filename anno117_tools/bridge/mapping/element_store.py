@@ -34,19 +34,25 @@ def store_element(element: Element, data: Any, ctx: BuildContext, skip_lists: It
     data.sub_elements.clear()
     data.spec = element.spec
     data.uid = element.uid
-    _store_body(element, data, ctx)
+    base_path = data.path_from_id()
+    _store_body(element, data, ctx, base_path)
     for child_list in element.lists:
         if child_list.key not in skip:
-            _flatten(child_list, -1, data, ctx)
+            _flatten(child_list, -1, data, ctx, base_path)
 
 
-def _store_body(element: Element, node: Any, ctx: BuildContext) -> None:
-    """Fields, raw, order and text of one element into ``node`` (element data or sub-element)."""
+def _store_body(element: Element, node: Any, ctx: BuildContext, node_path: str) -> None:
+    """Fields, raw, order and text of one element into ``node`` (element data or sub-element).
+
+    ``node_path`` is the data path of ``node`` from its ID (used to avoid the linear ``path_from_id``).
+    """
     spec_fields = _spec_kinds(element.spec, ctx)
     for value in element.fields:
         item = _store_field(node.fields, value, spec_fields.get(value.key))
         if isinstance(value.value, ElementRef) and value.value.target_uid is not None:
-            ctx.defer_ref(item, value.value.target_uid)
+            position = len(node.fields) - 1
+            path = f"{node_path}.fields[{position}]" if node.fields[position].name == value.key else None
+            ctx.defer_ref(item, value.value.target_uid, path)
     for fragment in element.raw:
         node.raw.add().data = escape(fragment.data)
     node.order = _ORDER_SEP.join(element.order)
@@ -54,7 +60,7 @@ def _store_body(element: Element, node: Any, ctx: BuildContext) -> None:
     node.text = escape_text(element.text) if element.text is not None else ""
 
 
-def _flatten(child_list: ChildList, parent: int, data: Any, ctx: BuildContext) -> None:
+def _flatten(child_list: ChildList, parent: int, data: Any, ctx: BuildContext, base_path: str) -> None:
     """Depth-first: each item is added (parent before children), then its own lists."""
     for item in child_list.items:
         index = len(data.sub_elements)
@@ -63,9 +69,9 @@ def _flatten(child_list: ChildList, parent: int, data: Any, ctx: BuildContext) -
         sub.uid = item.uid
         sub.list_key = child_list.key
         sub.parent = parent
-        _store_body(item, sub, ctx)
+        _store_body(item, sub, ctx, f"{base_path}.sub_elements[{index}]")
         for nested in item.lists:
-            _flatten(nested, index, data, ctx)
+            _flatten(nested, index, data, ctx, base_path)
 
 
 def _spec_kinds(spec_name: str, ctx: BuildContext) -> dict[str, FieldKind]:
