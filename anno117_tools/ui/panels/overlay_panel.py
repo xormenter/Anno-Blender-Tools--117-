@@ -21,7 +21,7 @@ class ANNO_PT_overlays(bpy.types.Panel):
     bl_region_type = "UI"
     bl_category = "Anno"
     bl_order = 90
-    bl_options = {"DEFAULT_CLOSED"}
+    bl_options = frozenset({"DEFAULT_CLOSED"})
 
     def draw(self, context: Any) -> None:
         """One checkbox per overlay toggle."""
