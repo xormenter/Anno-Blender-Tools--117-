@@ -11,7 +11,6 @@ import pytest
 
 from anno117_tools.bridge.services.export_service import ExportService
 from anno117_tools.bridge.services.import_service import ImportService
-from anno117_tools.core.errors import ExportBlockedError
 
 
 @pytest.mark.corpus
@@ -43,7 +42,8 @@ def test_corpus_roundtrip_with_models(tmp_path: Path, monkeypatch: pytest.Monkey
         rdms = [p for p in report.written if p.suffix == ".rdm"]
         same = out.is_file() and out.read_bytes() == cfg.read_bytes()
         print(
-            f"RT {cfg.name} meshes={len(meshes)} placeholders={placeholders} same={same} rdm_written={len(rdms)} issues={issues} report={[i.code for i in report.issues]}"
+            f"RT {cfg.name} meshes={len(meshes)} placeholders={placeholders} same={same} rdm_written={len(rdms)} issues={issues}"
+            f" report={[i.code for i in report.issues]}"
         )
         if not same:
             bad.append(cfg.name)
