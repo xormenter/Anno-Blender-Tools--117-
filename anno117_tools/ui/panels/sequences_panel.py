@@ -1,0 +1,120 @@
+"""ANNO_PT_sequences: read-only view of the asset's cfg sequences, tracks and track elements."""
+
+from __future__ import annotations
+
+import logging
+from typing import Any, ClassVar
+
+import bpy
+
+from ...bridge import kinds
+from ...bridge.properties.field_access import find_field
+from .catalog_access import catalogs
+from .feedback_panel import MAX_LISTED, SubNode, child_nodes, node_int, sequence_label, sub_nodes
+from .field_drawer import draw_element
+from .panel_helpers import find_asset_root, panel_services
+
+log = logging.getLogger(__name__)
+
+REGISTER_PRIORITY = 50
+
+
+def target_name(element: SubNode) -> str:
+    """Name of the object a track element points to (``ModelID``), or a note for a dangling / missing one."""
+    item = find_field(element.data.fields, "ModelID")
+    if item is None:
+        return ""
+    if item.ref_object is not None:
+        return str(item.ref_object.name)
+    if item.ref_unresolved:
+        return f"dangling #{int(item.ref_unresolved_index)}"
+    return "none"
+
+
+def element_summary(element: SubNode) -> str:
+    """``"Type n  start-end ms  -> target"`` of one track element."""
+    kind = node_int(element, "Type")
+    start, end = node_int(element, "StartTime"), node_int(element, "EndTime")
+    parts = [f"Type {kind}" if kind is not None else "Element"]
+    if start is not None or end is not None:
+        parts.append(f"{start if start is not None else '?'}-{end if end is not None else '?'}")
+    target = target_name(element)
+    if target:
+        parts.append(f"-> {target}")
+    return "  ".join(parts)
+
+
+def sequence_summary(nodes: list[SubNode], sequence: SubNode, sequences: Any) -> str:
+    """Header text of a sequence: its id label and the track count."""
+    value = node_int(sequence, "SequenceID")
+    label = "no id" if value is None else sequence_label(sequences, value)
+    return f"{label} · {len(child_nodes(nodes, sequence.index, 'SEQUENCE_Track'))} tracks"
+
+
+def draw_sequences(layout: Any, root: Any, context: Any) -> None:
+    """Draw sequences > tracks > track elements of the asset root."""
+    nodes = sub_nodes(root.anno.element.sub_elements)
+    sequence_nodes = [n for n in nodes if n.spec == "SEQUENCE"]
+    if not sequence_nodes:
+        layout.label(text="No sequences", icon="INFO")
+        return
+    sequences = catalogs(context).sequences
+    registry = panel_services(context).registry
+    for sequence in sequence_nodes[:MAX_LISTED]:
+        header, body = layout.panel(f"anno_seq_{root.name}_{sequence.index}", default_closed=True)
+        header.label(text=sequence_summary(nodes, sequence, sequences))
+        if body is None:
+            continue
+        try:
+            draw_element(
+                body,
+                sequence.data,
+                registry.spec(sequence.spec),
+                hidden=frozenset(),
+                registry=registry,
+                sub_index=sequence.index,
+            )
+            for number, track in enumerate(child_nodes(nodes, sequence.index, "SEQUENCE_Track")):
+                box = body.box()
+                box.label(
+                    text=f"Track {node_int(track, 'TrackID') if node_int(track, 'TrackID') is not None else number}"
+                )
+                for element in child_nodes(nodes, track.index, "SEQUENCE_Track_TrackElement")[:MAX_LISTED]:
+                    box.label(text=element_summary(element), icon="DOT")
+        except Exception:
+            log.exception("sequence %s failed to draw", sequence.data.uid)
+            body.label(text="Sequence cannot be drawn", icon="ERROR")
+
+
+class ANNO_PT_sequences(bpy.types.Panel):
+    bl_idname = "ANNO_PT_sequences"
+    bl_label = "Sequences"
+    bl_space_type = "VIEW_3D"
+    bl_region_type = "UI"
+    bl_category = "Anno"
+    bl_order = 7
+    bl_options: ClassVar[set[str]] = {"DEFAULT_CLOSED"}
+
+    @classmethod
+    def poll(cls, context: Any) -> bool:
+        """Visible when the active object belongs to an asset."""
+        try:
+            obj = getattr(context, "active_object", None)
+            return obj is not None and str(obj.anno.kind) != kinds.NONE and find_asset_root(obj) is not None
+        except Exception:
+            log.exception("sequences panel poll failed")
+            return False
+
+    def draw(self, context: Any) -> None:
+        """Draw the sequences of the asset."""
+        layout = self.layout
+        try:
+            root = find_asset_root(context.active_object)
+            if root is not None:
+                draw_sequences(layout, root, context)
+        except Exception:
+            log.exception("sequences panel failed to draw")
+            layout.label(text="Sequences panel failed, see the log", icon="ERROR")
+
+
+BPY_CLASSES = (ANNO_PT_sequences,)
