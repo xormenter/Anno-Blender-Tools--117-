@@ -12,3 +12,4 @@ class Settings:
     texture_quality: int = 0  # 0 = high (_0.dds)
     texconv_path: Path | None = None
     log_level: str = "INFO"
+    build_previews: bool = True

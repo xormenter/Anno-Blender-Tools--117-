@@ -133,6 +133,23 @@ def _dummy_parent(context: bpy.types.Context, root: bpy.types.Object, create: bo
     return build_part(context, element, feedback, feedback, "DummyRoot", at_cursor=False)
 
 
+def _next_dummy_name(root: bpy.types.Object) -> str:
+    """ "Dummy", or "Dummy2", "Dummy3"... the first name no dummy below ``root`` uses (fc.duplicate_dummy_name)."""
+    group = find_group(root, kinds.FEEDBACK_GROUP)
+    used: set[str] = set()
+    for obj in group.children_recursive if group is not None else ():
+        if obj.anno.kind == kinds.DUMMY:
+            item = obj.anno.element.fields.get("Name")
+            if item is not None:
+                used.add(str(item.string_value))
+    if "Dummy" not in used:
+        return "Dummy"
+    number = 2
+    while f"Dummy{number}" in used:
+        number += 1
+    return f"Dummy{number}"
+
+
 class ANNO_OT_add_dummy(_AddOperator):
     bl_idname = "anno.add_dummy"
     bl_label = "Add Dummy"
@@ -142,7 +159,7 @@ class ANNO_OT_add_dummy(_AddOperator):
     def add(self, context: bpy.types.Context, root: bpy.types.Object) -> bpy.types.Object:
         parent = _dummy_parent(context, root, create=True)
         assert parent is not None
-        element = new_dummy(schema_registry(), "Dummy", max_dummy_id(root) + 1)
+        element = new_dummy(schema_registry(), _next_dummy_name(root), max_dummy_id(root) + 1)
         return build_part(context, element, parent, parent, "Dummies")
 
 

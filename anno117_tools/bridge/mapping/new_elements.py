@@ -119,8 +119,8 @@ def new_model(registry: SchemaRegistry, name: str) -> Element:
 
 
 def new_decal(registry: SchemaRegistry, name: str = "Decal") -> Element:
-    """A DECAL with unit extents."""
-    return new_part(registry, "DECAL", name, (FieldValue("Extents", (1.0, 1.0, 1.0)),))
+    """A DECAL with unit extents and Type "Terrain" (vanilla: never empty)."""
+    return new_part(registry, "DECAL", name, (FieldValue("Extents", (1.0, 1.0, 1.0)), FieldValue("Type", "Terrain")))
 
 
 def new_light(registry: SchemaRegistry, name: str = "Light") -> Element:

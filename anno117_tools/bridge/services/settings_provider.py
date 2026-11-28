@@ -55,6 +55,7 @@ def _from_preferences(prefs: Any) -> Settings:
         texture_quality=int(prefs.texture_quality),
         texconv_path=_path_or_none(str(prefs.texconv_path)),
         log_level=str(prefs.log_level),
+        build_previews=bool(prefs.build_previews),
     )
 
 

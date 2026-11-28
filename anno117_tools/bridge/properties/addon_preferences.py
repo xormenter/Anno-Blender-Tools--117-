@@ -9,7 +9,7 @@ import logging
 import os
 
 import bpy
-from bpy.props import EnumProperty, IntProperty, StringProperty
+from bpy.props import BoolProperty, EnumProperty, IntProperty, StringProperty
 from bpy.types import UILayout
 
 log = logging.getLogger(__name__)
@@ -27,6 +27,7 @@ _PROPERTY_NAMES = (
     "texture_quality",
     "texconv_path",
     "log_level",
+    "build_previews",
 )
 _PREFS_SUFFIX = ".bridge.properties"
 
@@ -46,6 +47,7 @@ class AnnoAddonPreferences(bpy.types.AddonPreferences):
         "texture_quality": IntProperty(name="Texture Quality (0 = high)", default=0, min=0, max=2),
         "texconv_path": StringProperty(name="texconv.exe", default="", subtype="FILE_PATH"),
         "log_level": EnumProperty(name="Log Level", items=_LOG_LEVEL_ITEMS, default="INFO"),
+        "build_previews": BoolProperty(name="Render Library Previews", default=True),
     }
 
     def draw(self, context: bpy.types.Context) -> None:

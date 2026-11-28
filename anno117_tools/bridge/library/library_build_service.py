@@ -88,13 +88,13 @@ class LibraryBuildService:
         index: LibraryIndex,
         *,
         cache_root: Path | None = None,
-        previews: bool = True,
+        previews: bool | None = None,
         register_library: bool = True,
         blender_binary: str | None = None,
     ) -> None:
         self.settings = settings
         self.index = index
-        self.previews = previews
+        self.previews = settings.build_previews if previews is None else previews
         self.register_library = register_library
         self.blender_binary = blender_binary or bpy.app.binary_path
         self.cache_root = cache_root or settings.cache_dir / self._fingerprint()
@@ -102,7 +102,15 @@ class LibraryBuildService:
         self._fs = LayeredFileSystem(sources)
 
     def _fingerprint(self) -> str:
-        """Folder name of this game's cache: meta ``game_fingerprint`` or a hash of the game folder path."""
+        """Folder name of this game's cache: hash of the game exe / version file (mtime+size), stored in the index.
+
+        Falls back to the stored meta ``game_fingerprint``, then to a hash of the game folder path.
+        """
+        real = _game_fingerprint(self.settings.game_dir)
+        if real:
+            if self.index.get_meta("game_fingerprint") != real:
+                self.index.set_meta("game_fingerprint", real)
+            return real
         stored = self.index.get_meta("game_fingerprint")
         if stored:
             return stored
@@ -325,3 +333,26 @@ class LibraryBuildService:
                 register_asset_library(self.cache_root)
         except Exception:
             log.exception("could not publish the asset library at %s", self.cache_root)
+
+
+_VERSION_CANDIDATES = (
+    "Bin/Win64/Anno117.exe",
+    "Bin/Win64/Anno 117.exe",
+    "Anno117.exe",
+    "version.txt",
+    "Version.txt",
+    "version.json",
+)
+
+
+def _game_fingerprint(game_dir: Path | None) -> str:
+    """Hash of mtime and size of the game's version file or exe (the first existing candidate); '' if none."""
+    if game_dir is None:
+        return ""
+    for name in _VERSION_CANDIDATES:
+        try:
+            info = (game_dir / name).stat()
+        except OSError:
+            continue
+        return hash_bytes(f"{name}|{info.st_size}|{int(info.st_mtime)}".encode())[:12]
+    return ""

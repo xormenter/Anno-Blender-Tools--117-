@@ -87,6 +87,7 @@ class InfoShapesRule:
                 f"{name} has vertices off the 0.5 grid (0.25 occurs in vanilla data).",
                 element_uid=element.uid,
                 path=path,
+                fix_id="ifo.snap_to_grid",
             )
 
     def _box(self, element: Element, target: ValidationTarget, path: str) -> Iterable[Issue]:
