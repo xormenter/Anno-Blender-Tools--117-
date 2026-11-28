@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "file_type": "FC",
+  "root": "FC_FILE",
+  "elements": {
+    "FC_FILE": {"tag": "", "config_type": null, "entries": [
+      {"list": "DummyRoot", "container": false, "item_tag": "DummyRoot", "item_specs": ["FC_DummyRoot"]}
+    ]},
+    "FC_DummyRoot": {"tag": "DummyRoot", "config_type": null, "entries": [
+      {"list": "Dummies", "container": true, "item_tag": "i", "item_specs": ["FC_DUMMY"]},
+      {"list": "Groups", "container": true, "item_tag": "i", "item_specs": ["FC_GROUP"]}
+    ]},
+    "FC_DUMMY": {"tag": "i", "config_type": null, "entries": [
+      {"field": "Name", "kind": "STRING"},
+      {"field": "Id", "kind": "INT"}
+    ]},
+    "FC_GROUP": {"tag": "i", "config_type": null, "entries": [
+      {"field": "DummyName", "kind": "NAME_REF", "ref_list": "FC_DUMMY", "ref_id_field": "DummyId"},
+      {"field": "DummyId", "kind": "INT"},
+      {"field": "Visible", "kind": "BOOL", "bool_words": true}
+    ]}
+  }
+}

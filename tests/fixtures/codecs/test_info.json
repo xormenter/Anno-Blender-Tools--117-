@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "file_type": "IFO",
+  "root": "IFO_FILE",
+  "elements": {
+    "IFO_FILE": {"tag": "", "config_type": null, "entries": [
+      {"field": "Height", "kind": "FLOAT"},
+      {"list": "BuildBlocker", "container": false, "item_tag": "BuildBlocker", "item_specs": ["IFO_BuildBlocker"]}
+    ]},
+    "IFO_BuildBlocker": {"tag": "BuildBlocker", "config_type": null, "entries": [
+      {"list": "Position", "container": false, "item_tag": "Position", "item_specs": ["IFO_Position"]}
+    ]},
+    "IFO_Position": {"tag": "Position", "config_type": null, "entries": [
+      {"field": "x", "kind": "FLOAT"},
+      {"field": "z", "kind": "FLOAT"}
+    ]}
+  }
+}
