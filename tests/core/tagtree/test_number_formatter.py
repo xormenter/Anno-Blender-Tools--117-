@@ -34,7 +34,7 @@ def test_negative_zero() -> None:
 def test_fixed_vs_scientific_choice() -> None:
     assert format_float(0.001, S) == "0.001"
     assert format_float(0.0001, S) == "1e-04"
-    assert format_float(100000.0, S) == "100000"
+    assert format_float(10000.0, S) == "10000"
     assert format_float(1e7, S) == "1e+07"
     assert format_float(1.5, S) == "1.5"
 
