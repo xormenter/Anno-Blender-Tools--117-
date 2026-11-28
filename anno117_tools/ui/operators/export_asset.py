@@ -1,0 +1,189 @@
+"""anno.export_asset, anno.export_asset_as (target folder, part toggles M5), anno.export_all."""
+
+import logging
+from collections.abc import Generator
+from pathlib import Path
+
+import bpy
+from bpy.props import BoolProperty, StringProperty
+
+from ...bridge.jobs.job import CancelToken, Job, Progress
+from ...bridge.jobs.job_runner import start_job
+from ...bridge.services.export_service import ExportReport, ExportService
+from ...bridge.services.project_service import ProjectService
+from ..menus.menu_item import MenuItem
+from .context_helpers import active_asset, all_assets
+
+log = logging.getLogger(__name__)
+
+MOD_FOLDER_MESSAGE = "Set a mod folder first"
+
+
+def _mod_folder_set(context: bpy.types.Context) -> bool:
+    return ProjectService(context).mod_root is not None
+
+
+def _finish_message(job: Job) -> tuple[str, str]:
+    """(report type, text) describing the outcome of an export job."""
+    if job.error is not None:
+        return "ERROR", f"Export blocked: {job.error}"
+    report = job.result
+    if isinstance(report, ExportReport):
+        return "INFO", f"Exported {len(report.written)} file(s), {len(report.skipped)} unchanged"
+    return "INFO", "Export finished"
+
+
+class ANNO_OT_export_asset(bpy.types.Operator):
+    bl_idname = "anno.export_asset"
+    bl_label = "Export Anno Asset"
+    bl_description = "Write the active asset (cfg, ifo, fc, rdm, textures) to the mod folder"
+    bl_options = {"REGISTER", "UNDO"}  # noqa: RUF012
+
+    block_on_warnings: BoolProperty(name="Block on Warnings", default=False)
+
+    @classmethod
+    def poll(cls, context: bpy.types.Context) -> bool:
+        if active_asset(context) is None:
+            cls.poll_message_set("Select an Anno asset")
+            return False
+        if not _mod_folder_set(context):
+            cls.poll_message_set(MOD_FOLDER_MESSAGE)
+            return False
+        return True
+
+    def execute(self, context: bpy.types.Context) -> set[str]:
+        try:
+            root = active_asset(context)
+            assert root is not None
+            job = ExportService(context).export_job(root, block_on_warnings=self.block_on_warnings)
+            start_job(context, job)
+            if job.done:
+                kind, text = _finish_message(job)
+                self.report({kind}, text)
+                return {"CANCELLED"} if job.error is not None else {"FINISHED"}
+            return {"FINISHED"}
+        except Exception:
+            log.exception("export failed")
+            self.report({"ERROR"}, "Export failed (see log)")
+            return {"CANCELLED"}
+
+
+class ANNO_OT_export_asset_as(bpy.types.Operator):
+    bl_idname = "anno.export_asset_as"
+    bl_label = "Export Anno Asset As..."
+    bl_description = "Write the active asset to a chosen folder, choosing which parts to write"
+    bl_options = {"REGISTER", "UNDO"}  # noqa: RUF012
+
+    directory: StringProperty(name="Target Folder", subtype="DIR_PATH")
+    export_cfg: BoolProperty(name="Export cfg", default=True)
+    export_ifo: BoolProperty(name="Export ifo", default=True)
+    export_fc: BoolProperty(name="Export fc", default=True)
+    block_on_warnings: BoolProperty(name="Block on Warnings", default=False)
+
+    @classmethod
+    def poll(cls, context: bpy.types.Context) -> bool:
+        if active_asset(context) is None:
+            cls.poll_message_set("Select an Anno asset")
+            return False
+        return True
+
+    def invoke(self, context: bpy.types.Context, event: bpy.types.Event) -> set[str]:
+        root = active_asset(context)
+        if root is not None:
+            props = root.anno.asset
+            self.export_cfg = bool(props.export_cfg)
+            self.export_ifo = bool(props.export_ifo)
+            self.export_fc = bool(props.export_fc)
+        mod = ProjectService(context).mod_root
+        if mod is not None and not self.directory:
+            self.directory = str(mod)
+        context.window_manager.fileselect_add(self)
+        return {"RUNNING_MODAL"}
+
+    def execute(self, context: bpy.types.Context) -> set[str]:
+        try:
+            root = active_asset(context)
+            assert root is not None
+            if not self.directory:
+                self.report({"ERROR"}, "Choose a target folder")
+                return {"CANCELLED"}
+            props = root.anno.asset
+            props.export_cfg = self.export_cfg
+            props.export_ifo = self.export_ifo
+            props.export_fc = self.export_fc
+            target = Path(bpy.path.abspath(self.directory))
+            job = ExportService(context).export_job(root, target_root=target, block_on_warnings=self.block_on_warnings)
+            start_job(context, job)
+            if job.done:
+                kind, text = _finish_message(job)
+                self.report({kind}, text)
+                return {"CANCELLED"} if job.error is not None else {"FINISHED"}
+            return {"FINISHED"}
+        except Exception:
+            log.exception("export as failed")
+            self.report({"ERROR"}, "Export failed (see log)")
+            return {"CANCELLED"}
+
+
+def _export_all_steps(
+    context: bpy.types.Context, roots: list[bpy.types.Object], token: CancelToken
+) -> Generator[Progress, None, tuple[int, int]]:
+    """Export every root in turn; one failing asset does not stop the others. Result: (exported, failed)."""
+    service = ExportService(context)
+    done = failed = 0
+    for index, root in enumerate(roots):
+        job = service.export_job(root)
+        while not job.done:
+            if token.cancelled:
+                job.cancel()
+                return done, failed
+            step = job.step()
+            if step is not None:
+                yield Progress(step.phase, (index + step.fraction) / len(roots), root.name)
+        if job.error is None and not job.cancelled:
+            done += 1
+        else:
+            failed += 1
+            log.error("export of %s failed: %s", root.name, job.error)
+    return done, failed
+
+
+class ANNO_OT_export_all(bpy.types.Operator):
+    bl_idname = "anno.export_all"
+    bl_label = "Export All Anno Assets"
+    bl_description = "Export every Anno asset of the scene to the mod folder"
+    bl_options = {"REGISTER", "UNDO"}  # noqa: RUF012
+
+    @classmethod
+    def poll(cls, context: bpy.types.Context) -> bool:
+        if not all_assets(context):
+            cls.poll_message_set("There is no Anno asset in the scene")
+            return False
+        if not _mod_folder_set(context):
+            cls.poll_message_set(MOD_FOLDER_MESSAGE)
+            return False
+        return True
+
+    def execute(self, context: bpy.types.Context) -> set[str]:
+        try:
+            roots = all_assets(context)
+            job = Job("Export all", lambda token: _export_all_steps(context, roots, token))
+            start_job(context, job)
+            if job.done:
+                done, failed = job.result if job.result is not None else (0, len(roots))
+                self.report({"WARNING" if failed else "INFO"}, f"Exported {done} asset(s), {failed} blocked")
+            return {"FINISHED"}
+        except Exception:
+            log.exception("export all failed")
+            self.report({"ERROR"}, "Export failed (see log)")
+            return {"CANCELLED"}
+
+
+MENU_ITEMS = (
+    MenuItem("EXPORT", "anno.export_asset", "Anno Asset", "EXPORT", 10),
+    MenuItem("EXPORT", "anno.export_asset_as", "Anno Asset As...", "EXPORT", 20),
+    MenuItem("EXPORT", "anno.export_all", "All Anno Assets", "EXPORT", 30),
+    MenuItem("OBJECT_CONTEXT", "anno.export_asset", "Export Anno Asset", "EXPORT", 10),
+)
+BPY_CLASSES = (ANNO_OT_export_asset, ANNO_OT_export_asset_as, ANNO_OT_export_all)
+REGISTER_PRIORITY = 30
