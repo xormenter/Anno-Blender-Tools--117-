@@ -1,0 +1,177 @@
+"""Fast numpy decoding of rdm meshes into Blender-space ``MeshArrays``.
+
+Rules for packed directions, tangent negation and UV v follow anno-toolbox (MIT), models/rdmmesh.py and
+formats/rdmglb.py.
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+
+import numpy as np
+import numpy.typing as npt
+
+from ...vendor.annotoolbox_formats.rdmread import CRdmReadError, SMesh, SRdmFile, SSkeleton, read_rdm
+from ..errors import ReadError
+from .coordinate_system import directions_to_blender, flip_winding, positions_to_blender
+from .mesh_arrays import MeshArrays, Submesh
+from .quaternion import quat_conjugate
+from .skeleton import Joint, Skeleton
+from .vertex_format import VertexFormat
+
+log = logging.getLogger(__name__)
+
+_DTYPES: dict[int, str] = {2: "<u2", 3: "<i2", 6: "<f2", 7: "<f4"}
+F32 = npt.NDArray[np.float32]
+
+
+@dataclass(frozen=True, slots=True)
+class RdmMesh:
+    """One decoded mesh."""
+
+    arrays: MeshArrays
+    vertex_format: VertexFormat
+    skeleton_index: int | None
+    bones_per_vertex: int
+
+
+@dataclass(slots=True)
+class RdmContent:
+    """Everything decoded from one rdm file."""
+
+    meshes: list[RdmMesh]
+    skeletons: list[Skeleton]
+    material_count: int
+    source: SRdmFile
+
+
+def _unit(v: F32) -> F32:
+    length = np.linalg.norm(v, axis=1, keepdims=True)
+    return np.where(length > 1e-9, v / np.maximum(length, 1e-9), np.float32(0.0)).astype(np.float32)
+
+
+def _decode_skeleton(sk: SSkeleton) -> Skeleton:
+    joints = []
+    for j in sk.joints:
+        pos = positions_to_blender(np.asarray([j.position], dtype=np.float32))[0]
+        # stored as the conjugate; un-conjugate, then M R M^-1: (x, y, z, w) -> (-x, -z, -y, w)
+        x, y, z, w = quat_conjugate(j.rotation)
+        joints.append(
+            Joint(
+                j.name.encode("latin-1", "replace"),
+                -1 if j.parent is None else int(j.parent),
+                (float(pos[0]), float(pos[1]), float(pos[2])),
+                (-x, -z, -y, w),
+            )
+        )
+    return Skeleton(tuple(joints))
+
+
+def _decode_mesh(mesh: SMesh) -> RdmMesh:
+    fmt = VertexFormat.from_vendor(mesh.elements)
+    v = mesh.vertex_count
+    raw = np.frombuffer(mesh.vertices, dtype=np.uint8, count=v * mesh.stride).reshape(v, mesh.stride)
+    positions: F32 | None = None
+    dirs: dict[str, F32] = {}
+    uvs: list[F32] = []
+    colors: list[F32] = []
+    joints: npt.NDArray[np.uint8] | None = None
+    weights: F32 | None = None
+    extra: dict[str, npt.NDArray[np.uint8]] = {}
+    offset = 0
+    for i, (ve, el) in enumerate(zip(fmt.elements, mesh.elements, strict=True)):
+        block = np.ascontiguousarray(raw[:, offset : offset + ve.size])
+        offset += ve.size
+        packed = el.type == 5
+        floaty = el.type in (6, 7)
+        data: npt.NDArray[np.generic] | None = None
+        if not packed and el.type in _DTYPES:
+            data = block.view(_DTYPES[el.type]).reshape(v, el.count)
+        used = True
+        if ve.usage == "P" and positions is None and data is not None and floaty and el.count >= 3:
+            positions = data[:, :3].astype(np.float32)
+        elif ve.usage in "NGB" and ve.usage not in dirs and (packed or (data is not None and floaty and el.count >= 3)):
+            if packed:
+                d = block[:, :3].astype(np.float32) / 127.5 - 1.0
+            else:
+                assert data is not None
+                d = data[:, :3].astype(np.float32)
+            if ve.usage != "N":  # tangent/bitangent are stored negated (T = -dP/du, B = -dP/dv)
+                d = -d
+            dirs[ve.usage] = _unit(d)
+        elif ve.usage == "T" and data is not None and floaty and el.count >= 2:
+            uv = data[:, :2].astype(np.float32)
+            uv[:, 1] = 1.0 - uv[:, 1]
+            uvs.append(uv)
+        elif ve.usage == "C" and len(colors) < 2 and (packed or (data is not None and floaty)):
+            if packed:
+                colors.append(block.astype(np.float32) / 255.0)
+            else:
+                assert data is not None
+                colors.append(data.astype(np.float32).reshape(v, el.count))
+        elif ve.usage == "I" and packed and joints is None:
+            joints = block.copy()
+        elif ve.usage == "W" and packed and weights is None:
+            weights = block.astype(np.float32) / 255.0
+        else:
+            used = False
+        if not used:
+            extra[f"{ve.code}_{i}"] = block.copy()
+    if positions is None:
+        raise ReadError(f"mesh {mesh.name!r} has no positions")
+    bpv = mesh.bones_per_vertex
+    if joints is not None:
+        n = max(1, min(4, bpv or (4 if weights is not None else 1)))
+        if weights is None or n == 1:
+            weights = np.zeros((v, 4), np.float32)
+            weights[:, 0] = 1.0
+        elif n < 4:
+            weights = weights.copy()
+            weights[:, n:] = 0.0
+    else:
+        weights = None
+    n_idx = len(mesh.indices)
+    idx = np.asarray(mesh.indices, dtype=np.int32)
+    if n_idx % 3:
+        raise ReadError(f"mesh {mesh.name!r}: index count {n_idx} is not a multiple of 3")
+    if n_idx and int(idx.max()) >= v:
+        raise ReadError(f"mesh {mesh.name!r}: index out of range")
+    subs = [Submesh(s.first_index, s.index_count, s.material) for s in mesh.submeshes]
+    if not subs and n_idx:
+        subs = [Submesh(0, n_idx, 0)]
+    n_b = directions_to_blender(dirs["N"]) if "N" in dirs else None
+    t_b = directions_to_blender(dirs["G"]) if "G" in dirs else None
+    signs = None
+    if n_b is not None and t_b is not None and "B" in dirs:
+        # Blender UV v' = 1 - v flips dP/dv, so compare cross(N, T) with -B.
+        b_b = -directions_to_blender(dirs["B"])
+        signs = np.where(np.einsum("ij,ij->i", np.cross(n_b, t_b), b_b) < 0.0, -1.0, 1.0).astype(np.float32)
+    arrays = MeshArrays(
+        positions=positions_to_blender(positions),
+        corner_vertex=np.asarray(flip_winding(idx), dtype=np.int32),
+        normals=n_b,
+        tangents=t_b,
+        bitangent_signs=signs,
+        uvs=uvs,
+        colors=colors,
+        joint_indices=joints,
+        joint_weights=weights,
+        submeshes=subs,
+        extra=extra,
+    )
+    return RdmMesh(arrays, fmt, mesh.skeleton, bpv)
+
+
+def read_rdm_meshes(data: bytes) -> RdmContent:
+    """Decode every mesh and skeleton of an rdm into Blender space (raises ``ReadError`` on bad files)."""
+    try:
+        rdm = read_rdm(data)
+    except CRdmReadError as exc:
+        raise ReadError(f"cannot read rdm: {exc}") from exc
+    meshes = [_decode_mesh(m) for m in rdm.meshes]
+    skeletons = [_decode_skeleton(s) for s in rdm.skeletons]
+    for m in meshes:
+        if m.skeleton_index is not None and m.skeleton_index >= len(skeletons):
+            log.warning("mesh names skeleton %d of %d", m.skeleton_index, len(skeletons))
+    return RdmContent(meshes, skeletons, len(rdm.materials), rdm)
