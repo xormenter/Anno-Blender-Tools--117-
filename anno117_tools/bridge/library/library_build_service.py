@@ -27,7 +27,7 @@ from ...core.vfs.layered_file_system import LayeredFileSystem
 from ...core.vfs.path_resolver import model_path_candidates, texture_candidates
 from ..jobs.job import CancelToken, Job, JobGenerator, Progress
 from .asset_library_registration import register_asset_library, write_library_catalogs
-from .cache_sub_file_provider import cache_blend_path
+from .library_linker import cache_blend_path
 
 log = logging.getLogger(__name__)
 
@@ -335,6 +335,12 @@ class LibraryBuildService:
             log.exception("could not publish the asset library at %s", self.cache_root)
 
 
+# The unpacked game folder has no exe: data/rda_hashes.json (checksums of the game's rda archives) changes with
+# every patch and is the real version marker there. The exe / version names are kept for a full install.
+_CONTENT_VERSION_FILE = "data/rda_hashes.json"
+# The unpacked game folder has no exe: data/rda_hashes.json (checksums of the game's rda archives) changes with
+# every patch and is the real version marker there. The exe / version names are kept for a full install.
+_CONTENT_VERSION_FILE = "data/rda_hashes.json"
 _VERSION_CANDIDATES = (
     "Bin/Win64/Anno117.exe",
     "Bin/Win64/Anno 117.exe",
@@ -346,9 +352,13 @@ _VERSION_CANDIDATES = (
 
 
 def _game_fingerprint(game_dir: Path | None) -> str:
-    """Hash of mtime and size of the game's version file or exe (the first existing candidate); '' if none."""
+    """Hash of data/rda_hashes.json, else of mtime and size of the first existing exe / version file; empty if none."""
     if game_dir is None:
         return ""
+    try:
+        return hash_bytes((game_dir / _CONTENT_VERSION_FILE).read_bytes())[:12]
+    except OSError:
+        pass
     for name in _VERSION_CANDIDATES:
         try:
             info = (game_dir / name).stat()
