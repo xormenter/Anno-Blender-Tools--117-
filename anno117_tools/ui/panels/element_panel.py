@@ -1,0 +1,94 @@
+"""ANNO_PT_element: the element of the active object, by kind."""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+import bpy
+
+from ...bridge import kinds
+from .field_drawer import draw_element, draw_sub_elements
+from .panel_helpers import active_element_object, draw_operator, panel_services
+
+log = logging.getLogger(__name__)
+
+REGISTER_PRIORITY = 50
+_TRANSFORMER_LIST = "Transformer"
+
+
+def transformer_indices(data: Any) -> list[int]:
+    """Indices into ``data.sub_elements`` of the top-level Transformer items, in order."""
+    return [i for i, sub in enumerate(data.sub_elements) if sub.list_key == _TRANSFORMER_LIST and int(sub.parent) == -1]
+
+
+def draw_transformers(layout: Any, obj: Any) -> None:
+    """List of transformers, the one driving the object transform marked."""
+    indices = transformer_indices(obj.anno.element)
+    if not indices:
+        return
+    box = layout.box()
+    box.label(text="Transformers")
+    driving = int(obj.anno.transform_index)
+    for position, index in enumerate(indices):
+        sub = obj.anno.element.sub_elements[index]
+        box.label(
+            text=f"{position}: {sub.spec}" + ("  (drives object)" if position == driving else ""),
+            icon="CON_TRANSFORM" if position == driving else "DOT",
+        )
+
+
+def draw_lods(layout: Any, obj: Any) -> None:
+    """LOD list with the active LOD and the Load / Set active buttons."""
+    model = obj.anno.model
+    box = layout.box()
+    box.label(text="LODs")
+    box.template_list("ANNO_UL_lods", "", model, "lods", model, "active_lod", rows=3)
+    row = box.row(align=True)
+    draw_operator(row, "anno.load_lods", text="Load LODs", icon="FILE_REFRESH")
+    draw_operator(row, "anno.set_active_lod", text="Set active", icon="CHECKMARK")
+
+
+class ANNO_PT_element(bpy.types.Panel):
+    bl_idname = "ANNO_PT_element"
+    bl_label = "Element"
+    bl_space_type = "VIEW_3D"
+    bl_region_type = "UI"
+    bl_category = "Anno"
+    bl_order = 2
+
+    @classmethod
+    def poll(cls, context: Any) -> bool:
+        """Shown for an active object with an Anno kind."""
+        return active_element_object(context) is not None
+
+    def draw(self, context: Any) -> None:
+        """Fields (minus the mapper's native fields), transformers, LODs, FILE data path, sub-elements."""
+        layout = self.layout
+        obj = active_element_object(context)
+        if obj is None:
+            return
+        try:
+            services = panel_services(context)
+            data = obj.anno.element
+            kind = str(obj.anno.kind)
+            layout.label(text=f"{kind}: {data.spec}")
+            if not data.spec:
+                return
+            spec = services.registry.spec(str(data.spec))
+            hidden = frozenset(services.mappers.get(spec.name).native_fields)
+            draw_element(layout, data, spec, hidden=hidden, registry=services.registry, conditions=services.conditions)
+            draw_transformers(layout, obj)
+            if kind in (kinds.MODEL, kinds.CLOTH):
+                draw_lods(layout, obj)
+            if kind == kinds.FILE:
+                row = layout.row(align=True)
+                draw_operator(row, "anno.edit_subfile", text="Edit sub-file", icon="GREASEPENCIL")
+                draw_operator(row, "anno.edit_subfile_copy", text="Edit a copy", icon="DUPLICATE")
+            draw_sub_elements(layout, data, services.registry, hidden=hidden, conditions=services.conditions)
+        except Exception:
+            log.exception("element panel failed to draw")
+            layout.label(text="Element panel failed, see the log", icon="ERROR")
+
+
+BPY_CLASSES = (ANNO_PT_element,)
