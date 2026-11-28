@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "file_type": "CFG",
+  "root": "CFG_FILE",
+  "elements": {
+    "MAIN": {"help": "Root config of a graphics file: bounds, physics values and the part lists.", "entries": [
+      {"field": "RenderPropertyFlags", "kind": "INT", "help": "Render property bit flags of the whole asset."},
+      {"field": "Center", "kind": "VECTOR", "help": "Center of the bounding box over all parts."},
+      {"field": "Extent", "kind": "VECTOR", "help": "Half size of the bounding box over all parts."},
+      {"field": "Radius", "kind": "FLOAT", "help": "Bounding sphere radius (length of Extent)."},
+      {"field": "MeshCenter", "kind": "VECTOR", "help": "Center of the bounding box over the meshes only."},
+      {"field": "MeshExtent", "kind": "VECTOR", "help": "Half size of the bounding box over the meshes only."},
+      {"field": "MeshRadius", "kind": "FLOAT", "help": "Bounding sphere radius of the meshes (length of MeshExtent)."}
+    ]},
+    "MODEL": {"help": "A mesh part (rdm) with materials, transformers and animations.", "entries": [
+      {"field": "VisibleFlags", "kind": "INT", "help": "Visibility flags; 0 hides the part by default."},
+      {"field": "Name", "kind": "STRING", "help": "Name of the model part."},
+      {"field": "FileName", "kind": "PATH", "help": "Mesh file (.rdm; .fbx names resolve to the .rdm next to it)."},
+      {"field": "PresetName", "kind": "STRING", "help": "Shader preset name of the model."},
+      {"field": "AdaptTerrainHeight", "kind": "BOOL", "help": "Move the part with the terrain height."},
+      {"field": "ExcludeFromMerging", "kind": "BOOL", "help": "Do not merge this part with other meshes."},
+      {"field": "IgnoreRuinState", "kind": "BOOL", "help": "Keep the part unchanged in the ruin state."},
+      {"field": "AABBMin", "kind": "VECTOR", "help": "Minimum corner of the mesh bounding box."},
+      {"field": "AABBMax", "kind": "VECTOR", "help": "Maximum corner of the mesh bounding box."}
+    ]},
+    "FILE": {"help": "A linked sub-cfg placed like a part.", "entries": [
+      {"field": "VisibleFlags", "kind": "INT", "help": "Visibility flags; 0 hides the part by default."},
+      {"field": "Name", "kind": "STRING", "help": "Name of the linked file part."},
+      {"field": "FileName", "kind": "PATH", "help": "The linked .cfg file."}
+    ]},
+    "LIGHT": {"help": "A light source.", "entries": [
+      {"field": "VisibleFlags", "kind": "INT"},
+      {"field": "Type", "kind": "INT", "help": "Light type number."},
+      {"field": "Name", "kind": "STRING", "help": "Name of the light."},
+      {"field": "Diffuse", "kind": "VECTOR", "help": "Light color (r, g, b)."},
+      {"field": "Range", "kind": "FLOAT", "help": "Distance the light reaches."},
+      {"field": "Falloff", "kind": "FLOAT", "help": "How fast the light fades with distance."},
+      {"field": "CastShadows", "kind": "BOOL", "help": "The light casts shadows."}
+    ]},
+    "DECAL": {"help": "A projected decal with its own materials.", "entries": [
+      {"field": "VisibleFlags", "kind": "INT"},
+      {"field": "Name", "kind": "STRING", "help": "Name of the decal."},
+      {"field": "Extents", "kind": "VECTOR", "help": "Half size of the decal box."},
+      {"field": "TexCoords", "kind": "VECTOR", "help": "Texture coordinate rectangle of the decal."},
+      {"field": "OnStreets", "kind": "BOOL", "help": "The decal is also drawn on streets."}
+    ]},
+    "CLOTH": {"entries": [{"field": "VisibleFlags", "kind": "INT"}]},
+    "PARTICLE": {"entries": [{"field": "VisibleFlags", "kind": "INT"}]},
+    "COLLISION": {"entries": [{"field": "VisibleFlags", "kind": "INT"}]},
+    "BONELINK_TRANSFORM": {"entries": [
+      {"field": "ModelID", "kind": "REF", "ref_list": "Models", "help": "Model whose skeleton the part is attached to."},
+      {"field": "SkeletonID", "kind": "INT"},
+      {"field": "BoneHash", "kind": "INT", "help": "FNV-1a hash of the bone name."}
+    ]},
+    "ORIENTATION_TRANSFORM": {"entries": [
+      {"field": "Position", "kind": "VECTOR", "help": "Translation of the part."},
+      {"field": "Rotation", "kind": "VECTOR", "help": "Rotation quaternion (x, y, z, w)."},
+      {"field": "Scale", "kind": "FLOAT", "help": "Uniform scale, multiplied with NonUniformScale."}
+    ]},
+    "SEQUENCE_Track_TrackElement": {"entries": [
+      {"field": "ModelID", "kind": "REF", "ref_list": "Models", "help": "Model the animation or sound plays on."},
+      {"field": "ParticleID", "kind": "REF", "ref_list": "Particles", "help": "Particle effect started by this element."}
+    ]}
+  }
+}
