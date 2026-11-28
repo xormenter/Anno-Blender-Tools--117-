@@ -1,0 +1,108 @@
+"""Binding between an element's ORIENTATION_TRANSFORM and the Blender object transform (tasks/01 §9)."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import numpy as np
+from mathutils import Matrix
+
+from ...core.domain.element import Element, FieldValue
+from ...core.domain.transform import Transform
+from ...core.geometry.coordinate_system import blender_matrix_to_transform, transform_to_blender_matrix
+from .new_elements import new_orientation
+
+if TYPE_CHECKING:
+    import bpy
+
+    from .build_context import BuildContext
+    from .extract_context import ExtractContext
+
+TRANSFORM_FIELDS: tuple[str, ...] = ("Position", "Rotation", "Scale", "NonUniformScale")
+_ORIENTATION = "ORIENTATION_TRANSFORM"
+_DEFAULTS = Transform()
+_IDENTITY_EPS = 1e-6
+
+
+def _comps(value: object, fallback: tuple[float, ...]) -> tuple[float, ...]:
+    if not isinstance(value, tuple):
+        return fallback
+    out = list(fallback)
+    for i, c in enumerate(value[: len(fallback)]):
+        if c is not None:
+            out[i] = float(c)
+    return tuple(out)
+
+
+def _transform_of(item: Element) -> Transform:
+    scale = item.value("Scale", _DEFAULTS.scale)
+    pos = _comps(item.value("Position"), _DEFAULTS.position)
+    rot = _comps(item.value("Rotation"), _DEFAULTS.rotation)
+    nus = _comps(item.value("NonUniformScale"), _DEFAULTS.non_uniform_scale)
+    return Transform(
+        position=(pos[0], pos[1], pos[2]),
+        rotation=(rot[0], rot[1], rot[2], rot[3]),
+        scale=float(scale) if isinstance(scale, (int, float)) else _DEFAULTS.scale,
+        non_uniform_scale=(nus[0], nus[1], nus[2]),
+    )
+
+
+def _driving_index(element: Element) -> int:
+    for index, item in enumerate(element.items("Transformer")):
+        if item.spec == _ORIENTATION and item.value("Conditions", 0) == 0:
+            return index
+    return -1
+
+
+def apply_transform(obj: bpy.types.Object, element: Element, root: bpy.types.Object, ctx: BuildContext) -> None:
+    """Place ``obj`` from the first unconditional ORIENTATION_TRANSFORM of ``element`` (identity if none)."""
+    index = _driving_index(element)
+    if index >= 0:
+        transform = _transform_of(element.items("Transformer")[index])
+        local = Matrix(transform_to_blender_matrix(transform).tolist())
+    else:
+        local = Matrix.Identity(4)
+    obj.matrix_world = root.matrix_world @ local
+    obj.anno.transform_index = index
+
+
+def _f32(value: float) -> float:
+    return float(np.float32(value))
+
+
+def _set(item: Element, key: str, new: tuple[float, ...] | float, default: tuple[float, ...] | float) -> Element:
+    old = item.field(key)
+    rounded: tuple[float, ...] | float
+    rounded = tuple(_f32(v) for v in new) if isinstance(new, tuple) else _f32(new)
+    if old is None:
+        if rounded == default:
+            return item
+    elif isinstance(old.value, tuple) and isinstance(rounded, tuple):
+        if tuple(0.0 if c is None else _f32(c) for c in old.value) == rounded:
+            return item
+    elif old.value == rounded:
+        return item
+    return item.with_field(FieldValue(key, rounded))
+
+
+def extract_transform(obj: bpy.types.Object, element: Element, root: bpy.types.Object, ctx: ExtractContext) -> Element:
+    """Return ``element`` with its driving ORIENTATION_TRANSFORM updated from the object's transform."""
+    m = np.array(root.matrix_world.inverted() @ obj.matrix_world, dtype=np.float64)
+    index = int(obj.anno.transform_index)
+    transformers = element.items("Transformer")
+    if 0 <= index < len(transformers):
+        item = transformers[index]
+        previous = _transform_of(item)
+        new = blender_matrix_to_transform(m, previous)
+        if new is previous:
+            return element
+        item = _set(item, "Position", new.position, _DEFAULTS.position)
+        item = _set(item, "Rotation", new.rotation, _DEFAULTS.rotation)
+        item = _set(item, "Scale", new.scale, _DEFAULTS.scale)
+        item = _set(item, "NonUniformScale", new.non_uniform_scale, _DEFAULTS.non_uniform_scale)
+        updated = (*transformers[:index], item, *transformers[index + 1 :])
+        return element.with_items("Transformer", updated)
+    if float(np.max(np.abs(m - np.eye(4)))) <= _IDENTITY_EPS:
+        return element
+    created = new_orientation(ctx.registry, blender_matrix_to_transform(m))
+    return element.with_items("Transformer", (created, *transformers))
