@@ -1,0 +1,85 @@
+name: ci
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+env:
+  BLENDER_VERSION: "5.3.0"
+
+jobs:
+  core:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+        python: ["3.11", "3.13"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m ruff check anno117_tools tests tools
+      - run: python -m mypy anno117_tools/core
+      - run: lint-imports
+      - run: python -m pytest tests/core -q
+
+  blender:
+    needs: core
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -r requirements-dev.txt
+      - name: Cache Blender
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: blender-portable
+          key: blender-${{ env.BLENDER_VERSION }}-${{ runner.os }}
+      - name: Download Blender (Linux)
+        if: steps.cache.outputs.cache-hit != 'true' && runner.os == 'Linux'
+        shell: bash
+        run: |
+          mkdir blender-portable
+          curl -fsSL "https://download.blender.org/release/Blender5.3/blender-${BLENDER_VERSION}-linux-x64.tar.xz" | tar -xJ -C blender-portable --strip-components=1
+      - name: Download Blender (Windows)
+        if: steps.cache.outputs.cache-hit != 'true' && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://download.blender.org/release/Blender5.3/blender-$env:BLENDER_VERSION-windows-x64.zip" -OutFile blender.zip
+          Expand-Archive blender.zip -DestinationPath tmp-blender
+          Move-Item (Get-ChildItem tmp-blender | Select-Object -First 1).FullName blender-portable
+      - name: Run Blender tests
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then B="$PWD/blender-portable/blender.exe"; else B="$PWD/blender-portable/blender"; fi
+          "$B" -b --factory-startup --python-exit-code 1 -P tools/run_blender_tests.py -- tests/blender -q
+
+  extension:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [core, blender]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Download Blender
+        run: |
+          mkdir blender-portable
+          curl -fsSL "https://download.blender.org/release/Blender5.3/blender-${BLENDER_VERSION}-linux-x64.tar.xz" | tar -xJ -C blender-portable --strip-components=1
+      - run: python tools/build_extension.py --blender "$PWD/blender-portable/blender"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: extension-zip
+          path: dist/*.zip
