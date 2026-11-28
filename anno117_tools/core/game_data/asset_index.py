@@ -26,6 +26,10 @@ class AssetIndex:
         self._entries: dict[int, tuple[str, str]] = dict(entries)
         self._keys: tuple[int, ...] = tuple(sorted(self._entries))
 
+    def guids(self) -> frozenset[int]:
+        """All GUIDs of the index."""
+        return frozenset(self._keys)
+
     @staticmethod
     def build(assets_xml: Path) -> AssetIndex:
         """Stream ``assets.xml`` and index every asset that has a numeric GUID.

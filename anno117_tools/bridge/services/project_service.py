@@ -101,7 +101,7 @@ class ProjectService:
     def known_guids(self) -> frozenset[int] | None:
         """GUIDs of the asset index for the validator, None without an index."""
         index = self.asset_index()
-        return None if index is None else frozenset(index._keys)
+        return None if index is None else index.guids()
 
     def ensure_ready(self) -> list[Issue]:
         """Check the game folder (B5): ``data/`` is required, ``data/shaders/`` gives a warning."""

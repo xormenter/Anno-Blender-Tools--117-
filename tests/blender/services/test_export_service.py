@@ -45,7 +45,7 @@ def test_moving_a_part_changes_only_the_cfg(env: Env) -> None:
     root = _import(env)
     service = ExportService(bpy.context)
     service.export_now(root)
-    part = next(o for o in bpy.data.objects if o.anno.kind == kinds.PART and o.name.startswith("roof"))
+    part = next(o for o in bpy.data.objects if o.anno.kind == kinds.MODEL and o.name.startswith("roof"))
     part.location.x += 2.0
     bpy.context.view_layer.update()
     report = service.export_now(root)
