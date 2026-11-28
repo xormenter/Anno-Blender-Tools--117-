@@ -8,6 +8,7 @@ import bpy
 from ...bridge.mapping.asset_mapper import AssetMapper
 from ...bridge.mapping.extract_context import ExtractContext
 from ...bridge.services.project_service import ProjectService
+from ...bridge.validation.bridge_rules import run_bridge_rules
 from ...core.validation.issue import Severity
 from ...core.validation.validation_target import ValidationTarget
 from ...core.validation.validator import Validator
@@ -49,7 +50,7 @@ class ANNO_OT_validate_asset(bpy.types.Operator):
                 game_dir=project.game_dir,
                 known_guids=project.known_guids(),
             )
-            issues = [*ctx.issues, *Validator.discover().run(target)]
+            issues = [*ctx.issues, *Validator.discover().run(target), *run_bridge_rules(root, project)]
             project.store_issues(issues)
             errors = sum(1 for i in issues if i.severity == Severity.ERROR)
             warnings = sum(1 for i in issues if i.severity == Severity.WARNING)
