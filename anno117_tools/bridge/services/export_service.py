@@ -1,0 +1,245 @@
+"""ExportService: scene tree -> cfg / ifo / fc / rdm files in the mod folder as a cancellable job (PLAN 03 §3)."""
+
+from __future__ import annotations
+
+import logging
+import shutil
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from ...core.codecs.asset_reader import asset_files
+from ...core.domain.asset_document import ModelAsset
+from ...core.domain.data_path import DataPath
+from ...core.domain.uid import new_uid
+from ...core.errors import AnnoError, ExportBlockedError, WriteError
+from ...core.geometry.rdm_mesh_writer import write_rdm_mesh
+from ...core.geometry.rdm_meta import RdmMeta
+from ...core.geometry.vertex_format import VertexFormat
+from ...core.validation.issue import Issue, Severity
+from ...core.validation.validation_target import ValidationTarget
+from ...core.validation.validator import Validator
+from ...core.vfs.path_resolver import is_inside
+from ..jobs.job import CancelToken, Job, JobGenerator, PhaseTimings, Progress
+from ..jobs.job_runner import run_blocking
+from ..mapping.asset_mapper import AssetMapper
+from ..mapping.extract_context import ExtractContext, MeshExport
+from ..mesh.mesh_hash import mesh_content_hash
+from .export_steps import PlannedFile, bounds_step, texture_step
+from .project_service import ProjectService
+
+if TYPE_CHECKING:
+    from bpy.types import Context, Object
+
+log = logging.getLogger(__name__)
+
+TEMP_PREFIX = ".anno_tmp_"
+
+
+@dataclass(frozen=True, slots=True)
+class ExportReport:
+    """Outcome of one export: files written, files skipped because identical, and all issues found."""
+
+    written: tuple[DataPath, ...]
+    skipped: tuple[DataPath, ...]
+    issues: tuple[Issue, ...]
+    target_root: Path | None = None
+
+
+class ExportService:
+    """Builds the export job. Any failure to extract or encode blocks this asset only (01 §12a)."""
+
+    def __init__(self, context: Context, project: ProjectService | None = None) -> None:
+        self.context = context
+        self.project = project or ProjectService(context)
+
+    def export_now(
+        self,
+        root: Object,
+        *,
+        target_root: Path | None = None,
+        force_warnings: bool = False,
+        block_on_warnings: bool = False,
+    ) -> ExportReport:
+        """Blocking export. Raises ``ExportBlockedError`` when nothing may be written."""
+        job = self.export_job(
+            root, target_root=target_root, force_warnings=force_warnings, block_on_warnings=block_on_warnings
+        )
+        report: ExportReport = run_blocking(job)
+        return report
+
+    def export_job(
+        self,
+        root: Object,
+        *,
+        target_root: Path | None = None,
+        force_warnings: bool = False,
+        block_on_warnings: bool = False,
+    ) -> Job:
+        """The export as a job whose result is an ``ExportReport``.
+
+        Errors always block. Warnings block only when the caller asks (``block_on_warnings``, the operator option)
+        and ``force_warnings`` is False.
+        """
+        return Job(
+            f"Export {root.name}",
+            lambda token: self._run(token, root, target_root, force_warnings, block_on_warnings),
+        )
+
+    # ------------------------------------------------------------------ phases
+
+    def _run(
+        self, token: CancelToken, root: Object, target: Path | None, force_warnings: bool, block_on_warnings: bool
+    ) -> JobGenerator:
+        timings = PhaseTimings()
+        yield Progress("extract", 0.0, root.name)
+        timings.mark("extract")
+        target_root = self._target_root(target)
+        ctx = ExtractContext(
+            registry=self.project.registry(),
+            mappers=self.project.mappers(),
+            settings=self.project.settings,
+            depsgraph=self.context.evaluated_depsgraph_get(),
+        )
+        try:
+            asset = AssetMapper().extract_asset(root, ctx)
+        except Exception as exc:
+            raise self._blocked(ctx, exc, f"cannot extract {root.name}") from exc
+
+        yield Progress("compute", 0.3)
+        timings.mark("compute")
+        asset = bounds_step.compute_bounds(asset, ctx)
+
+        yield Progress("validate", 0.4)
+        timings.mark("validate")
+        issues = self._validate(asset, ctx, target_root)
+        self.project.store_issues(issues)
+        blocking = [i for i in issues if i.severity == Severity.ERROR]
+        if block_on_warnings and not force_warnings:
+            blocking += [i for i in issues if i.severity == Severity.WARNING]
+        if blocking:
+            raise ExportBlockedError(f"{len(blocking)} issue(s) block the export: {blocking[0].message}")
+
+        yield Progress("plan", 0.55)
+        timings.mark("plan")
+        try:
+            planned = self._plan(root, asset, ctx)
+        except Exception as exc:
+            raise self._blocked(ctx, exc, f"cannot encode {root.name}") from exc
+
+        yield Progress("write", 0.7, f"{len(planned)} files")
+        timings.mark("write")
+        written, skipped = self._write(planned, target_root)
+        timings.mark(None)
+        log.info("%s", timings.table(f"export {asset.data_path}"))
+        yield Progress("done", 1.0)
+        return ExportReport(tuple(written), tuple(skipped), tuple(issues), target_root)
+
+    def _target_root(self, target: Path | None) -> Path:
+        chosen = target if target is not None else self.project.mod_root
+        if chosen is None:
+            raise ExportBlockedError("Set a mod folder first")
+        game = self.project.game_dir
+        if game is not None and is_inside(chosen, game):
+            raise ExportBlockedError(
+                "The game folder is read-only; choose a mod folder outside of it", path=str(chosen)
+            )
+        return chosen
+
+    def _blocked(self, ctx: ExtractContext, exc: Exception, message: str) -> ExportBlockedError:
+        """Log, store an ERROR issue and build the blocking error for an extract or encode failure."""
+        log.exception(message)
+        uid = exc.uid if isinstance(exc, AnnoError) else None
+        issue = Issue(Severity.ERROR, "export.failed", f"{message}: {exc}", element_uid=uid)
+        self.project.store_issues([*ctx.issues, issue])
+        return ExportBlockedError(f"{message}: {exc}", uid=uid)
+
+    def _validate(self, asset: ModelAsset, ctx: ExtractContext, target_root: Path) -> list[Issue]:
+        target = ValidationTarget(
+            asset=asset,
+            registry=self.project.registry(),
+            mod_root=target_root,
+            game_dir=self.project.game_dir,
+            known_guids=self.project.known_guids(),
+        )
+        return [*ctx.issues, *Validator.discover().run(target)]
+
+    @staticmethod
+    def _plan(root: Object, asset: ModelAsset, ctx: ExtractContext) -> list[PlannedFile]:
+        """Bytes of every file to write: cfg / ifo / fc (per B9 flags), rdm per mesh export, textures."""
+        props = root.anno.asset
+        flags = {".cfg": bool(props.export_cfg), ".ifo": bool(props.export_ifo), ".fc": bool(props.export_fc)}
+        planned = [
+            PlannedFile(path, data)
+            for path, data in asset_files(asset, ctx.registry).items()
+            if flags.get(path.suffix, True)
+        ]
+        planned += [_plan_mesh(export) for export in ctx.mesh_exports]
+        planned += texture_step.plan_textures(ctx)
+        return planned
+
+    @staticmethod
+    def _write(planned: list[PlannedFile], target_root: Path) -> tuple[list[DataPath], list[DataPath]]:
+        """Write changed files through a temp folder in the target root, then ``os.replace`` each into place."""
+        written: list[DataPath] = []
+        skipped: list[DataPath] = []
+        changed: list[tuple[PlannedFile, Path]] = []
+        for item in planned:
+            destination = _destination(target_root, item.data_path)
+            if destination.is_file() and destination.read_bytes() == item.data:
+                skipped.append(item.data_path)
+                _notify(item)
+            else:
+                changed.append((item, destination))
+        if not changed:
+            return written, skipped
+        target_root.mkdir(parents=True, exist_ok=True)
+        temp = target_root / f"{TEMP_PREFIX}{new_uid()}"
+        temp.mkdir()
+        try:
+            staged: list[tuple[PlannedFile, Path, Path]] = []
+            for index, (item, destination) in enumerate(changed):
+                part = temp / f"{index}.tmp"
+                part.write_bytes(item.data)
+                staged.append((item, destination, part))
+            for item, destination, part in staged:
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                part.replace(destination)
+                written.append(item.data_path)
+                _notify(item)
+        except OSError as exc:
+            raise WriteError(f"cannot write export files: {exc}", path=str(target_root)) from exc
+        finally:
+            shutil.rmtree(temp, ignore_errors=True)
+        return written, skipped
+
+
+def _destination(target_root: Path, data_path: DataPath) -> Path:
+    parts = [part for part in data_path.text.split("/") if part]
+    if not parts or any(part in ("..", ".") or ":" in part for part in parts):
+        raise ExportBlockedError(f"invalid export path: {data_path.text!r}", path=data_path.text)
+    return target_root.joinpath(*parts)
+
+
+def _plan_mesh(export: MeshExport) -> PlannedFile:
+    """Encode one mesh export as an rdm file; on success the mesh remembers its hash and path."""
+    meta = RdmMeta.from_json(export.source_rdm_meta) if export.source_rdm_meta else None
+    material_count = max(1, len(export.mesh.materials))
+    data = write_rdm_mesh(export.arrays, VertexFormat.parse(export.vertex_format), material_count, meta)
+    digest = mesh_content_hash(export.arrays)
+
+    def written() -> None:
+        export.mesh.anno.data_path = export.data_path.text
+        export.mesh.anno.source_hash = digest
+        export.mesh.anno.export_hash = digest
+
+    return PlannedFile(export.data_path, data, written)
+
+
+def _notify(item: PlannedFile) -> None:
+    if item.on_written is None:
+        return
+    try:
+        item.on_written()
+    except Exception:
+        log.exception("post-write update of %s failed", item.data_path)

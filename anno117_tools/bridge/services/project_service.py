@@ -1,0 +1,148 @@
+"""ProjectService: settings, layered file system, schema registry and game catalogs of one project."""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Iterable
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from ...core.errors import AnnoError
+from ...core.game_data.asset_index import AssetIndex
+from ...core.infra.cache_directory import CacheDirectory
+from ...core.infra.settings import Settings
+from ...core.materials.shader_catalog import ShaderCatalog
+from ...core.schema.schema_registry import SchemaRegistry
+from ...core.validation.issue import Issue, Severity
+from ...core.vfs.directory_source import DirectorySource
+from ...core.vfs.layered_file_system import LayeredFileSystem
+from ..mapping.mapper_registry import MapperRegistry
+from .settings_provider import get_settings
+
+if TYPE_CHECKING:
+    from bpy.types import Context
+
+log = logging.getLogger(__name__)
+
+ASSETS_XML = ("data", "base", "config", "export", "assets.xml")
+
+
+class ProjectService:
+    """Everything the import / export services need that depends on the current settings and scene."""
+
+    def __init__(self, context: Context) -> None:
+        self.context = context
+        self.settings: Settings = get_settings(context)
+        self._registry: SchemaRegistry | None = None
+        self._mappers: MapperRegistry | None = None
+        self._catalog: ShaderCatalog | None = None
+        self._asset_index: AssetIndex | None = None
+        self._asset_index_loaded = False
+
+    @property
+    def mod_root(self) -> Path | None:
+        """The mod folder of the scene, None when unset."""
+        text = str(self.context.scene.anno_project.mod_root)
+        return Path(bpy_abspath(text)) if text else None
+
+    @property
+    def game_dir(self) -> Path | None:
+        """The configured game folder."""
+        return self.settings.game_dir
+
+    def file_system(self) -> LayeredFileSystem:
+        """``[mod folder (if set and existing), game folder (if set)]``."""
+        sources: list[DirectorySource] = []
+        mod = self.mod_root
+        if mod is not None and mod.is_dir():
+            sources.append(DirectorySource(mod, "mod"))
+        if self.game_dir is not None:
+            sources.append(DirectorySource(self.game_dir, "game"))
+        return LayeredFileSystem(sources)
+
+    def registry(self) -> SchemaRegistry:
+        """The schema registry, loaded once per service."""
+        if self._registry is None:
+            self._registry = SchemaRegistry.load_default()
+        return self._registry
+
+    def mappers(self) -> MapperRegistry:
+        """The discovered mappers, once per service."""
+        if self._mappers is None:
+            self._mappers = MapperRegistry.discover()
+        return self._mappers
+
+    def catalog(self) -> ShaderCatalog | None:
+        """The shader catalog (cached in the cache dir), None without a game folder."""
+        if self._catalog is None and self.game_dir is not None:
+            cache = CacheDirectory(self.settings.cache_dir).subdir("catalog") / "shader_catalog.json"
+            shaders = self.game_dir / "data" / "shaders"
+            stamp = f"{shaders.stat().st_mtime_ns}" if shaders.is_dir() else "none"
+            self._catalog = ShaderCatalog.load_or_build(DirectorySource(self.game_dir, "game"), cache, stamp)
+        return self._catalog
+
+    def asset_index(self) -> AssetIndex | None:
+        """The GUID index of assets.xml (cached in the cache dir); None when the file is missing or unreadable."""
+        if self._asset_index_loaded:
+            return self._asset_index
+        self._asset_index_loaded = True
+        if self.game_dir is None:
+            return None
+        xml = self.game_dir.joinpath(*ASSETS_XML)
+        if not xml.is_file():
+            return None
+        cache = CacheDirectory(self.settings.cache_dir).subdir("catalog") / "asset_index.json"
+        try:
+            self._asset_index = AssetIndex.load_or_build(xml, cache)
+        except AnnoError:
+            log.exception("cannot load the asset index from %s", xml)
+        return self._asset_index
+
+    def known_guids(self) -> frozenset[int] | None:
+        """GUIDs of the asset index for the validator, None without an index."""
+        index = self.asset_index()
+        return None if index is None else frozenset(index._keys)
+
+    def ensure_ready(self) -> list[Issue]:
+        """Check the game folder (B5): ``data/`` is required, ``data/shaders/`` gives a warning."""
+        game = self.game_dir
+        if game is None:
+            return [Issue(Severity.ERROR, "project.no_game_dir", "No game folder is set in the add-on preferences.")]
+        if not (game / "data").is_dir():
+            return [
+                Issue(
+                    Severity.ERROR,
+                    "project.no_data_dir",
+                    f"The game folder has no 'data' folder: {game}",
+                    path=str(game),
+                )
+            ]
+        if not (game / "data" / "shaders").is_dir():
+            return [
+                Issue(
+                    Severity.WARNING,
+                    "project.no_shaders",
+                    "The game folder has no 'data/shaders' folder; materials fall back to generic ones.",
+                    path=str(game),
+                )
+            ]
+        return []
+
+    def store_issues(self, issues: Iterable[Issue]) -> None:
+        """Replace ``scene.anno_project.issues`` with ``issues``."""
+        items = self.context.scene.anno_project.issues
+        items.clear()
+        for issue in issues:
+            item = items.add()
+            item.severity = issue.severity.name
+            item.code = issue.code
+            item.message = issue.message
+            item.element_uid = issue.element_uid or ""
+            item.fix_id = issue.fix_id or ""
+
+
+def bpy_abspath(text: str) -> str:
+    """Resolve a Blender path (``//`` is relative to the .blend file)."""
+    import bpy
+
+    return bpy.path.abspath(text)
