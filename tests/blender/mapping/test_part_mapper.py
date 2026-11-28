@@ -17,7 +17,7 @@ def test_discovery_finds_fallbacks() -> None:
     assert isinstance(reg.fallback_part, PartMapper)
     assert isinstance(reg.fallback_group, GenericGroupMapper)
     assert reg.get("COLLISION") is reg.fallback_part
-    assert reg.get("IFO_FILE") is reg.fallback_group
+    assert reg.get("FC_FILE") is reg.fallback_group  # IFO_FILE has its own mapper since T24
 
 
 def test_part_object(real_ctx: BuildContext) -> None:  # noqa: F811
