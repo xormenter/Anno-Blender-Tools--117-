@@ -1,0 +1,15 @@
+# bridge/library
+
+Cache blends of the game library, built by background Blender workers (PLAN 04 §2, §3, §6).
+
+- `cache_blend_writer.py` `write_cache_blend(data_path, fs, out_path, settings, *, previews=True, sub_files=None, tags=None) -> CacheResult`: imports the cfg **graphics only** (ifo / fc are hidden from the import), names the collection `ANNO_<stem>`, marks it as asset (tags = folders below `graphics`, catalog id from `catalog_path_for`, description = data path), renders a 128 px preview (EEVEE, Workbench fallback), writes only that collection with `bpy.data.libraries.write(..., fake_user=True, path_remap='RELATIVE_ALL')` (temp file, then rename) and removes everything it created from the session. Images stay external (the game's `.dds`). Raises on failure.
+- `cache_sub_file_provider.py` `CacheSubFileProvider(cache_root)`: minimal `SubFileProvider`; links the collection of an already built cache blend (`libraries.load(link=True, assets_only=True)`). A missing or unlinkable blend gives `None` (placeholder + issue `library.subfile_missing`). T38 generalises it. `cache_blend_path(cache_root, data_path)` = `<cache_root>/cfg/<data_path>.blend`.
+- `library_build_service.py` `LibraryBuildService(settings, index, *, cache_root=None, previews=True, register_library=True, blender_binary=None)`: `ensure_built(paths)`, `build_folder(folder)`, `build_all()` return a `Job` whose result is a `BuildReport`. Entries come from `LibraryIndex.entries_to_build` (dependencies first), are cut into batches of 25..100, and up to `settings.worker_count` `blender -b` processes run at once; a batch starts only after the earlier batches that hold its sub-cfgs finished. Progress comes from the workers' result files; cancel (or any failure) kills the workers. Results are written to the index (`mark_built` with a `compute_cache_key` over cfg hash, sub-cfg keys, rdm and texture file hashes; `mark_failed` + issue `library.build_failed`). A worker that dies fails its unfinished entries. After the job the catalog file is written and the asset library registered.
+- `worker_main.py`: script of one worker (`-- <job.json>`); importing it has no side effects. Writes the result JSON after every entry.
+- `asset_library_registration.py`: `register_asset_library(cache_root)` (name "Anno 117 Game", `import_method = 'LINK'`, idempotent, re-points an existing library), `unregister_asset_library`, `write_library_catalogs`.
+
+Layout: `<cache_dir>/<game_fingerprint>/cfg/<data_path>.blend` (+ `.png` preview), `blender_assets.cats.txt`, `jobs/` (temporary). Nothing is ever written into the game folder.
+
+## CONVERTER_VERSION bump rule
+
+Bump `core/library/cache_key.py: CONVERTER_VERSION` whenever a cache blend would come out different for the same game files: changes to mappers or mesh / material / image builders that the import uses, to the collection / asset layout (name, tags, catalog, preview), to how sub-files are linked, or to the schema version stored in elements. The index then marks every built entry STALE on open and the library rebuilds on demand. Pure UI, validation, export or logging changes do not bump it.

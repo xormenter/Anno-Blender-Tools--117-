@@ -1,0 +1,327 @@
+"""Builds library cache blends in background Blender workers, dependency first and resumable (04 §3)."""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import shutil
+import subprocess
+import time
+import uuid
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import bpy
+
+from ...core.domain.data_path import DataPath
+from ...core.infra.content_hash import hash_bytes
+from ...core.infra.settings import Settings
+from ...core.library.cache_key import compute_cache_key
+from ...core.library.catalogs import catalog_path_for
+from ...core.library.library_index import EntryStatus, LibraryIndex
+from ...core.validation.issue import Issue, Severity
+from ...core.vfs.directory_source import DirectorySource
+from ...core.vfs.layered_file_system import LayeredFileSystem
+from ...core.vfs.path_resolver import model_path_candidates, texture_candidates
+from ..jobs.job import CancelToken, Job, JobGenerator, Progress
+from .asset_library_registration import register_asset_library, write_library_catalogs
+from .cache_sub_file_provider import cache_blend_path
+
+log = logging.getLogger(__name__)
+
+MIN_BATCH = 25
+MAX_BATCH = 100
+CREATE_NO_WINDOW = 0x08000000
+WORKER_SCRIPT = Path(__file__).with_name("worker_main.py")
+IDLE_SLEEP_SECONDS = 0.02
+_ALL = 10**9
+
+
+@dataclass(frozen=True, slots=True)
+class BuildReport:
+    """Result of a build job."""
+
+    built: tuple[DataPath, ...] = ()
+    failed: tuple[DataPath, ...] = ()
+    issues: tuple[Issue, ...] = ()
+    wall_seconds: float = 0.0
+    entry_seconds: float = 0.0  # sum of the per-entry times reported by the workers
+    startup_seconds: float = 0.0  # sum of the worker start-up times (process start to first entry)
+    worker_launches: int = 0
+
+
+@dataclass(slots=True)
+class _Batch:
+    """The entries of one worker launch and its process."""
+
+    index: int
+    paths: list[DataPath]
+    process: subprocess.Popen[bytes] | None = None
+    job_file: Path | None = None
+    result_file: Path | None = None
+    log_file: Path | None = None
+    seen: int = 0
+    startup: float = 0.0
+    finished: bool = False
+
+
+@dataclass(slots=True)
+class _State:
+    batches: list[_Batch] = field(default_factory=list)
+
+    def kill_all(self) -> None:
+        for batch in self.batches:
+            process = batch.process
+            if process is not None and process.poll() is None:
+                process.kill()
+                process.wait()
+
+
+class LibraryBuildService:
+    """Plans and runs library builds as cancellable jobs; results go into the ``LibraryIndex``."""
+
+    def __init__(
+        self,
+        settings: Settings,
+        index: LibraryIndex,
+        *,
+        cache_root: Path | None = None,
+        previews: bool = True,
+        register_library: bool = True,
+        blender_binary: str | None = None,
+    ) -> None:
+        self.settings = settings
+        self.index = index
+        self.previews = previews
+        self.register_library = register_library
+        self.blender_binary = blender_binary or bpy.app.binary_path
+        self.cache_root = cache_root or settings.cache_dir / self._fingerprint()
+        sources = [DirectorySource(settings.game_dir, "game")] if settings.game_dir is not None else []
+        self._fs = LayeredFileSystem(sources)
+
+    def _fingerprint(self) -> str:
+        """Folder name of this game's cache: meta ``game_fingerprint`` or a hash of the game folder path."""
+        stored = self.index.get_meta("game_fingerprint")
+        if stored:
+            return stored
+        game = str(self.settings.game_dir or "").lower()
+        value = hash_bytes(game.encode("utf-8"))[:12]
+        self.index.set_meta("game_fingerprint", value)
+        return value
+
+    # ------------------------------------------------------------------ public jobs
+    def ensure_built(self, data_paths: list[DataPath]) -> Job:
+        """Build the unbuilt / stale entries among ``data_paths`` and their sub-cfgs, dependencies first."""
+        return Job("Build library entries", lambda token: self._run(token, list(data_paths)), self._noop)
+
+    def build_folder(self, folder: DataPath) -> Job:
+        """Eager build of every cfg below ``folder`` (04 §3.5)."""
+        paths = [e.data_path for e in self.index.search("", limit=_ALL, folder=folder)]
+        return Job(f"Build {folder.text}", lambda token: self._run(token, paths), self._noop)
+
+    def build_all(self) -> Job:
+        """Build the whole library (resumable: built entries are skipped)."""
+        paths = [e.data_path for e in self.index.search("", limit=_ALL)]
+        return Job("Build entire library", lambda token: self._run(token, paths), self._noop)
+
+    @staticmethod
+    def _noop() -> None:
+        return None
+
+    # ------------------------------------------------------------------ the job
+    def _run(self, token: CancelToken, requested: list[DataPath]) -> JobGenerator:
+        started = time.perf_counter()
+        order = self.index.entries_to_build(requested)
+        total = len(order)
+        yield Progress("plan", 0.0, f"{total} entries")
+        if total == 0:
+            return BuildReport()
+        batches = self._plan(order)
+        chunk_of = {p.key: b.index for b in batches for p in b.paths}
+        needs = {b.index: self._needs(b, chunk_of) for b in batches}
+        state = _State(batches)
+        jobs_dir = self.cache_root / "jobs" / uuid.uuid4().hex
+        jobs_dir.mkdir(parents=True, exist_ok=True)
+        pending = list(batches)
+        running: list[_Batch] = []
+        done_chunks: set[int] = set()
+        built: list[DataPath] = []
+        failed: list[DataPath] = []
+        issues: list[Issue] = []
+        entry_seconds = startup_seconds = 0.0
+        launches = 0
+        try:
+            while pending or running:
+                busy = False
+                for batch in [b for b in pending if needs[b.index] <= done_chunks]:
+                    if len(running) >= max(1, self.settings.worker_count):
+                        break
+                    pending.remove(batch)
+                    busy = True
+                    try:
+                        self._launch(batch, jobs_dir)
+                    except OSError as exc:
+                        log.exception("cannot start a worker (%s)", self.blender_binary)
+                        self._fail_unfinished(batch, f"cannot start Blender: {exc}", failed, issues)
+                        done_chunks.add(batch.index)
+                        continue
+                    running.append(batch)
+                    launches += 1
+                for batch in list(running):
+                    for record in self._new_records(batch):
+                        busy = True
+                        seconds = self._finish_entry(record, built, failed, issues)
+                        entry_seconds += seconds
+                    process = batch.process
+                    assert process is not None
+                    if process.poll() is not None:
+                        for record in self._new_records(batch):
+                            entry_seconds += self._finish_entry(record, built, failed, issues)
+                        reason = f"worker exited with code {process.returncode} before building it"
+                        self._fail_unfinished(batch, reason, failed, issues)
+                        startup_seconds += batch.startup
+                        running.remove(batch)
+                        done_chunks.add(batch.index)
+                        busy = True
+                done = len(built) + len(failed)
+                yield Progress("build", done / total, f"{done}/{total}")
+                if not busy:
+                    time.sleep(IDLE_SLEEP_SECONDS)
+        finally:
+            state.kill_all()
+            shutil.rmtree(jobs_dir, ignore_errors=True)
+        self._publish_library()
+        return BuildReport(
+            tuple(built),
+            tuple(failed),
+            tuple(issues),
+            time.perf_counter() - started,
+            entry_seconds,
+            startup_seconds,
+            launches,
+        )
+
+    def _plan(self, order: list[DataPath]) -> list[_Batch]:
+        """Split the dependency-ordered entries into batches of at least ``MIN_BATCH``, one per worker at most."""
+        workers = max(1, self.settings.worker_count)
+        size = max(MIN_BATCH, min(MAX_BATCH, -(-len(order) // workers)))
+        return [_Batch(i, order[start : start + size]) for i, start in enumerate(range(0, len(order), size))]
+
+    def _needs(self, batch: _Batch, chunk_of: dict[str, int]) -> set[int]:
+        """Earlier batches that must be finished before ``batch`` starts (sub-files are linked from their blends)."""
+        needed: set[int] = set()
+        for path in batch.paths:
+            for dep in self.index.dependencies(path, "cfg"):
+                other = chunk_of.get(dep.lower())
+                if other is not None and other < batch.index:
+                    needed.add(other)
+        return needed
+
+    def _launch(self, batch: _Batch, jobs_dir: Path) -> None:
+        batch.job_file = jobs_dir / f"batch{batch.index}.job.json"
+        batch.result_file = jobs_dir / f"batch{batch.index}.result.json"
+        batch.log_file = jobs_dir / f"batch{batch.index}.log"
+        entries = [{"data_path": p.text, "out_path": str(cache_blend_path(self.cache_root, p))} for p in batch.paths]
+        job: dict[str, Any] = {
+            "game_dir": str(self.settings.game_dir),
+            "cache_dir": str(self.settings.cache_dir),
+            "cache_root": str(self.cache_root),
+            "previews": self.previews,
+            "result_path": str(batch.result_file),
+            "entries": entries,
+        }
+        batch.job_file.write_text(json.dumps(job), encoding="utf-8")
+        command = [
+            self.blender_binary,
+            "-b",
+            "--factory-startup",
+            "--python-exit-code",
+            "1",
+            "-P",
+            str(WORKER_SCRIPT),
+            "--",
+            str(batch.job_file),
+        ]
+        flags = CREATE_NO_WINDOW if os.name == "nt" else 0
+        with batch.log_file.open("wb") as sink:
+            batch.process = subprocess.Popen(command, stdout=sink, stderr=subprocess.STDOUT, creationflags=flags)
+        log.info("worker %d started for %d entries", batch.index, len(batch.paths))
+
+    @staticmethod
+    def _new_records(batch: _Batch) -> list[dict[str, Any]]:
+        """Result records written by the worker since the last call."""
+        if batch.result_file is None or not batch.result_file.is_file():
+            return []
+        try:
+            payload = json.loads(batch.result_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []  # being replaced; read it on the next poll
+        batch.startup = float(payload.get("startup_seconds", 0.0))
+        records: list[dict[str, Any]] = payload["results"][batch.seen :]
+        batch.seen += len(records)
+        return records
+
+    def _finish_entry(
+        self, record: dict[str, Any], built: list[DataPath], failed: list[DataPath], issues: list[Issue]
+    ) -> float:
+        """Record one worker result in the index; returns the entry's build seconds."""
+        path = DataPath.of(str(record["data_path"]))
+        if record.get("ok"):
+            try:
+                key = self._cache_key(path)
+                self.index.mark_built(path, key, str(record["blend_path"]), str(record.get("preview_path", "")))
+            except Exception as exc:
+                log.exception("cannot record the build of %s", path)
+                self._fail(path, f"{type(exc).__name__}: {exc}", failed, issues)
+            else:
+                built.append(path)
+                issues.extend(Issue(Severity(sev), code, msg, path=path.text) for sev, code, msg in record["issues"])
+        else:
+            self._fail(path, str(record.get("error", "unknown error")), failed, issues)
+        return float(record.get("seconds", 0.0))
+
+    def _fail(self, path: DataPath, error: str, failed: list[DataPath], issues: list[Issue]) -> None:
+        self.index.mark_failed(path, error)
+        failed.append(path)
+        issues.append(Issue(Severity.ERROR, "library.build_failed", f"{path.text}: {error}", path=path.text))
+
+    def _fail_unfinished(self, batch: _Batch, reason: str, failed: list[DataPath], issues: list[Issue]) -> None:
+        """Entries without a result after the worker ended (crash, kill, no start) fail with ``reason``."""
+        tail = ""
+        if batch.log_file is not None and batch.log_file.is_file():
+            tail = batch.log_file.read_text(encoding="utf-8", errors="replace")[-300:]
+        for path in batch.paths[batch.seen :]:
+            self._fail(path, f"{reason}. {tail}".strip(), failed, issues)
+        batch.seen = len(batch.paths)
+
+    def _cache_key(self, path: DataPath) -> str:
+        """Key over the cfg hash, sub-cfg keys and the hashes of the rdm and texture files it uses."""
+        entry = self.index.get(path)
+        assert entry is not None
+        hashes: dict[str, str] = {}
+        for dep in self.index.dependencies(path, "cfg"):
+            other = self.index.get(DataPath(dep))
+            hashes[dep] = other.cache_key if other is not None else ""
+        for dep in self.index.dependencies(path, "rdm"):
+            hashes[dep] = self._file_hash(model_path_candidates(dep))
+        for dep in self.index.dependencies(path, "texture"):
+            hashes[dep] = self._file_hash(texture_candidates(dep, self.settings.texture_quality))
+        return compute_cache_key(entry.file_hash, hashes)
+
+    def _file_hash(self, candidates: list[DataPath]) -> str:
+        for candidate in candidates:
+            if self._fs.exists(candidate):
+                return hash_bytes(self._fs.read(candidate))
+        return "missing"
+
+    def _publish_library(self) -> None:
+        """Catalog file of all built entries and the asset library registration."""
+        try:
+            built = [e for e in self.index.search("", limit=_ALL) if e.status is EntryStatus.BUILT]
+            write_library_catalogs(self.cache_root, {catalog_path_for(e.data_path) for e in built})
+            if self.register_library:
+                register_asset_library(self.cache_root)
+        except Exception:
+            log.exception("could not publish the asset library at %s", self.cache_root)
