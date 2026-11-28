@@ -1,0 +1,251 @@
+{
+  "schema_version": 1,
+  "file_type": "FC",
+  "root": "FC_FILE",
+  "elements": {
+    "FC_AssetVariationList": {
+      "tag": "AssetVariationList",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"list": "AssetVariations", "container": true, "item_tag": "i", "item_specs": ["FC_AssetVariationList_AssetVariations"]},
+        {"field": "GuidVariationList", "kind": "BINARY"}
+      ]
+    },
+    "FC_AssetVariationList_AssetVariations": {
+      "tag": "i",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"field": "hasValue", "kind": "BOOL", "optional": false},
+        {"list": "GuidVariation", "container": false, "item_tag": "GuidVariation", "item_specs": ["FC_AssetVariationList_AssetVariations_GuidVariation"]},
+        {"field": "AssetGroupId", "kind": "INT", "optional": false}
+      ]
+    },
+    "FC_AssetVariationList_AssetVariations_GuidVariation": {
+      "tag": "GuidVariation",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"field": "pair1", "kind": "INT", "optional": false},
+        {"field": "pair2", "kind": "INT", "optional": false}
+      ]
+    },
+    "FC_BranchItem": {
+      "tag": "i",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"field": "pair1", "kind": "INT", "optional": false},
+        {"list": "pair2", "container": false, "item_tag": "pair2", "item_specs": ["FC_BranchPair"]}
+      ]
+    },
+    "FC_BranchPair": {
+      "tag": "pair2",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"field": "hasValue", "kind": "BOOL", "optional": false},
+        {"list": "Elements", "container": true, "item_tag": "i", "item_specs": ["FC_Step"]}
+      ]
+    },
+    "FC_DefaultState": {
+      "tag": "DefaultState",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"field": "DummyName", "kind": "STRING", "optional": false},
+        {"field": "DummyId", "kind": "INT", "optional": false},
+        {"field": "SequenceID", "kind": "INT", "optional": false},
+        {"field": "ForceSequenceRestart", "kind": "BOOL", "optional": false},
+        {"field": "Visible", "kind": "BOOL", "optional": false},
+        {"field": "FadeVisibility", "kind": "BOOL", "optional": false},
+        {"field": "ResetToDefaultEveryLoop", "kind": "BOOL", "optional": false},
+        {"field": "StartDummyGroup", "kind": "STRING", "optional": false}
+      ]
+    },
+    "FC_Dummy": {
+      "tag": "i",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"field": "hasValue", "kind": "BOOL", "optional": false},
+        {"field": "Name", "kind": "STRING", "optional": false},
+        {"field": "Position", "kind": "VECTOR", "components": ["x", "y", "z"], "style": "NESTED", "optional": false},
+        {"field": "Orientation", "kind": "VECTOR", "components": ["w", "x", "y", "z"], "style": "NESTED", "optional": false},
+        {"field": "Extents", "kind": "VECTOR", "components": ["x", "y", "z"], "style": "NESTED", "optional": false},
+        {"field": "RotationY", "kind": "FLOAT", "optional": false},
+        {"field": "Id", "kind": "INT", "optional": false},
+        {"field": "HeightAdaptationMode", "kind": "INT", "optional": false},
+        {"list": "Transformer", "container": false, "item_tag": "Transformer", "item_specs": ["FC_Dummy_Transformer"]}
+      ]
+    },
+    "FC_DummyGroup": {
+      "tag": "i",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"field": "hasValue", "kind": "BOOL", "optional": false},
+        {"field": "Name", "kind": "STRING", "optional": false},
+        {"list": "Groups", "container": true, "item_tag": "i", "item_specs": ["FC_DummyGroup"]},
+        {"list": "Dummies", "container": true, "item_tag": "i", "item_specs": ["FC_Dummy"]},
+        {"field": "Id", "kind": "INT", "optional": false}
+      ]
+    },
+    "FC_DummyRoot": {
+      "tag": "DummyRoot",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"field": "hasValue", "kind": "BOOL", "optional": false},
+        {"list": "Groups", "container": true, "item_tag": "i", "item_specs": ["FC_DummyGroup"]},
+        {"field": "Id", "kind": "INT", "optional": false}
+      ]
+    },
+    "FC_Dummy_Transformer": {
+      "tag": "Transformer",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"field": "Flags", "kind": "INT", "optional": false},
+        {"field": "Pivot", "kind": "VECTOR", "components": ["x", "y", "z"], "style": "NESTED"}
+      ]
+    },
+    "FC_ElementContainer": {
+      "tag": "ElementContainer",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"list": "Elements", "container": true, "item_tag": "i", "item_specs": ["FC_Step"]}
+      ]
+    },
+    "FC_FILE": {
+      "tag": "",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"list": "DummyRoot", "container": false, "item_tag": "DummyRoot", "item_specs": ["FC_DummyRoot"]},
+        {"field": "IdCounter", "kind": "INT", "optional": false},
+        {"list": "FeedbackDefinition", "container": false, "item_tag": "FeedbackDefinition", "item_specs": ["FC_FeedbackDefinition"]}
+      ]
+    },
+    "FC_FeedbackConfig": {
+      "tag": "i",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"field": "hasValue", "kind": "BOOL", "optional": false},
+        {"list": "AssetVariationList", "container": false, "item_tag": "AssetVariationList", "item_specs": ["FC_AssetVariationList"]},
+        {"field": "MainObject", "kind": "INT", "optional": false},
+        {"list": "SequenceDefinitions", "container": true, "item_tag": "i", "item_specs": ["FC_SequenceDefinition"]},
+        {"field": "IgnoreRootObjectXZRotation", "kind": "BOOL", "optional": false},
+        {"field": "IsAlwaysVisibleActor", "kind": "BOOL", "optional": false},
+        {"field": "ApplyScaleToMovementSpeed", "kind": "BOOL", "optional": false},
+        {"field": "ActorCount", "kind": "INT", "optional": false},
+        {"field": "MaxActorCount", "kind": "INT"},
+        {"field": "CreateChance", "kind": "INT"},
+        {"field": "BoneLink", "kind": "STRING", "optional": false},
+        {"field": "RenderFlags", "kind": "INT", "optional": false},
+        {"field": "MultiplyActorByDummyCount", "kind": "STRING", "optional": false},
+        {"field": "IgnoreForceActorVariation", "kind": "BOOL"},
+        {"field": "IgnoreDistanceScale", "kind": "BOOL"}
+      ]
+    },
+    "FC_FeedbackDefinition": {
+      "tag": "FeedbackDefinition",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"list": "FeedbackConfigs", "container": true, "item_tag": "i", "item_specs": ["FC_FeedbackConfig"]},
+        {"field": "ValidSequenceIDs", "kind": "BINARY", "optional": false}
+      ]
+    },
+    "FC_Loop": {
+      "tag": "Loop0",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"field": "hasValue", "kind": "BOOL", "optional": false},
+        {"list": "DefaultState", "container": false, "item_tag": "DefaultState", "item_specs": ["FC_DefaultState"]},
+        {"list": "ElementContainer", "container": false, "item_tag": "ElementContainer", "item_specs": ["FC_ElementContainer"]}
+      ]
+    },
+    "FC_SequenceDefinition": {
+      "tag": "i",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"field": "hasValue", "kind": "BOOL", "optional": false},
+        {"list": "Loop0", "container": false, "item_tag": "Loop0", "item_specs": ["FC_Loop"]},
+        {"list": "Loop1", "container": false, "item_tag": "Loop1", "item_specs": ["FC_Loop"]},
+        {"list": "Loop2", "container": false, "item_tag": "Loop2", "item_specs": ["FC_Loop"]}
+      ]
+    },
+    "FC_Step": {
+      "tag": "i",
+      "config_type": null,
+      "keep_order": false,
+      "help": "",
+      "entries": [
+        {"field": "hasValue", "kind": "BOOL", "optional": false},
+        {"field": "elementType", "kind": "INT", "optional": false},
+        {"field": "BarrierId", "kind": "INT"},
+        {"list": "BranchList", "container": true, "item_tag": "i", "item_specs": ["FC_BranchItem"]},
+        {"field": "CenterDummy", "kind": "STRING"},
+        {"field": "MinTime", "kind": "INT"},
+        {"field": "SequenceEventID", "kind": "INT"},
+        {"field": "ShowObject", "kind": "BOOL"},
+        {"field": "TurnAngleF", "kind": "FLOAT"},
+        {"field": "m_IdleSequenceID", "kind": "INT"},
+        {"field": "m_MinScaleFactor", "kind": "FLOAT"},
+        {"field": "m_SequenceIds", "kind": "BINARY"},
+        {"field": "CenterDummyId", "kind": "INT"},
+        {"field": "FadingMode", "kind": "INT"},
+        {"field": "MaxTime", "kind": "INT"},
+        {"field": "TurnSequence", "kind": "INT"},
+        {"field": "m_MaxScaleFactor", "kind": "FLOAT"},
+        {"field": "MinPlayCount", "kind": "INT"},
+        {"field": "TimeOffset", "kind": "INT"},
+        {"field": "RandomRadiusF", "kind": "FLOAT"},
+        {"field": "WalkSequence", "kind": "INT"},
+        {"field": "SpeedFactorF", "kind": "FLOAT"},
+        {"field": "TurnToDummy", "kind": "STRING"},
+        {"field": "MinPlayTime", "kind": "INT"},
+        {"field": "TurnToDummyId", "kind": "INT"},
+        {"field": "MaxPlayCount", "kind": "INT"},
+        {"field": "MaxPlayTime", "kind": "INT"},
+        {"field": "ResetStartTime", "kind": "BOOL"},
+        {"field": "StartDummyId", "kind": "INT"},
+        {"field": "TargetDummyId", "kind": "INT"},
+        {"field": "SplineName", "kind": "STRING"},
+        {"field": "StartDummy", "kind": "STRING"},
+        {"field": "MoveToSplineStart", "kind": "BOOL"},
+        {"field": "TargetDummy", "kind": "STRING"},
+        {"field": "FollowBackwards", "kind": "BOOL"},
+        {"field": "Id", "kind": "INT"},
+        {"field": "WalkFromCurrentPosition", "kind": "BOOL"},
+        {"field": "UseTargetDirection", "kind": "BOOL"},
+        {"field": "SpeedFactor", "kind": "FLOAT"},
+        {"field": "TargetDirectionF", "kind": "FLOAT"},
+        {"field": "UseTargetDummyDirection", "kind": "BOOL"},
+        {"field": "DummyGroup", "kind": "BINARY"}
+      ]
+    }
+  }
+}

@@ -1,4 +1,4 @@
-"""CLI: python -m tools.schema_gen cfg --game DIR --out FILE [--sample N] [--workers N] [--report FILE]."""
+"""CLI: python -m tools.schema_gen cfg|ifo|fc --game DIR --out FILE [--sample N] [--workers N] [--report FILE]."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import multiprocessing
 import random
 import sys
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from anno117_tools.core.tagtree.tag_reader import read_tree
@@ -17,11 +17,18 @@ from anno117_tools.core.tagtree.tag_reader import read_tree
 from .cfg_classifier import CfgClassifier
 from .classifier import Classifier
 from .emit import dumps_schema, emit_schema
+from .fc_classifier import FcClassifier
+from .ifo_classifier import IfoClassifier
 from .scanner import StatsTable, merge_tables, scan_tree
 
 log = logging.getLogger("tools.schema_gen")
 
-_CLASSIFIERS: dict[str, tuple[str, type[CfgClassifier]]] = {"cfg": ("cfg", CfgClassifier)}
+_CLASSIFIERS: dict[str, tuple[str, Callable[[], Classifier]]] = {
+    "cfg": ("cfg", CfgClassifier),
+    "ifo": ("ifo", IfoClassifier),
+    "fc": ("fc", FcClassifier),
+}
+MAX_BYTES = 8_000_000  # larger files (the 107 MB volcano ifo) are skipped by the scan
 
 
 def collect(game: Path, ext: str) -> list[Path]:
@@ -42,7 +49,15 @@ def scan_chunk(args: tuple[str, Sequence[str]]) -> tuple[StatsTable, list[str]]:
     failed: list[str] = []
     for path in paths:
         try:
-            scan_tree(read_tree(Path(path).read_bytes()), classifier, table)
+            data = Path(path).read_bytes()
+            if len(data) > MAX_BYTES:
+                failed.append(f"{path}: skipped, {len(data)} bytes")
+                continue
+            tree = read_tree(data)
+            if kind == "ifo":  # the scanned element is <Info>, not the nameless root
+                info = tree.find("Info")
+                tree = tree if info is None else info
+            scan_tree(tree, classifier, table)
         except Exception as exc:  # one bad file must not stop the scan
             log.exception("schema_gen: scanning %s failed", path)
             failed.append(f"{path}: {type(exc).__name__}: {exc}")

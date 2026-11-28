@@ -1,1 +1,89 @@
-{"schema_version": 1, "enums": {}}
+{
+ "schema_version": 1,
+ "enums": {
+  "HeightAdaptationMode": [
+   [
+    0,
+    "Mode 0",
+    "observed 21,300 times"
+   ],
+   [
+    1,
+    "Mode 1",
+    "observed 27,798 times"
+   ],
+   [
+    2,
+    "Mode 2",
+    "observed 257 times"
+   ],
+   [
+    3,
+    "Keep on ground",
+    "height above the object's, never below the ground"
+   ],
+   [
+    4,
+    "Mode 4",
+    "observed twice"
+   ]
+  ],
+  "FcStepType": [
+   [
+    0,
+    "Walk",
+    "fc step type (I5)"
+   ],
+   [
+    1,
+    "Play",
+    "fc step type (I5)"
+   ],
+   [
+    2,
+    "Wait",
+    "fc step type (I5)"
+   ],
+   [
+    3,
+    "Branch",
+    "fc step type (I5)"
+   ],
+   [
+    4,
+    "Walk spline",
+    "fc step type (I5)"
+   ],
+   [
+    6,
+    "Show/hide",
+    "fc step type (I5)"
+   ],
+   [
+    7,
+    "Barrier",
+    "fc step type (I5)"
+   ],
+   [
+    9,
+    "Scale",
+    "fc step type (I5)"
+   ],
+   [
+    10,
+    "Turn",
+    "fc step type (I5)"
+   ],
+   [
+    11,
+    "Walk around",
+    "fc step type (I5)"
+   ],
+   [
+    12,
+    "Play one of",
+    "fc step type (I5)"
+   ]
+  ]
+ }
+}

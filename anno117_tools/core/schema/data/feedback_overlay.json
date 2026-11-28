@@ -1,0 +1,133 @@
+{
+ "schema_version": 1,
+ "file_type": "FC",
+ "root": "FC_FILE",
+ "elements": {
+  "FC_DummyRoot": {
+   "help": "Root of the dummy tree (R3 3.1).",
+   "entries": [
+    {
+     "field": "Name",
+     "kind": "STRING",
+     "after": "hasValue"
+    },
+    {
+     "list": "Dummies",
+     "container": true,
+     "item_tag": "i",
+     "item_specs": [
+      "FC_Dummy"
+     ],
+     "after": "Groups"
+    }
+   ]
+  },
+  "FC_DummyGroup": {
+   "help": "A named group of dummies; groups nest.",
+   "entries": []
+  },
+  "FC_Dummy": {
+   "help": "A named point of the feedback (position, orientation as w,x,y,z).",
+   "entries": [
+    {
+     "field": "HeightAdaptationMode",
+     "kind": "INT",
+     "enum": "HeightAdaptationMode"
+    }
+   ]
+  },
+  "FC_AssetVariationList": {
+   "entries": [
+    {
+     "field": "AssetGroupNames",
+     "kind": "STRING",
+     "after": "GuidVariationList"
+    }
+   ]
+  },
+  "FC_FeedbackConfig": {
+   "help": "One actor of the feedback.",
+   "entries": [
+    {
+     "field": "MultiplyActorByDummyCount",
+     "kind": "NAME_REF",
+     "ref_list": "FC_DummyGroup"
+    },
+    {
+     "field": "Description",
+     "kind": "STRING",
+     "optional": true
+    }
+   ]
+  },
+  "FC_DefaultState": {
+   "entries": [
+    {
+     "field": "DummyName",
+     "kind": "NAME_REF",
+     "ref_list": "FC_Dummy",
+     "ref_id_field": "DummyId"
+    },
+    {
+     "field": "SequenceID",
+     "kind": "INT",
+     "enum": null
+    },
+    {
+     "field": "StartDummyGroup",
+     "kind": "NAME_REF",
+     "ref_list": "FC_DummyGroup"
+    }
+   ]
+  },
+  "FC_Step": {
+   "help": "A step; elementType says which fields are used (I5).",
+   "entries": [
+    {
+     "field": "elementType",
+     "kind": "INT",
+     "enum": "FcStepType"
+    },
+    {
+     "field": "StartDummy",
+     "kind": "NAME_REF",
+     "ref_list": "FC_Dummy",
+     "ref_id_field": "StartDummyId"
+    },
+    {
+     "field": "TargetDummy",
+     "kind": "NAME_REF",
+     "ref_list": "FC_Dummy",
+     "ref_id_field": "TargetDummyId"
+    },
+    {
+     "field": "CenterDummy",
+     "kind": "NAME_REF",
+     "ref_list": "FC_Dummy",
+     "ref_id_field": "CenterDummyId"
+    },
+    {
+     "field": "TurnToDummy",
+     "kind": "NAME_REF",
+     "ref_list": "FC_Dummy",
+     "ref_id_field": "TurnToDummyId"
+    },
+    {
+     "field": "m_IdleSequenceID",
+     "kind": "INT",
+     "enum": null
+    },
+    {
+     "field": "WalkSequence",
+     "kind": "INT",
+     "enum": null
+    },
+    {
+     "field": "TurnSequence",
+     "kind": "INT",
+     "enum": null
+    }
+   ]
+  }
+ }
+}
