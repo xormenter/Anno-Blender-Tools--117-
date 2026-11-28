@@ -1,0 +1,72 @@
+// self-written sample
+material SampleCommon
+[option: ENABLE_NORMAL_PARAMS]
+[option: ENABLE_EXTRA_PARAMS]
+{
+	section Common
+	{
+		define DIFFUSE_ENABLED
+		{
+			type	= bool,
+			name	= "Diffuse + Alpha",
+			desc	= "Enables // not a comment",
+			default = false,
+		}
+
+		Texture2D cModelDiffTex
+		{
+			name	= "Diffuse Texture",
+			desc	= "Color",
+			default = "data/base/graphics/engine/default.png",
+			define	= DIFFUSE_ENABLED,
+		}
+
+		color cDiffuseColor
+		{
+			name	= "Diffuse Color",
+			min		= color(0.0),
+			max		= color(2.0),
+			default	= color(1.0)
+		}
+	}
+
+	/* block
+	   comment */
+	section Normal
+	[required: ENABLE_NORMAL_PARAMS]
+	{
+		define NORMAL_ENABLED { type = bool, name = "Normal", default = true }
+
+		Texture2D cModelNormalTex
+		{
+			default = "x.png",
+			define = NORMAL_ENABLED,
+		}
+
+		float cGlossFactor
+		{
+			min = 0.0, max = 2.0, default = 1.0
+		}
+	}
+
+	section Vectors
+	[required: ENABLE_EXTRA_PARAMS]
+	{
+		define MULTI_COUNT
+		{
+			type = int,
+			min = 1,
+			max = 2,
+			default = 1,
+		}
+		float2 cTiling { default = float2(2, 3) }
+		float3 cVec3 { default = float3(1, 2, 3) }
+		int cCount { default = 4 }
+	}
+
+	section Never
+	[required: ENABLE_NOT_OFFERED]
+	{
+		float cHidden { default = 1.0 }
+	}
+}
