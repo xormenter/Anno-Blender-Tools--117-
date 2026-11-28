@@ -1,0 +1,44 @@
+"""AnnoFieldItem: one FieldValue of an element (01 §7)."""
+
+from __future__ import annotations
+
+import bpy
+from bpy.props import (
+    BoolProperty,
+    EnumProperty,
+    FloatProperty,
+    FloatVectorProperty,
+    IntProperty,
+    PointerProperty,
+    StringProperty,
+)
+
+from ...core.schema.field_spec import FieldKind
+
+_KIND_ITEMS = tuple((kind.value, kind.value, "") for kind in FieldKind)
+
+
+class AnnoFieldItem(bpy.types.PropertyGroup):
+    # Class-body dict (not annotation syntax): `from __future__ import annotations` would turn
+    # annotations into strings, which bpy cannot register.
+    __annotations__ = {
+        "name": StringProperty(name="Key", default=""),
+        "kind": EnumProperty(name="Kind", items=_KIND_ITEMS, default=FieldKind.STRING.value),
+        "int_value": IntProperty(name="Int", default=0),
+        "int_as_text": BoolProperty(name="Int As Text", default=False),
+        "float_value": FloatProperty(name="Float", default=0.0),
+        "vector_value": FloatVectorProperty(name="Vector", size=4, default=(0.0, 0.0, 0.0, 0.0)),
+        "vector_mask": IntProperty(name="Vector Mask", default=0),
+        "vector_len": IntProperty(name="Vector Length", default=0),
+        "string_value": StringProperty(name="Value", default=""),
+        "text_override": StringProperty(name="Text Override", default=""),
+        "ref_object": PointerProperty(name="Reference", type=bpy.types.Object),
+        "ref_unresolved": BoolProperty(name="Unresolved", default=False),
+        "ref_unresolved_index": IntProperty(name="Unresolved Index", default=0),
+        "ref_unresolved_name": StringProperty(name="Unresolved Name", default=""),
+        "image": PointerProperty(name="Image", type=bpy.types.Image),
+    }
+
+
+BPY_CLASSES = (AnnoFieldItem,)
+REGISTER_PRIORITY = 0
