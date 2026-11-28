@@ -1,12 +1,13 @@
 """anno.add_field, anno.remove_field, anno.remove_raw_tag: edit the field set of the active element (M12)."""
 
 import logging
+from typing import Any
 
 import bpy
 from bpy.props import EnumProperty, IntProperty, StringProperty
 
 from ...bridge.mapping.new_elements import default_value, has_default
-from ...bridge.properties.field_access import set_scalar, set_vector
+from ...bridge.properties.field_access import find_field, set_scalar, set_vector
 from ...core.schema.field_spec import FieldKind, FieldSpec
 from ..menus.menu_item import MenuItem
 from .context_helpers import schema_registry
@@ -16,6 +17,7 @@ log = logging.getLogger(__name__)
 _ORDER_SEP = "|"
 _SCALAR_KINDS = (FieldKind.INT, FieldKind.BOOL, FieldKind.FLOAT, FieldKind.STRING, FieldKind.PATH)
 _item_cache: list[tuple[str, str, str]] = []
+_enum_cache: list[tuple[str, str, str]] = []
 
 
 def _element_data(context: bpy.types.Context) -> bpy.types.bpy_struct | None:
@@ -62,6 +64,8 @@ class ANNO_OT_add_field(bpy.types.Operator):
         return True
 
     def invoke(self, context: bpy.types.Context, event: bpy.types.Event) -> set[str]:
+        if self.properties.is_property_set("field"):  # drawn per field by the panels: no dialog needed
+            return self.execute(context)
         return set(context.window_manager.invoke_props_dialog(self))
 
     def execute(self, context: bpy.types.Context) -> set[str]:
@@ -164,6 +168,136 @@ class ANNO_OT_remove_raw_tag(bpy.types.Operator):
             return {"CANCELLED"}
 
 
+def _target(context: bpy.types.Context, sub_index: int, key: str) -> tuple[FieldSpec | None, Any] | None:
+    """(field spec, field item) of ``key`` on the active element or its flattened sub-element."""
+    data = _element_data(context)
+    if data is None:
+        return None
+    if sub_index >= 0:
+        if sub_index >= len(data.sub_elements):  # type: ignore[attr-defined]
+            return None
+        data = data.sub_elements[sub_index]  # type: ignore[attr-defined]
+    registry = schema_registry()
+    spec = None
+    if registry.has_spec(str(data.spec)):  # type: ignore[attr-defined]
+        spec = next((f for f in registry.spec(str(data.spec)).fields if f.key == key), None)  # type: ignore[attr-defined]
+    item = find_field(data.fields, key)  # type: ignore[attr-defined]
+    return None if item is None else (spec, item)
+
+
+def _enum_items(self: bpy.types.Operator, context: bpy.types.Context) -> list[tuple[str, str, str]]:
+    found = _target(context, self.sub_index, self.key)  # type: ignore[attr-defined]
+    spec = found[0] if found else None
+    rows = (
+        [(str(v), str(label), str(desc)) for v, label, desc in schema_registry().enum(spec.enum)]
+        if spec and spec.enum
+        else []
+    )
+    _enum_cache[:] = rows or [("0", "(none)", "")]
+    return _enum_cache
+
+
+class ANNO_OT_set_enum_field(bpy.types.Operator):
+    bl_idname = "anno.set_enum_field"
+    bl_label = "Set Enum Field"
+    bl_description = "Choose the value of an enum field of the active element"
+    bl_options = {"REGISTER", "UNDO"}  # noqa: RUF012
+
+    key: StringProperty(name="Field")
+    sub_index: IntProperty(name="Sub Element", default=-1)
+    value: EnumProperty(name="Value", items=_enum_items)
+
+    @classmethod
+    def poll(cls, context: bpy.types.Context) -> bool:
+        return _element_data(context) is not None
+
+    def invoke(self, context: bpy.types.Context, event: bpy.types.Event) -> set[str]:
+        found = _target(context, self.sub_index, self.key)
+        if found is not None:
+            current = str(found[1].int_value)
+            if any(row[0] == current for row in _enum_items(self, context)):
+                self.value = current
+        return set(context.window_manager.invoke_props_dialog(self))
+
+    def execute(self, context: bpy.types.Context) -> set[str]:
+        try:
+            found = _target(context, self.sub_index, self.key)
+            if found is None or not self.value.lstrip("-").isdigit():
+                self.report({"WARNING"}, f"Cannot set {self.key}")
+                return {"CANCELLED"}
+            found[1].int_value = int(self.value)
+            return {"FINISHED"}
+        except Exception:
+            log.exception("set_enum_field failed")
+            self.report({"ERROR"}, "Could not set the value (see log)")
+            return {"CANCELLED"}
+
+
+class ANNO_OT_toggle_condition_bit(bpy.types.Operator):
+    bl_idname = "anno.toggle_condition_bit"
+    bl_label = "Toggle Condition Bit"
+    bl_description = "Toggle one bit of a Conditions mask"
+    bl_options = {"REGISTER", "UNDO"}  # noqa: RUF012
+
+    key: StringProperty(name="Field", default="Conditions")
+    sub_index: IntProperty(name="Sub Element", default=-1)
+    bit: IntProperty(name="Bit", default=0, min=0, max=31)
+
+    @classmethod
+    def poll(cls, context: bpy.types.Context) -> bool:
+        return _element_data(context) is not None
+
+    def execute(self, context: bpy.types.Context) -> set[str]:
+        try:
+            found = _target(context, self.sub_index, self.key)
+            if found is None:
+                self.report({"WARNING"}, f"No field {self.key}")
+                return {"CANCELLED"}
+            item = found[1]
+            value = (int(item.int_value) & 0xFFFFFFFF) ^ (1 << self.bit)
+            item.int_value = value - (1 << 32) if value >= 1 << 31 else value  # IntProperty is signed 32 bit
+            return {"FINISHED"}
+        except Exception:
+            log.exception("toggle_condition_bit failed")
+            self.report({"ERROR"}, "Could not toggle the bit (see log)")
+            return {"CANCELLED"}
+
+
+class ANNO_OT_toggle_vector_component(bpy.types.Operator):
+    bl_idname = "anno.toggle_vector_component"
+    bl_label = "Toggle Vector Component"
+    bl_description = "Add or remove one optional component of a vector field"
+    bl_options = {"REGISTER", "UNDO"}  # noqa: RUF012
+
+    key: StringProperty(name="Field")
+    sub_index: IntProperty(name="Sub Element", default=-1)
+    index: IntProperty(name="Component", default=0, min=0, max=3)
+
+    @classmethod
+    def poll(cls, context: bpy.types.Context) -> bool:
+        return _element_data(context) is not None
+
+    def execute(self, context: bpy.types.Context) -> set[str]:
+        try:
+            found = _target(context, self.sub_index, self.key)
+            if found is None or self.index >= int(found[1].vector_len):
+                self.report({"WARNING"}, f"Cannot toggle {self.key}[{self.index}]")
+                return {"CANCELLED"}
+            found[1].vector_mask = int(found[1].vector_mask) ^ (1 << self.index)
+            return {"FINISHED"}
+        except Exception:
+            log.exception("toggle_vector_component failed")
+            self.report({"ERROR"}, "Could not toggle the component (see log)")
+            return {"CANCELLED"}
+
+
 MENU_ITEMS: tuple[MenuItem, ...] = ()
-BPY_CLASSES = (ANNO_OT_add_field, ANNO_OT_remove_field, ANNO_OT_remove_raw_tag)
+BPY_CLASSES = (
+    ANNO_OT_add_field,
+    ANNO_OT_remove_field,
+    ANNO_OT_remove_raw_tag,
+    ANNO_OT_set_enum_field,
+    ANNO_OT_toggle_condition_bit,
+    ANNO_OT_toggle_vector_component,
+)
 REGISTER_PRIORITY = 30

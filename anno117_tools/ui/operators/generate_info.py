@@ -10,6 +10,7 @@ from bpy.props import BoolProperty, EnumProperty
 
 from ...bridge import kinds
 from ...bridge.services import info_generator_service as svc
+from ..menus.menu_item import MenuItem
 
 if TYPE_CHECKING:
     from bpy.types import Context, Object
@@ -84,4 +85,7 @@ class ANNO_OT_generate_build_blocker(bpy.types.Operator):
 
 BPY_CLASSES: tuple[type, ...] = (ANNO_OT_generate_bounding_boxes, ANNO_OT_generate_build_blocker)
 REGISTER_PRIORITY = 30
-# MENU_ITEMS: ui/menus/menu_item.py does not exist yet (REQUEST in docs/task-reports/T33.md).
+MENU_ITEMS = (
+    MenuItem("OBJECT_CONTEXT", "anno.generate_bounding_boxes", "Generate Bounding Boxes", icon="MESH_CUBE", order=60),
+    MenuItem("OBJECT_CONTEXT", "anno.generate_build_blocker", "Generate Build Blocker", icon="MESH_PLANE", order=61),
+)

@@ -10,6 +10,7 @@ from bpy.props import EnumProperty
 
 from ...bridge import kinds
 from ...bridge.services.copy_service import copy_to_asset
+from ..menus.menu_item import MenuItem
 
 log = logging.getLogger(__name__)
 
@@ -64,9 +65,4 @@ class ANNO_OT_copy_to_asset(bpy.types.Operator):
 
 BPY_CLASSES = (ANNO_OT_copy_to_asset,)
 
-try:
-    from ..menus.menu_item import MenuItem
-except ImportError:  # menu_item.py is created by another task; the entry appears once it exists
-    MENU_ITEMS: tuple[Any, ...] = ()
-else:
-    MENU_ITEMS = (MenuItem("OBJECT_CONTEXT", "anno.copy_to_asset", "Copy to Asset", icon="DUPLICATE"),)
+MENU_ITEMS = (MenuItem("OBJECT_CONTEXT", "anno.copy_to_asset", "Copy to Asset", icon="DUPLICATE"),)

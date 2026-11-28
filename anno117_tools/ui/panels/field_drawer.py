@@ -41,6 +41,7 @@ def draw_field_item(
     *,
     label: str | None = None,
     conditions: ConditionCatalog | None = None,
+    sub_index: int = -1,
 ) -> None:
     """Draw one AnnoFieldItem by its kind. ``spec`` (optional) adds enum labels and the Conditions row."""
     kind = FieldKind(item.kind)
@@ -49,7 +50,7 @@ def draw_field_item(
         layout.label(text=text, icon="DISCLOSURE_TRI_DOWN")
         return
     if spec is not None and spec.key == _CONDITIONS_KEY and kind is FieldKind.INT and conditions is not None:
-        draw_condition_bits(layout, item, conditions, text)
+        draw_condition_bits(layout, item, conditions, text, sub_index=sub_index)
         return
     row = layout.row(align=True)
     if kind in (FieldKind.INT, FieldKind.BOOL):
@@ -57,12 +58,22 @@ def draw_field_item(
             row.prop(item, "string_value", text=text)
         else:
             if spec is not None and spec.enum:
-                text = f"{text} ({enum_label(registry, spec.enum, int(item.int_value))})"
-            row.prop(item, "int_value", text=text)
+                shown = enum_label(registry, spec.enum, int(item.int_value))
+                if not draw_operator(
+                    row,
+                    "anno.set_enum_field",
+                    text=f"{text}: {shown}",
+                    icon="DOWNARROW_HLT",
+                    key=str(item.name),
+                    sub_index=sub_index,
+                ):
+                    row.prop(item, "int_value", text=f"{text} ({shown})")
+            else:
+                row.prop(item, "int_value", text=text)
     elif kind is FieldKind.FLOAT:
         row.prop(item, "float_value", text=text)
     elif kind is FieldKind.VECTOR:
-        _draw_vector(row, item, spec, text)
+        _draw_vector(row, item, spec, text, sub_index)
     elif kind in (FieldKind.REF, FieldKind.NAME_REF):
         row.prop(item, "ref_object", text=text)
         if item.ref_unresolved:
@@ -76,7 +87,7 @@ def draw_field_item(
         row.prop(item, "string_value", text=text)
 
 
-def _draw_vector(row: UILayout, item: Any, spec: FieldSpec | None, text: str) -> None:
+def _draw_vector(row: UILayout, item: Any, spec: FieldSpec | None, text: str, sub_index: int = -1) -> None:
     components = spec.components if spec is not None else ()
     mask = int(item.vector_mask)
     row.label(text=text)
@@ -85,7 +96,15 @@ def _draw_vector(row: UILayout, item: Any, spec: FieldSpec | None, text: str) ->
         if (mask >> index) & 1:
             row.prop(item, "vector_value", index=index, text=name)
         else:
-            row.label(text=f"{name}: -")
+            if not draw_operator(
+                row,
+                "anno.toggle_vector_component",
+                text=f"{name}: -",
+                key=str(item.name),
+                sub_index=sub_index,
+                index=index,
+            ):
+                row.label(text=f"{name}: -")
 
 
 def draw_element(
@@ -96,6 +115,7 @@ def draw_element(
     hidden: frozenset[str],
     registry: SchemaRegistry,
     conditions: ConditionCatalog | None = None,
+    sub_index: int = -1,
 ) -> None:
     """Draw the present fields of ``data`` in spec order, skipping ``hidden`` keys (native-backed fields).
 
@@ -113,7 +133,7 @@ def draw_element(
                 missing.append(fspec.key)
             continue
         try:
-            draw_field_item(column, item, fspec, registry, conditions=conditions)
+            draw_field_item(column, item, fspec, registry, conditions=conditions, sub_index=sub_index)
         except Exception:
             log.exception("field %s of %s (uid %s) failed to draw", fspec.key, spec.name, data.uid)
             column.label(text=f"{fspec.key}: cannot be drawn", icon="ERROR")
@@ -122,7 +142,7 @@ def draw_element(
         box.label(text="Absent optional fields")
         flow = box.column(align=True)
         for key in missing:
-            draw_operator(flow, "anno.add_field", text=f"Add {key}", icon="ADD", key=key)
+            draw_operator(flow, "anno.add_field", text=f"Add {key}", icon="ADD", field=key)
     draw_raw(layout, data)
 
 
@@ -152,7 +172,7 @@ def draw_sub_elements(
                 continue
             try:
                 spec = registry.spec(sub.spec)
-                draw_element(body, sub, spec, hidden=hidden, registry=registry, conditions=conditions)  # type: ignore[arg-type]
+                draw_element(body, sub, spec, hidden=hidden, registry=registry, conditions=conditions, sub_index=index)  # type: ignore[arg-type]
             except Exception:
                 log.exception("sub-element %s (%s) failed to draw", sub.uid, sub.spec)
                 body.label(text=f"{sub.spec}: cannot be drawn", icon="ERROR")

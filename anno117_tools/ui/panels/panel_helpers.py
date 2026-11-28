@@ -112,7 +112,9 @@ def draw_operator(layout: UILayout, idname: str, *, text: str = "", icon: str = 
     return True
 
 
-def draw_condition_bits(layout: UILayout, item: Any, conditions: ConditionCatalog, label: str = "Conditions") -> None:
+def draw_condition_bits(
+    layout: UILayout, item: Any, conditions: ConditionCatalog, label: str = "Conditions", *, sub_index: int = -1
+) -> None:
     """Row for a Conditions mask (09 section 4): the raw int plus the names of the set bits."""
     column = layout.column(align=True)
     if item.int_as_text:
@@ -121,3 +123,16 @@ def draw_condition_bits(layout: UILayout, item: Any, conditions: ConditionCatalo
     column.prop(item, "int_value", text=label)
     names = [name for _bit, name in conditions.bits(int(item.int_value) & _UNSIGNED_MASK)]
     column.label(text=", ".join(names) if names else "(no condition bit set)", icon="DOT")
+    if has_operator("anno.toggle_condition_bit"):
+        value = int(item.int_value) & _UNSIGNED_MASK
+        flow = column.column(align=True)
+        for bit, name in conditions.items():
+            draw_operator(
+                flow,
+                "anno.toggle_condition_bit",
+                text=name,
+                icon="CHECKBOX_HLT" if (value >> bit) & 1 else "CHECKBOX_DEHLT",
+                key=str(item.name),
+                sub_index=sub_index,
+                bit=bit,
+            )

@@ -242,3 +242,21 @@ def test_menu_items_are_collected_and_sorted() -> None:
 def test_file_handler_and_menus_registered() -> None:
     assert hasattr(bpy.types, "IO_FH_anno_files")
     assert hasattr(bpy.types, "VIEW3D_MT_anno_add")
+
+
+def test_field_widget_operators(root: bpy.types.Object) -> None:
+    from anno117_tools.bridge.properties.field_access import set_scalar, set_vector
+    from anno117_tools.core.schema.field_spec import FieldKind
+
+    select_only(bpy.context, root)
+    fields = root.anno.element.fields
+    set_scalar(fields, "TestConditions", FieldKind.INT, 0)
+    assert bpy.ops.anno.toggle_condition_bit(key="TestConditions", bit=31) == {"FINISHED"}
+    assert fields["TestConditions"].int_value == -(1 << 31)
+    assert bpy.ops.anno.toggle_condition_bit(key="TestConditions", bit=31) == {"FINISHED"}
+    assert fields["TestConditions"].int_value == 0
+    set_vector(fields, "TestVector", [1.0, None, 3.0])
+    assert bpy.ops.anno.toggle_vector_component(key="TestVector", index=1) == {"FINISHED"}
+    assert fields["TestVector"].vector_mask == 0b111
+    assert cancelled(lambda: bpy.ops.anno.toggle_vector_component(key="TestVector", index=3))
+    assert cancelled(lambda: bpy.ops.anno.toggle_condition_bit(key="NoSuchField", bit=1))
