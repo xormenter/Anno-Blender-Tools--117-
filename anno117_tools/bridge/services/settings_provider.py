@@ -1,0 +1,98 @@
+"""Settings for the services: AddonPreferences when the addon is enabled, else environment variables.
+
+Works headless (tests, ``register()`` called by hand): then ``context`` is None and only env vars apply.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from ...core.infra.settings import Settings
+
+if TYPE_CHECKING:
+    from bpy.types import Context
+
+log = logging.getLogger(__name__)
+
+ENV_GAME_DIR = "ANNO117_GAME_DIR"
+ENV_CACHE_DIR = "ANNO117_CACHE_DIR"
+ENV_WORKERS = "ANNO117_WORKERS"
+_SERVICES_SUFFIX = ".bridge.services"
+_ADDON_KEY = __package__[: -len(_SERVICES_SUFFIX)] if __package__ else "anno117_tools"
+_APP_NAME = "anno117_tools"
+
+
+def get_settings(context: Context | None = None) -> Settings:
+    """Return the current settings from the addon preferences, or from env vars if the addon is not enabled."""
+    prefs = _addon_preferences(context)
+    if prefs is not None:
+        return _from_preferences(prefs)
+    return _from_environment()
+
+
+def _addon_preferences(context: Context | None) -> Any:
+    """Return the enabled addon's preferences object, or None (no context, or addon not enabled)."""
+    if context is None:
+        return None
+    addon = context.preferences.addons.get(_ADDON_KEY)
+    if addon is None:
+        return None
+    prefs: Any = addon.preferences
+    return prefs
+
+
+def _from_preferences(prefs: Any) -> Settings:
+    """Build Settings from an AnnoAddonPreferences instance. Empty cache_dir means the default."""
+    cache_text = str(prefs.cache_dir)
+    cache_dir = Path(cache_text) if cache_text else default_cache_dir()
+    return Settings(
+        game_dir=_path_or_none(str(prefs.game_dir)),
+        cache_dir=cache_dir,
+        worker_count=int(prefs.worker_count),
+        texture_quality=int(prefs.texture_quality),
+        texconv_path=_path_or_none(str(prefs.texconv_path)),
+        log_level=str(prefs.log_level),
+    )
+
+
+def _from_environment() -> Settings:
+    """Build Settings from ANNO117_* environment variables, with defaults for missing ones."""
+    cache_text = os.environ.get(ENV_CACHE_DIR, "")
+    return Settings(
+        game_dir=_path_or_none(os.environ.get(ENV_GAME_DIR, "")),
+        cache_dir=Path(cache_text) if cache_text else default_cache_dir(),
+        worker_count=_worker_count_from_environment(),
+    )
+
+
+def _worker_count_from_environment() -> int:
+    """ANNO117_WORKERS as int; an unparsable value is logged and the default is used."""
+    raw = os.environ.get(ENV_WORKERS, "")
+    if not raw:
+        return default_worker_count()
+    try:
+        return max(1, int(raw))
+    except ValueError:
+        log.warning("%s=%r is not an integer; using the default worker count", ENV_WORKERS, raw)
+        return default_worker_count()
+
+
+def default_worker_count() -> int:
+    """One less than the CPU count, at least 1."""
+    return max(1, (os.cpu_count() or 2) - 1)
+
+
+def default_cache_dir() -> Path:
+    """Default cache root. TODO(T03): replace with CacheDirectory.default_root() once T03 is merged (same rule)."""
+    local_app_data = os.environ.get("LOCALAPPDATA", "")
+    if os.name == "nt" and local_app_data:
+        return Path(local_app_data) / _APP_NAME / "cache"
+    return Path.home() / ".cache" / _APP_NAME
+
+
+def _path_or_none(text: str) -> Path | None:
+    """Path for a non-empty string, None for an empty one."""
+    return Path(text) if text else None
