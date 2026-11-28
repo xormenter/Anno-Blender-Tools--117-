@@ -25,6 +25,7 @@ from ..jobs.job_runner import run_blocking
 from ..mapping.asset_mapper import AssetMapper
 from ..mapping.extract_context import ExtractContext, MeshExport
 from ..mesh.mesh_hash import mesh_content_hash
+from ..validation.bridge_rules import run_bridge_rules
 from .export_steps import PlannedFile, bounds_step, texture_step
 from .project_service import ProjectService
 
@@ -112,7 +113,7 @@ class ExportService:
 
         yield Progress("validate", 0.4)
         timings.mark("validate")
-        issues = self._validate(asset, ctx, target_root)
+        issues = [*self._validate(asset, ctx, target_root), *run_bridge_rules(root, self.project)]
         self.project.store_issues(issues)
         blocking = [i for i in issues if i.severity == Severity.ERROR]
         if block_on_warnings and not force_warnings:
