@@ -1,0 +1,267 @@
+"""PreviewNodeGroupFactory: shared preview node groups per family and the per-material preview tree (06 §3)."""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+
+import bpy
+
+from ...core.materials.material_schema import MaterialDescription, ParamKind, ParamSpec, SectionSpec, ShaderSchema
+from ...core.materials.preview_semantics import PreviewFamily, PreviewSlots, preview_slots
+from ...core.schema.field_spec import FieldKind
+from ..properties.field_access import find_field, get_scalar, get_vector
+
+if TYPE_CHECKING:
+    from ...core.materials.shader_catalog import ShaderCatalog
+
+log = logging.getLogger(__name__)
+
+GROUP_VERSION = 1
+_FULL_FAMILIES = frozenset({PreviewFamily.PBR, PreviewFamily.CLOTH})
+_WHITE = (1.0, 1.0, 1.0, 1.0)
+_TEX_SUFFIXES = ("tex", "mask", "map")
+
+# (name, socket type, default). Shared by every family so the per-material wiring is uniform.
+_INPUTS: tuple[tuple[str, str, Any], ...] = (
+    ("Diffuse Color", "NodeSocketColor", _WHITE),
+    ("Diffuse Tex", "NodeSocketColor", _WHITE),
+    ("Diffuse Alpha", "NodeSocketFloat", 1.0),
+    ("Use Alpha", "NodeSocketFloat", 0.0),
+    ("Normal Tex", "NodeSocketColor", (0.5, 0.5, 1.0, 1.0)),
+    ("Normal Alpha", "NodeSocketFloat", 0.5),
+    ("Metal Tex", "NodeSocketColor", (0.0, 0.0, 0.0, 1.0)),
+    ("Metal Alpha", "NodeSocketFloat", 1.0),
+    ("Glow Tex", "NodeSocketColor", (0.0, 0.0, 0.0, 1.0)),
+    ("Has Glow", "NodeSocketFloat", 0.0),
+    ("Dye Mask", "NodeSocketColor", (0.0, 0.0, 0.0, 1.0)),
+    ("Night", "NodeSocketFloat", 0.0),
+    ("Player Color", "NodeSocketColor", _WHITE),
+)
+
+
+def group_name(family: PreviewFamily) -> str:
+    """Name of the node group of ``family`` (carries the version suffix)."""
+    return f"AnnoPreview_{family.value}_v{GROUP_VERSION}"
+
+
+@dataclass(frozen=True, slots=True)
+class PreviewState:
+    """Scene-wide preview inputs."""
+
+    night: bool = False
+    player_color: tuple[float, float, float] = (1.0, 1.0, 1.0)
+
+
+class _Nodes:
+    """Small helper to add and wire nodes of one tree."""
+
+    def __init__(self, tree: bpy.types.NodeTree) -> None:
+        self.tree = tree
+        self._x = 0
+
+    def add(self, idname: str, **props: Any) -> Any:
+        node = self.tree.nodes.new(idname)
+        node.location = (self._x, 0)
+        self._x += 200
+        for key, value in props.items():
+            setattr(node, key, value)
+        return node
+
+    def link(self, src: Any, dst: Any) -> None:
+        self.tree.links.new(src, dst)
+
+    def math(self, op: str, *args: Any) -> Any:
+        node = self.add("ShaderNodeMath", operation=op)
+        for i, arg in enumerate(args):
+            if isinstance(arg, bpy.types.NodeSocket):
+                self.link(arg, node.inputs[i])
+            else:
+                node.inputs[i].default_value = float(arg)
+        return node.outputs[0]
+
+    def mix(self, blend: str, factor: Any, a: Any, b: Any) -> Any:
+        node = self.add("ShaderNodeMix", data_type="RGBA", blend_type=blend)
+        for index, value in ((0, factor), (6, a), (7, b)):
+            if isinstance(value, bpy.types.NodeSocket):
+                self.link(value, node.inputs[index])
+            elif index == 0:
+                node.inputs[index].default_value = float(value)
+            else:
+                node.inputs[index].default_value = value
+        return node.outputs[2]
+
+
+def scene_state() -> PreviewState:
+    """Night/player colour of the current scene (defaults when the add-on's properties are not registered)."""
+    scene = bpy.context.scene
+    project = getattr(scene, "anno_project", None) if scene is not None else None
+    if project is None:
+        return PreviewState()
+    color = tuple(float(c) for c in project.player_color)
+    return PreviewState(bool(project.night_preview), (color[0], color[1], color[2]))
+
+
+def apply_state(mat: bpy.types.Material, state: PreviewState) -> None:
+    """Write night and player colour into the preview group node(s) of ``mat``."""
+    tree = mat.node_tree
+    if tree is None:
+        return
+    for node in tree.nodes:
+        if (
+            node.bl_idname == "ShaderNodeGroup"
+            and node.node_tree is not None
+            and node.node_tree.name.startswith("AnnoPreview_")
+        ):
+            node.inputs["Night"].default_value = 1.0 if state.night else 0.0
+            node.inputs["Player Color"].default_value = (*state.player_color, 1.0)
+
+
+class PreviewNodeGroupFactory:
+    """Creates the preview node groups and rebuilds the node tree of a generated material."""
+
+    def __init__(self, catalog: ShaderCatalog | None = None) -> None:
+        self.catalog = catalog
+
+    # ----- groups -----
+
+    def group_for(self, family: PreviewFamily) -> bpy.types.NodeTree:
+        """The shared group of ``family``; created on first use, groups of other versions are removed."""
+        name = group_name(family)
+        for old in [g for g in bpy.data.node_groups if g.name.startswith(f"AnnoPreview_{family.value}_v")]:
+            if old.name != name:
+                bpy.data.node_groups.remove(old)
+        existing = bpy.data.node_groups.get(name)
+        if existing is not None:
+            return existing
+        tree = bpy.data.node_groups.new(name, "ShaderNodeTree")
+        tree.use_fake_user = True
+        self._fill_group(tree, family in _FULL_FAMILIES)
+        return tree
+
+    def _fill_group(self, tree: bpy.types.NodeTree, full: bool) -> None:
+        iface = tree.interface
+        for name, sock_type, default in _INPUTS:
+            sock = iface.new_socket(name=name, in_out="INPUT", socket_type=sock_type)
+            sock.default_value = default
+        iface.new_socket(name="BSDF", in_out="OUTPUT", socket_type="NodeSocketShader")
+        n = _Nodes(tree)
+        gin = n.add("NodeGroupInput")
+        gout = n.add("NodeGroupOutput")
+        bsdf = n.add("ShaderNodeBsdfPrincipled")
+        i = gin.outputs
+        base = n.mix("MULTIPLY", 1.0, i["Diffuse Tex"], i["Diffuse Color"])
+        # normal from RG, z rebuilt
+        sep = n.add("ShaderNodeSeparateColor")
+        n.link(i["Normal Tex"], sep.inputs[0])
+        x = n.math("MULTIPLY_ADD", sep.outputs[0], 2.0, -1.0)
+        y = n.math("MULTIPLY_ADD", sep.outputs[1], 2.0, -1.0)
+        xx = n.math("MULTIPLY", x, x)
+        sq = n.math("MULTIPLY_ADD", y, y, xx)
+        rest = n.math("MAXIMUM", n.math("SUBTRACT", 1.0, sq), 0.0)
+        z = n.math("SQRT", rest)
+        comb = n.add("ShaderNodeCombineXYZ")
+        n.link(x, comb.inputs[0])
+        n.link(y, comb.inputs[1])
+        n.link(z, comb.inputs[2])
+        vm = n.add("ShaderNodeVectorMath", operation="MULTIPLY_ADD")
+        n.link(comb.outputs[0], vm.inputs[0])
+        vm.inputs[1].default_value = (0.5, 0.5, 0.5)
+        vm.inputs[2].default_value = (0.5, 0.5, 0.5)
+        nmap = n.add("ShaderNodeNormalMap", space="TANGENT")
+        n.link(vm.outputs[0], nmap.inputs["Color"])
+        n.link(nmap.outputs[0], bsdf.inputs["Normal"])
+        if full:
+            sepm = n.add("ShaderNodeSeparateColor")
+            n.link(i["Metal Tex"], sepm.inputs[0])
+            n.link(sepm.outputs[0], bsdf.inputs["Metallic"])
+            n.link(n.math("SUBTRACT", 1.0, i["Normal Alpha"]), bsdf.inputs["Roughness"])
+            ao = n.add("ShaderNodeCombineColor")
+            for k in range(3):
+                n.link(i["Metal Alpha"], ao.inputs[k])
+            base = n.mix("MULTIPLY", 1.0, base, ao.outputs[0])
+            sepd = n.add("ShaderNodeSeparateColor")
+            n.link(i["Dye Mask"], sepd.inputs[0])
+            tint = n.mix("MIX", sepd.outputs[0], _WHITE, i["Player Color"])
+            base = n.mix("MULTIPLY", 1.0, base, tint)
+            sepg = n.add("ShaderNodeSeparateColor")
+            n.link(i["Glow Tex"], sepg.inputs[0])
+            glow = n.math("MAXIMUM", sepg.outputs[0], n.math("MAXIMUM", sepg.outputs[1], sepg.outputs[2]))
+            glow = n.math("MULTIPLY", glow, sep.outputs[2])
+            glow = n.math("MULTIPLY", glow, i["Has Glow"])
+            glow = n.math("MULTIPLY", glow, i["Night"])
+            n.link(base, bsdf.inputs["Emission Color"])
+            n.link(glow, bsdf.inputs["Emission Strength"])
+        alpha = n.math("MULTIPLY_ADD", n.math("SUBTRACT", i["Diffuse Alpha"], 1.0), i["Use Alpha"], 1.0)
+        n.link(alpha, bsdf.inputs["Alpha"])
+        n.link(base, bsdf.inputs["Base Color"])
+        n.link(bsdf.outputs["BSDF"], gout.inputs[0])
+
+    # ----- material tree -----
+
+    def slots_for(self, mat: bpy.types.Material) -> PreviewSlots:
+        """Preview slots of the material's shader; without a catalog the element's own texture fields are used."""
+        fields = mat.anno.element.fields
+        sid = get_scalar(fields, "ShaderID", -1)
+        shader_id = int(sid) if sid is not None else -1
+        schema = self.catalog.shader(shader_id) if self.catalog is not None else None
+        if schema is None:
+            params = tuple(
+                ParamSpec(
+                    str(f.name),
+                    ParamKind.TEXTURE if str(f.name).lower().endswith(_TEX_SUFFIXES) else ParamKind.COLOR,
+                )
+                for f in fields
+                if str(f.name).startswith("c") and FieldKind(f.kind) in (FieldKind.PATH, FieldKind.VECTOR)
+            )
+            desc = MaterialDescription("Fallback", "", (), (SectionSpec("Common", (), params),))
+            schema = ShaderSchema(shader_id, "", ((desc, ()),))
+        return preview_slots(schema)
+
+    def rebuild(self, mat: bpy.types.Material, state: PreviewState | None = None) -> None:
+        """(Re)build the preview tree of ``mat`` from its stored element; ``state`` defaults to the scene's."""
+        state = state if state is not None else scene_state()
+        slots = self.slots_for(mat)
+        fields = mat.anno.element.fields
+        if mat.node_tree is None:
+            mat.use_nodes = True
+        tree = mat.node_tree
+        tree.nodes.clear()
+        n = _Nodes(tree)
+        out = n.add("ShaderNodeOutputMaterial")
+        grp = n.add("ShaderNodeGroup")
+        grp.node_tree = self.group_for(slots.family)
+        n.link(grp.outputs["BSDF"], out.inputs["Surface"])
+        out.location = (400, 0)
+        grp.location = (150, 0)
+
+        def tex(param: str | None, row: int) -> Any:
+            item = find_field(fields, param) if param else None
+            if item is None or item.image is None:
+                return None
+            node = n.add("ShaderNodeTexImage", image=item.image)
+            node.location = (-300, -row * 280)
+            return node
+
+        def hook(node: Any, color_in: str, alpha_in: str | None = None) -> None:
+            if node is None:
+                return
+            n.link(node.outputs["Color"], grp.inputs[color_in])
+            if alpha_in:
+                n.link(node.outputs["Alpha"], grp.inputs[alpha_in])
+
+        diffuse = tex(slots.diffuse_tex, 0)
+        hook(diffuse, "Diffuse Tex", "Diffuse Alpha")
+        grp.inputs["Use Alpha"].default_value = 0.0 if slots.alpha_mode == "OPAQUE" or diffuse is None else 1.0
+        hook(tex(slots.normal_tex, 1), "Normal Tex", "Normal Alpha")
+        hook(tex(slots.metal_tex, 2), "Metal Tex", "Metal Alpha")
+        glow = tex(slots.night_glow_tex, 3)
+        hook(glow, "Glow Tex")
+        grp.inputs["Has Glow"].default_value = 0.0 if glow is None else 1.0
+        hook(tex(slots.dye_mask_tex, 4), "Dye Mask")
+        color = get_vector(fields, slots.diffuse_color) if slots.diffuse_color else None
+        if color:
+            rgb = [1.0 if c is None else float(c) for c in color[:3]]
+            grp.inputs["Diffuse Color"].default_value = (*rgb, 1.0)
+        apply_state(mat, state)
