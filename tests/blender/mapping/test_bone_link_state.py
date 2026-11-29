@@ -186,3 +186,18 @@ def test_known_states_lists_sequences(ctx: BuildContext) -> None:  # noqa: F811
     root, _sword_obj = _build(ctx)
     sequences, transformers, named = known_states(root)
     assert sequences == () and BIT5 in transformers and named == ()
+
+
+def test_sway_turns_about_the_parts_own_axes(ctx: BuildContext) -> None:  # noqa: F811
+    from mathutils import Euler, Matrix
+
+    root, sword = _build(ctx)
+    root.anno.asset.active_conditions = BIT5
+    update()
+    sword.rotation_euler = (0.3, 0.0, math.pi / 2)  # a part that is turned in its joint's frame
+    base = Matrix(sword.matrix_basis).to_3x3()
+    apply_sway(root, 0.25)  # full amplitude: 30 degrees about the Anno z axis = Blender -y
+    expected = base @ Euler((0.0, -math.radians(30.0), 0.0), "XYZ").to_matrix()
+    got = Matrix(sword.matrix_basis).to_3x3()
+    assert all(abs(got[i][j] - expected[i][j]) < 1e-5 for i in range(3) for j in range(3))
+    clear_sway(root)

@@ -1,7 +1,7 @@
 """Procedural sway while the timeline plays (14 §3.2): the winning ANIMATION_TRANSFORM's Rotation, in Euler degrees.
 
-The sway is a delta rotation on the object, never part of its ORIENTATION: ``animation_driven`` counts a swaying
-object as animated, so the write-back guards skip it, and ``clear_sway`` removes it when playback stops.
+The sway turns about the part's own (local) axes. It is a delta rotation on the object, never part of its
+ORIENTATION: ``animation_driven`` counts a swaying object as animated, so the write-back guards skip it, and ``clear_sway`` removes it when playback stops.
 """
 
 from __future__ import annotations
@@ -9,6 +9,8 @@ from __future__ import annotations
 import logging
 import math
 from typing import Any
+
+from mathutils import Euler
 
 from ..mapping.condition_state import (
     ANIMATION,
@@ -54,8 +56,13 @@ def apply_sway(root: Any, seconds: float) -> None:
             continue
         amplitude, cycles = found
         phase = math.sin(2.0 * math.pi * cycles * seconds)
+        obj.delta_rotation_euler = (0.0, 0.0, 0.0)
+        base = obj.matrix_basis.to_3x3().normalized()
+        local = Euler(tuple(a * phase for a in amplitude), "XYZ").to_matrix()
+        # a delta rotation is applied after the object's own rotation (in its parent's axes): conjugate it so the
+        # sway turns about the part's own axes, R @ local == delta @ R
         obj[SWAY_KEY] = True
-        obj.delta_rotation_euler = tuple(a * phase for a in amplitude)
+        obj.delta_rotation_euler = (base @ local @ base.inverted()).to_euler("XYZ")
 
 
 def clear_object(obj: Any) -> None:
