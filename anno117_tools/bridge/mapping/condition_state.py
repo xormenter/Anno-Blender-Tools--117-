@@ -32,6 +32,7 @@ TRANSFORMER_LIST = "Transformer"
 ORIENTATION = "ORIENTATION_TRANSFORM"
 VISIBILITY = "VISIBILITY_TRANSFORM"
 _GUARD_KEY = "anno117_condition_guard"
+REALIZED_KEY = "anno117_realized"  # custom property of the ASSET root of a sub-file made real under a FILE
 _DEFAULTS = Transform()
 _WATCHED_FIELDS = frozenset({"Conditions", "Position", "Rotation", "Scale", "NonUniformScale"})
 
@@ -247,6 +248,8 @@ def _descendants(root: Any) -> Iterator[tuple[Any, bool]]:
     while stack:
         obj, parent_hidden = stack.pop(0)
         yield obj, parent_hidden
+        if obj.get(REALIZED_KEY):  # a Make Real sub-asset has its own asset space and state (apply_state)
+            continue
         hidden = parent_hidden or bool(obj.anno.condition_hidden)
         stack.extend((child, hidden) for child in obj.children)
 
@@ -278,6 +281,10 @@ def apply_state(root: Any) -> None:
                 obj.hide_viewport = hide
         except Exception:
             log.exception("condition visibility of %s failed", obj.name)
+    for obj, _hidden in _descendants(root):  # sub-assets made real follow the state of the asset
+        if obj.get(REALIZED_KEY) and str(obj.anno.kind) == kinds.ASSET:
+            obj.anno.asset.active_conditions = root.anno.asset.active_conditions
+            apply_state(obj)
 
 
 def reset_visibility(root: Any) -> None:

@@ -6,17 +6,19 @@ import logging
 from typing import ClassVar
 
 import bpy
-from bpy.props import StringProperty
+from bpy.props import BoolProperty, StringProperty
 
 from ...bridge import kinds
 from ...bridge.jobs.job import Job
 from ...bridge.jobs.job_runner import start_job
-from ...bridge.library.library_linker import file_data_path
+from ...bridge.library.library_linker import file_data_path, show_placeholder
+from ...bridge.mapping.condition_state import REALIZED_KEY, apply_state, asset_root
+from ...bridge.mapping.light_color import refresh_light
 from ...bridge.services.import_service import ImportService
 from ...core.domain.data_path import DataPath
 from ...core.infra.text_escape import escape_text
 from ..menus.menu_item import MenuItem
-from .context_helpers import select_only
+from .context_helpers import active_asset, select_only
 
 log = logging.getLogger(__name__)
 
@@ -34,19 +36,6 @@ def valid_new_path(text: str) -> DataPath | None:
     if not cleaned.lower().endswith(".cfg") or "/" not in cleaned or ".." in cleaned.split("/"):
         return None
     return DataPath.of(cleaned)
-
-
-def generated_copy_path(source: DataPath) -> DataPath:
-    """``<source folder>/<stem>_copy[N].cfg``, not used by any asset root in the file."""
-    used = {str(o.anno.asset.data_path).lower() for o in bpy.data.objects if o.anno.kind == kinds.ASSET}
-    folder, _, name = source.text.rpartition("/")
-    stem = name[: -len(".cfg")] if name.lower().endswith(".cfg") else name
-    n = 1
-    while True:
-        text = f"{folder}/{stem}_copy{'' if n == 1 else n}.cfg"
-        if text.lower() not in used:
-            return DataPath.of(text)
-        n += 1
 
 
 def retarget_file(obj: bpy.types.Object, new_path: DataPath) -> bool:
@@ -128,7 +117,11 @@ class ANNO_OT_edit_subfile_copy(bpy.types.Operator):
         return _active_file(context) is not None
 
     def invoke(self, context: bpy.types.Context, event: bpy.types.Event) -> set[str]:
-        return self.execute(context)  # no dialog: the path is generated unless ``new_path`` was passed
+        obj = _active_file(context)
+        source = None if obj is None else file_data_path(obj)
+        if source is not None and not getattr(self, "new_path", ""):
+            self.new_path = source.text  # type: ignore[attr-defined]
+        return context.window_manager.invoke_props_dialog(self)  # type: ignore[no-any-return]
 
     def execute(self, context: bpy.types.Context) -> set[str]:
         try:
@@ -137,8 +130,7 @@ class ANNO_OT_edit_subfile_copy(bpy.types.Operator):
             if obj is None or source is None:
                 self.report({"ERROR"}, "Select a FILE object")
                 return {"CANCELLED"}
-            typed = str(getattr(self, "new_path", "")).strip()
-            target = valid_new_path(typed) if typed else generated_copy_path(source)
+            target = valid_new_path(str(getattr(self, "new_path", "")))
             if target is None:
                 self.report({"ERROR"}, "Enter a data path like data/mymod/graphics/name.cfg")
                 return {"CANCELLED"}
@@ -152,9 +144,137 @@ class ANNO_OT_edit_subfile_copy(bpy.types.Operator):
             return {"CANCELLED"}
 
 
-BPY_CLASSES = (ANNO_OT_edit_subfile, ANNO_OT_edit_subfile_copy)
+_MAX_REALIZE_DEPTH = 42
+
+
+def _instanced_files(top: bpy.types.Object) -> list[bpy.types.Object]:
+    """FILE objects below ``top`` that still show a linked collection instance."""
+    found: list[bpy.types.Object] = []
+    stack = list(top.children)
+    while stack:
+        obj = stack.pop(0)
+        if obj.anno.kind == kinds.FILE and obj.instance_type == "COLLECTION" and file_data_path(obj) is not None:
+            found.append(obj)
+        stack.extend(obj.children)
+    return found
+
+
+def _local_lights(objects: list[bpy.types.Object]) -> None:
+    """Light data of a linked collection is read-only: give each light its own copy so its colour can be previewed."""
+    for obj in objects:
+        if obj.type == "LIGHT" and obj.data is not None and obj.data.library is not None:
+            obj.data = obj.data.copy()
+
+
+def _lock(objects: list[bpy.types.Object]) -> None:
+    """Realized content is preview of another file: lock it so it is not moved by accident (the FILE stays free)."""
+    for obj in objects:
+        obj.lock_location = (True, True, True)
+        obj.lock_rotation = (True, True, True)
+        obj.lock_rotation_w = True
+        obj.lock_scale = (True, True, True)
+
+
+def _realize_one(context: bpy.types.Context, file_obj: bpy.types.Object) -> list[bpy.types.Object]:
+    """Blender's Make Instances Real on one FILE object; returns the new objects (parented under ``file_obj``)."""
+    before = set(bpy.data.objects)
+    with context.temp_override(
+        active_object=file_obj, object=file_obj, selected_objects=[file_obj], selected_editable_objects=[file_obj]
+    ):
+        bpy.ops.object.duplicates_make_real(use_base_parent=True, use_hierarchy=True)
+    created = [o for o in bpy.data.objects if o not in before]
+    show_placeholder(file_obj)
+    file_obj.instance_collection = None
+    _local_lights(created)
+    _lock(created)
+    for root in created:
+        if root.anno.kind == kinds.ASSET:  # the sub-asset keeps its own asset space and condition state
+            root[REALIZED_KEY] = True
+            outer = asset_root(file_obj)
+            if outer is not None:
+                root.anno.asset.active_conditions = outer.anno.asset.active_conditions
+            apply_state(root)
+    for obj in created:
+        refresh_light(obj)
+    return created
+
+
+def _realize(
+    operator: bpy.types.Operator, context: bpy.types.Context, queue: list[tuple[bpy.types.Object, int]], recursive: bool
+) -> None:
+    """Make the instances of ``queue`` real; with ``recursive`` the instances inside the new content follow."""
+    while queue:
+        file_obj, depth = queue.pop(0)
+        if file_obj.anno.kind != kinds.FILE or file_obj.instance_type != "COLLECTION":
+            continue
+        try:
+            created = _realize_one(context, file_obj)
+        except Exception:
+            log.exception("could not make %s real", file_obj.name)
+            operator.report({"WARNING"}, f"Could not make {file_obj.name} real (see log)")
+            continue
+        if recursive and depth < _MAX_REALIZE_DEPTH:
+            queue.extend(
+                (o, depth + 1) for o in created if o.anno.kind == kinds.FILE and o.instance_type == "COLLECTION"
+            )
+
+
+class ANNO_OT_make_real(bpy.types.Operator):
+    """Replace this collection instance by its real content, placed where the instance was"""
+
+    bl_idname = "anno.make_real"
+    bl_label = "Make Instance Real"
+    bl_options: ClassVar[set[str]] = {"REGISTER", "UNDO"}
+
+    __annotations__ = {"recursive": BoolProperty(name="Nested Instances Too", default=False)}
+
+    @classmethod
+    def poll(cls, context: bpy.types.Context) -> bool:
+        obj = _active_file(context)
+        return obj is not None and obj.instance_type == "COLLECTION"
+
+    def execute(self, context: bpy.types.Context) -> set[str]:
+        try:
+            obj = _active_file(context)
+            if obj is None:
+                return {"CANCELLED"}
+            _realize(self, context, [(obj, 0)], bool(getattr(self, "recursive", False)))
+            return {"FINISHED"}
+        except Exception:
+            log.exception("make real failed")
+            self.report({"ERROR"}, "Could not make the instance real (see log)")
+            return {"CANCELLED"}
+
+
+class ANNO_OT_make_all_real(bpy.types.Operator):
+    """Replace every collection instance of this asset, nested ones included, by real content"""
+
+    bl_idname = "anno.make_all_real"
+    bl_label = "Make All Instances Real"
+    bl_options: ClassVar[set[str]] = {"REGISTER", "UNDO"}
+
+    @classmethod
+    def poll(cls, context: bpy.types.Context) -> bool:
+        root = active_asset(context)
+        return root is not None and bool(_instanced_files(root))
+
+    def execute(self, context: bpy.types.Context) -> set[str]:
+        try:
+            root = active_asset(context)
+            if root is None:
+                return {"CANCELLED"}
+            _realize(self, context, [(f, 0) for f in _instanced_files(root)], True)
+            return {"FINISHED"}
+        except Exception:
+            log.exception("make all real failed")
+            self.report({"ERROR"}, "Could not make the instances real (see log)")
+            return {"CANCELLED"}
+
+
+BPY_CLASSES = (ANNO_OT_edit_subfile, ANNO_OT_edit_subfile_copy, ANNO_OT_make_real, ANNO_OT_make_all_real)
 
 MENU_ITEMS = (
+    MenuItem("OBJECT_CONTEXT", "anno.make_real", "Make Instance Real", icon="OUTLINER_OB_GROUP_INSTANCE", order=62),
     MenuItem("OBJECT_CONTEXT", "anno.edit_subfile", "Edit this Sub-file", icon="GREASEPENCIL", order=60),
     MenuItem("OBJECT_CONTEXT", "anno.edit_subfile_copy", "Edit as a Copy", icon="DUPLICATE", order=61),
 )

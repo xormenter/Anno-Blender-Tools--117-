@@ -90,6 +90,7 @@ class ANNO_PT_element(bpy.types.Panel):
                 row = layout.row(align=True)
                 draw_operator(row, "anno.edit_subfile", text="Edit sub-file", icon="GREASEPENCIL")
                 draw_operator(row, "anno.edit_subfile_copy", text="Edit a copy", icon="DUPLICATE")
+                draw_operator(layout, "anno.make_real", text="Make instance real", icon="OUTLINER_OB_GROUP_INSTANCE")
             draw_sub_elements(layout, data, services.registry, hidden=hidden, conditions=services.conditions)
         except Exception:
             log.exception("element panel failed to draw")

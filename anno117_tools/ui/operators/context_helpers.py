@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 from ...bridge import kinds
 from ...bridge.mapping.build_context import BuildContext
 from ...bridge.mapping.children import collect_children
+from ...bridge.mapping.condition_state import REALIZED_KEY
 from ...bridge.mapping.new_elements import new_part
 from ...bridge.services.project_service import ProjectService
 from ...core.domain.data_path import DataPath
@@ -31,11 +32,16 @@ def schema_registry() -> SchemaRegistry:
     return SchemaRegistry.load_default()
 
 
+def is_realized_root(obj: Object) -> bool:
+    """An ASSET root made from an instanced sub-file (Make Real): preview content, never exported on its own."""
+    return bool(obj.get(REALIZED_KEY))
+
+
 def asset_of(obj: Object | None) -> Object | None:
-    """The ASSET root that is ``obj`` or one of its ancestors, else None."""
+    """The exportable ASSET root that is ``obj`` or one of its ancestors, else None."""
     current = obj
     while current is not None:
-        if current.anno.kind == kinds.ASSET:
+        if current.anno.kind == kinds.ASSET and not is_realized_root(current):
             return current
         current = current.parent
     return None
@@ -48,7 +54,7 @@ def active_asset(context: Context) -> Object | None:
 
 def all_assets(context: Context) -> list[Object]:
     """Every ASSET root object of the scene."""
-    return [o for o in context.scene.objects if o.anno.kind == kinds.ASSET]
+    return [o for o in context.scene.objects if o.anno.kind == kinds.ASSET and not is_realized_root(o)]
 
 
 def selected_assets(context: Context) -> list[Object]:

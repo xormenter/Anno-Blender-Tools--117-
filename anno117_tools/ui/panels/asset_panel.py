@@ -101,6 +101,7 @@ class ANNO_PT_asset(bpy.types.Panel):
             draw_operator(row, "anno.validate_asset", text="Validate", icon="CHECKMARK")
             draw_operator(row, "anno.export_asset", text="Export", icon="EXPORT")
             draw_operator(row, "anno.export_asset_as", text="Export As", icon="FILE_FOLDER")
+            draw_operator(layout, "anno.make_all_real", text="Make all instances real", icon="OUTLINER_OB_GROUP_INSTANCE")
             services = panel_services(context)
             draw_condition_state(layout, root, services.conditions)
             data = root.anno.element
