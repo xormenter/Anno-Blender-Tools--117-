@@ -72,6 +72,12 @@ class ANNO_OT_import_asset(bpy.types.Operator):
                     self.report({"ERROR"}, f"Import failed: {job.error}")
                     return {"CANCELLED"}
                 self.report({"INFO"}, f"Imported {path.name}")
+            if service.project.game_dir is None:
+                self.report(
+                    {"WARNING"},
+                    "No game folder set in the add-on preferences: models are placeholder cubes and "
+                    "materials/textures are not resolved.",
+                )
             return {"FINISHED"}
         except Exception:
             log.exception("import of %s failed", self.filepath)
