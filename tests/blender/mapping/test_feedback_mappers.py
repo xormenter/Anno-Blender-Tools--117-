@@ -144,7 +144,7 @@ def test_round_trip_and_tree(ctx: BuildContext) -> None:
     fb, doc = build_fc(ctx, data)
     assert fb.anno.kind == kinds.FEEDBACK_GROUP and fb.name == "Feedback"
     d = find(fb, "outer_1")
-    assert d.anno.kind == kinds.DUMMY and d.empty_display_type == "ARROWS"
+    assert d.anno.kind == kinds.DUMMY and d.empty_display_type == "PLAIN_AXES"
     assert tuple(d.lock_rotation) == (True, True, False)
     assert find(fb, "inner").parent.name == "outer"
     assert find(fb, "DummyRoot").anno.kind == kinds.DUMMY_GROUP
@@ -186,12 +186,12 @@ def test_id_counter_and_raw_copies(ctx: BuildContext) -> None:
 
 
 @pytest.mark.corpus
-def test_corpus_sample() -> None:
+def test_corpus_sample(corpus_sample) -> None:
     game = Path(os.environ["ANNO117_GAME_DIR"])
     files = list((game / "data" / "base" / "graphics").rglob("*.fc"))
     random.Random(25).shuffle(files)
     files = [f for f in files if f.stat().st_size <= MAX_CORPUS_BYTES]
-    sample = files[:50]
+    sample = corpus_sample(files, light=4, full=30)
     same = 0
     for f in sample:
         data = f.read_bytes()

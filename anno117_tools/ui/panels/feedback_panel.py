@@ -198,6 +198,9 @@ def _draw_step(layout: UILayout, step: SubNode, nodes: list[SubNode], registry: 
 
 def draw_feedback(layout: UILayout, group: Object, context: Context) -> None:
     """Draw every config of ``group`` as a foldout with GUIDs and steps."""
+    row = layout.row(align=True)
+    row.operator("anno.dummies_to_ground", icon="SNAP_FACE")
+    row.operator("anno.dummies_fix_adaptation", text="Fix Adaptation", icon="MOD_SMOOTH")
     nodes = sub_nodes(group.anno.element.sub_elements)
     configs = [n for n in nodes if n.spec == "FC_FeedbackConfig"]
     if not configs:

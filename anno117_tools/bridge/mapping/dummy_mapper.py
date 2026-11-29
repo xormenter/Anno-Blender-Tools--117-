@@ -1,4 +1,4 @@
-"""DummyMapper: an fc dummy becomes an ARROWS Empty (position and RotationY native-backed)."""
+"""DummyMapper: an fc dummy becomes a PLAIN_AXES Empty (position and RotationY native-backed)."""
 
 from __future__ import annotations
 
@@ -67,8 +67,8 @@ class DummyMapper:
         name = element.value("Name")
         base = escape_text(name) if isinstance(name, str) and name else "Dummy"
         obj = bpy.data.objects.new(ctx.unique_name(base), None)
-        obj.empty_display_type = "ARROWS"
-        obj.empty_display_size = 0.3
+        obj.empty_display_type = "PLAIN_AXES"  # the front/up overlay shows the orientation
+        obj.empty_display_size = 0.1
         obj.lock_rotation = (True, True, False)
         ctx.link(obj)
         obj.parent = parent

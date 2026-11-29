@@ -17,13 +17,20 @@ log = logging.getLogger(__name__)
 
 REGISTER_PRIORITY = 0
 
-TOGGLE_NAMES: tuple[str, ...] = ("show_dummy_extents", "show_decal_plane", "show_light_range", "show_blocker_grid")
+TOGGLE_NAMES: tuple[str, ...] = (
+    "show_dummy_extents",
+    "show_dummy_orientation",
+    "show_decal_plane",
+    "show_light_range",
+    "show_blocker_grid",
+)
 
 
 class AnnoOverlaySettings(bpy.types.PropertyGroup):
     """Which Anno viewport aids are drawn."""
 
     show_dummy_extents: BoolProperty(name="Dummy extents", default=True)  # type: ignore[valid-type]
+    show_dummy_orientation: BoolProperty(name="Dummy front/up", default=True)  # type: ignore[valid-type]
     show_decal_plane: BoolProperty(name="Decal plane", default=True)  # type: ignore[valid-type]
     show_light_range: BoolProperty(name="Light range", default=True)  # type: ignore[valid-type]
     show_blocker_grid: BoolProperty(name="Blocker grid", default=True)  # type: ignore[valid-type]
