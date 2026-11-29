@@ -17,7 +17,7 @@ from ...core.domain.data_path import DataPath
 from ...core.domain.element import Element
 from ...core.errors import AnnoError
 from ...core.geometry.rdm_mesh_reader import read_rdm_meshes
-from ...core.library.library_index import LibraryIndex, bulk_stats
+from ...core.library.library_index import LibraryIndex
 from ...core.schema.field_spec import FieldKind
 from ...core.schema.schema_registry import SchemaRegistry
 from ...core.validation.issue import Issue, Severity
@@ -212,10 +212,7 @@ class ImportService:
             index, service = open_library(settings)
             st.library_index = index
             st.linker = LibraryLinker(settings, index, service)
-            if index.count() == 0:
-                game_fs = LayeredFileSystem([DirectorySource(settings.game_dir, "game")])
-                found, stats = bulk_stats(game_fs)
-                index.refresh(game_fs, found, stats)
+            index.index_closure(LayeredFileSystem([DirectorySource(settings.game_dir, "game")]), paths)
             known = [p for p in paths if index.get(p) is not None]
             if not known:
                 return

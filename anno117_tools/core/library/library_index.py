@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import sqlite3
 from collections.abc import Iterable, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -15,7 +16,7 @@ from ..infra.content_hash import hash_bytes
 from ..vfs.file_source import FileStat
 from ..vfs.layered_file_system import LayeredFileSystem
 from .cache_key import CONVERTER_VERSION
-from .dependency_scanner import scan_dependencies
+from .dependency_scanner import Dependencies, scan_dependencies
 
 log = logging.getLogger(__name__)
 
@@ -26,12 +27,15 @@ CREATE TABLE IF NOT EXISTS entries(
   tags TEXT, error TEXT);
 CREATE TABLE IF NOT EXISTS deps(
   data_path TEXT COLLATE NOCASE, dep_path TEXT COLLATE NOCASE, kind TEXT);
+CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
+"""
+_INDEXES = """
 CREATE INDEX IF NOT EXISTS deps_by_path ON deps(data_path);
 CREATE INDEX IF NOT EXISTS deps_by_dep ON deps(dep_path);
-CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
 """
 _COLUMNS = "data_path, source, size, mtime_ns, file_hash, cache_key, status, blend_path, preview_path, tags, error"
 _BATCH = 500
+_READ_THREADS = 8
 
 
 class EntryStatus(str, Enum):
@@ -58,6 +62,15 @@ class LibraryEntry:
     preview_path: str
     tags: tuple[str, ...]
     error: str
+
+
+@dataclass(frozen=True, slots=True)
+class _Loaded:
+    """One cfg read on a pool thread; ``deps`` is None when the content hash did not change."""
+
+    fhash: str
+    source: str
+    deps: Dependencies | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -118,6 +131,7 @@ class LibraryIndex:
             db_path.parent.mkdir(parents=True, exist_ok=True)
         self._db = sqlite3.connect(str(db_path))
         self._db.executescript(_SCHEMA)
+        self._db.executescript(_INDEXES)
         self._db.execute("PRAGMA synchronous=NORMAL")
         stored = self.get_meta("converter_version")
         if stored is not None and stored != CONVERTER_VERSION:
@@ -149,19 +163,27 @@ class LibraryIndex:
         fs: LayeredFileSystem,
         file_paths: Iterable[DataPath],
         stats: Mapping[str, FileStat] | None = None,
+        *,
+        prune: bool = True,
     ) -> RefreshStats:
         """Sync the index with `file_paths`: add new, detect changed (stat, then hash), drop vanished.
 
         `stats` maps DataPath keys to precomputed stats (see `bulk_stats`); missing keys fall back to `fs.stat`.
+        With ``prune=False`` rows missing from `file_paths` are kept (a partial refresh, see `index_closure`).
         """
         db = self._db
         existing = {
             str(r[0]).lower(): (int(r[1] or 0), int(r[2] or 0), str(r[3] or ""))
             for r in db.execute("SELECT data_path, size, mtime_ns, file_hash FROM entries")
         }
+        bulk = not existing
+        if bulk:  # first fill: build the dependency indexes after the rows are in
+            db.execute("DROP INDEX IF EXISTS deps_by_path")
+            db.execute("DROP INDEX IF EXISTS deps_by_dep")
         seen: set[str] = set()
         added = changed = unchanged = failed = 0
         changed_paths: list[str] = []
+        todo: list[tuple[DataPath, FileStat, tuple[int, int, str] | None]] = []
         for path in file_paths:
             key = path.key
             if key in seen:
@@ -172,58 +194,81 @@ class LibraryIndex:
                 st = stats.get(key) if stats is not None else None
                 if st is None:
                     st = fs.stat(path)
-                if old is not None and old[0] == st.size and old[1] == st.mtime_ns:
-                    unchanged += 1
-                    continue
-                data = fs.read(path)
-                source = fs.which(path)
             except (AnnoError, OSError):
                 log.exception("cannot index %s", path)
                 failed += 1
-                seen.discard(key)  # keep the old row instead of treating it as vanished
-                if old is not None:
-                    seen.add(key)
                 continue
-            fhash = hash_bytes(data)
-            source_name = source.name if source is not None else ""
-            if old is not None and old[2] == fhash:
-                db.execute(
-                    "UPDATE entries SET size=?, mtime_ns=?, source=? WHERE data_path=?",
-                    (st.size, st.mtime_ns, source_name, path.text),
-                )
+            if old is not None and old[0] == st.size and old[1] == st.mtime_ns:
                 unchanged += 1
                 continue
-            deps = scan_dependencies(data)
-            db.execute("DELETE FROM deps WHERE data_path=?", (path.text,))
-            db.executemany(
-                "INSERT INTO deps VALUES(?,?,?)",
-                [(path.text, d, "cfg") for d in deps.sub_cfgs]
-                + [(path.text, d, "rdm") for d in deps.rdms]
-                + [(path.text, d, "texture") for d in deps.textures],
-            )
-            if old is None:
-                db.execute(
-                    f"INSERT OR REPLACE INTO entries({_COLUMNS}) VALUES(?,?,?,?,?,'',?,'','',?,'')",
-                    (
-                        path.text,
-                        source_name,
-                        st.size,
-                        st.mtime_ns,
-                        fhash,
-                        EntryStatus.NOT_BUILT.value,
-                        " ".join(_tags_for(path)),
-                    ),
+            todo.append((path, st, old))
+
+        def load(item: tuple[DataPath, FileStat, tuple[int, int, str] | None]) -> _Loaded | None:
+            path, _, old = item
+            try:
+                data, source = fs.read_with_source(path)
+            except (AnnoError, OSError):
+                log.exception("cannot index %s", path)
+                return None
+            fhash = hash_bytes(data)
+            deps = None if old is not None and old[2] == fhash else scan_dependencies(data)
+            return _Loaded(fhash, source.name, deps)
+
+        new_entries: list[tuple[object, ...]] = []
+        new_deps: list[tuple[str, str, str]] = []
+        with ThreadPoolExecutor(max_workers=_READ_THREADS) as pool:
+            for item, loaded in zip(todo, pool.map(load, todo, chunksize=64), strict=True):
+                path, st, old = item
+                if loaded is None:
+                    failed += 1
+                    continue
+                if loaded.deps is None:
+                    db.execute(
+                        "UPDATE entries SET size=?, mtime_ns=?, source=? WHERE data_path=?",
+                        (st.size, st.mtime_ns, loaded.source, path.text),
+                    )
+                    unchanged += 1
+                    continue
+                deps = loaded.deps
+                rows = (
+                    [(path.text, d, "cfg") for d in deps.sub_cfgs]
+                    + [(path.text, d, "rdm") for d in deps.rdms]
+                    + [(path.text, d, "texture") for d in deps.textures]
                 )
-                added += 1
-            else:
-                db.execute(
-                    "UPDATE entries SET size=?, mtime_ns=?, source=?, file_hash=?, status=?, error='' "
-                    "WHERE data_path=?",
-                    (st.size, st.mtime_ns, source_name, fhash, EntryStatus.STALE.value, path.text),
-                )
-                changed += 1
-                changed_paths.append(path.text)
-        vanished = [k for k in existing if k not in seen]
+                if old is None:
+                    new_entries.append(
+                        (
+                            path.text,
+                            loaded.source,
+                            st.size,
+                            st.mtime_ns,
+                            loaded.fhash,
+                            "",
+                            EntryStatus.NOT_BUILT.value,
+                            "",
+                            "",
+                            " ".join(_tags_for(path)),
+                            "",
+                        )
+                    )
+                    new_deps += rows
+                    added += 1
+                else:
+                    db.execute("DELETE FROM deps WHERE data_path=?", (path.text,))
+                    db.executemany("INSERT INTO deps VALUES(?,?,?)", rows)
+                    db.execute(
+                        "UPDATE entries SET size=?, mtime_ns=?, source=?, file_hash=?, status=?, error='' "
+                        "WHERE data_path=?",
+                        (st.size, st.mtime_ns, loaded.source, loaded.fhash, EntryStatus.STALE.value, path.text),
+                    )
+                    changed += 1
+                    changed_paths.append(path.text)
+        if new_entries:
+            db.executemany(f"INSERT OR REPLACE INTO entries({_COLUMNS}) VALUES(?,?,?,?,?,?,?,?,?,?,?)", new_entries)
+            db.executemany("INSERT INTO deps VALUES(?,?,?)", new_deps)
+        if bulk:
+            db.executescript(_INDEXES)
+        vanished = [k for k in existing if k not in seen] if prune else []
         for start in range(0, len(vanished), _BATCH):
             chunk = vanished[start : start + _BATCH]
             marks = ",".join("?" * len(chunk))
@@ -232,6 +277,27 @@ class LibraryIndex:
         stale = self._propagate_stale(changed_paths)
         db.commit()
         return RefreshStats(added, changed, len(vanished), unchanged, stale, failed)
+
+    def index_closure(self, fs: LayeredFileSystem, roots: Iterable[DataPath]) -> int:
+        """Index ``roots`` and every sub-cfg they reference (transitively), reading only those files.
+
+        Unbuilt cfgs nobody asked for need no row yet, and a cfg that was never indexed cannot be built or stale,
+        so the dependency graph only has to cover what is reached. Returns the number of cfgs visited.
+        """
+        visited: set[str] = set()
+        frontier = list(roots)
+        while frontier:
+            batch: list[DataPath] = []
+            for path in frontier:
+                if path.key not in visited:
+                    visited.add(path.key)
+                    if fs.exists(path):
+                        batch.append(path)
+            if not batch:
+                break
+            self.refresh(fs, batch, prune=False)
+            frontier = [DataPath(dep) for path in batch for dep in self.dependencies(path, "cfg")]
+        return len(visited)
 
     def _propagate_stale(self, roots: list[str]) -> int:
         """Mark every transitive dependant of `roots` STALE (only entries that were built or failed)."""

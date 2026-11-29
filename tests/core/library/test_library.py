@@ -97,6 +97,17 @@ def test_refresh_adds_and_tags(game: Path) -> None:
     assert again.unchanged == 5 and again.added == 0 and again.changed == 0
 
 
+def test_index_closure_reads_only_reached_cfgs(game: Path) -> None:
+    fs = make_fs(game)
+    idx = LibraryIndex(Path(":memory:"))
+    assert idx.index_closure(fs, [dp("props/lamp.cfg"), dp("props/missing.cfg")]) == 3
+    assert idx.get(dp("props/lamp.cfg")) is not None and idx.get(dp("props/bulb.cfg")) is not None
+    assert idx.get(dp("vegetation/tree.cfg")) is None and idx.count() == 2
+    assert idx.index_closure(fs, [dp("buildings/house/house.cfg")]) == 4
+    assert idx.count() == 4  # the earlier rows survive a partial refresh (no pruning)
+    assert idx.refresh(fs, all_cfgs(fs)).added == 1
+
+
 def test_stale_propagation_and_vanish(game: Path) -> None:
     fs = make_fs(game)
     idx = LibraryIndex(Path(":memory:"))

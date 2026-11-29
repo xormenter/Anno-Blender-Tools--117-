@@ -41,8 +41,13 @@ def test_valid_new_path() -> None:
 def test_edit_subfile_imports_an_editable_asset_at_the_same_path(env: Env) -> None:
     _root, file_obj = _import_with_sub(env)
     assert bpy.ops.anno.edit_subfile() == {"FINISHED"}
-    assets = [o for o in bpy.data.objects if o.anno.kind == kinds.ASSET and o.anno.asset.data_path == SUB.text]
-    assert len(assets) == 1 and assets[0].library is None
+    # the self-referencing sub.cfg is also indexed and built into the library now, which links a read-only copy
+    assets = [
+        o
+        for o in bpy.data.objects
+        if o.anno.kind == kinds.ASSET and o.anno.asset.data_path == SUB.text and o.library is None
+    ]
+    assert len(assets) == 1
     assert file_data_path(file_obj) == SUB
     select_only(bpy.context, assets[0])
     assert bpy.ops.anno.export_asset() == {"FINISHED"}

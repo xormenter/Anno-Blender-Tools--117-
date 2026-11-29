@@ -45,6 +45,15 @@ class LayeredFileSystem:
         """Read `path` from the first layer that has it. Raises MissingFileError."""
         return self._require(path).read(path)
 
+    def read_with_source(self, path: DataPath) -> tuple[bytes, FileSource]:
+        """Read `path` and return the layer it came from, with one lookup per layer. Raises MissingFileError."""
+        for source in self._sources:
+            try:
+                return source.read(path), source
+            except MissingFileError:
+                continue
+        raise MissingFileError("file not found in any source", path=path.text)
+
     def stat(self, path: DataPath) -> FileStat:
         """Stat `path` in the first layer that has it. Raises MissingFileError."""
         return self._require(path).stat(path)
