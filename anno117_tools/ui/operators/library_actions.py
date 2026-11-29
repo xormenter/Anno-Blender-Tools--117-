@@ -16,6 +16,7 @@ from ...bridge import kinds
 from ...bridge.jobs.job import Job
 from ...bridge.jobs.job_runner import start_job
 from ...bridge.library.library_build_service import LibraryBuildService
+from ...bridge.library.library_linker import LibraryLinker
 from ...bridge.mapping.new_elements import new_file
 from ...bridge.properties.library_ui_properties import refresh_results, session_index
 from ...bridge.services.import_service import ImportService
@@ -166,7 +167,14 @@ class ANNO_OT_library_add_subfile(bpy.types.Operator):
                 return {"CANCELLED"}
             element = new_file(schema_registry(), source.text, source.stem)
             obj = build_part(context, element, root, root, "Files")
-            self.report({"INFO"}, f"Added sub-file {obj.name}")
+            message = f"Added sub-file {obj.name}"
+            index = session_index(context)
+            service = _build_service(context)
+            if index is not None and service is not None:
+                linker = LibraryLinker(get_settings(context), index, service)
+                if linker.repoint_placeholders(source) == 0 and linker.start_queued_builds(context):
+                    message += " (building the library entry; it replaces the placeholder when done)"
+            self.report({"INFO"}, message)
             return {"FINISHED"}
         except Exception:
             log.exception("add as sub-file failed")

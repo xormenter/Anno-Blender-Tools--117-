@@ -7,12 +7,68 @@ from typing import Any
 
 import bpy
 
+from ...bridge.mapping.condition_state import known_states, unsigned
 from .field_drawer import draw_element, draw_sub_elements
 from .panel_helpers import active_element_object, draw_operator, find_asset_root, panel_services
 
 log = logging.getLogger(__name__)
 
 REGISTER_PRIORITY = 50
+
+
+def _names(conditions: Any, mask: int) -> str:
+    return " + ".join(name for _bit, name in conditions.bits(mask)) or "base"
+
+
+def draw_condition_state(layout: Any, root: Any, conditions: Any) -> None:
+    """The asset's viewport condition state: presets from its sequences and transformers, bit toggles."""
+    active = unsigned(root.anno.asset.active_conditions)
+    header, body = layout.panel(f"anno_condition_state_{root.name}", default_closed=active == 0)
+    header.label(text=f"Condition state: {_names(conditions, active)}", icon="MODIFIER")
+    if body is None:
+        return
+    sequences, transformers = known_states(root)
+    row = body.row(align=True)
+    draw_operator(row, "anno.reset_condition_view", text="Base", icon="LOOP_BACK")
+    draw_operator(row, "anno.apply_condition_state", text="Re-apply", icon="FILE_REFRESH")
+    for title, masks in (("Sequence states", sequences), ("Used by transformers", transformers)):
+        if not masks:
+            continue
+        body.label(text=title)
+        column = body.column(align=True)
+        for mask in masks:
+            draw_operator(
+                column,
+                "anno.set_active_conditions",
+                text=_names(conditions, mask),
+                icon="RADIOBUT_ON" if mask == active else "RADIOBUT_OFF",
+                value=str(mask),
+            )
+    used = 0
+    for mask in (*sequences, *transformers, active):
+        used |= mask
+    sub_header, bits = body.panel(f"anno_condition_bits_{root.name}", default_closed=True)
+    sub_header.label(text="Bits")
+    if bits is None:
+        return
+    column = bits.column(align=True)
+    for bit, name in conditions.items():
+        if not (used >> bit) & 1:
+            continue
+        draw_operator(
+            column,
+            "anno.toggle_active_condition_bit",
+            text=name,
+            icon="CHECKBOX_HLT" if (active >> bit) & 1 else "CHECKBOX_DEHLT",
+            bit=bit,
+        )
+    other, rest = bits.panel(f"anno_condition_all_bits_{root.name}", default_closed=True)
+    other.label(text="Other bits")
+    if rest is not None:
+        flow = rest.column(align=True)
+        for bit, name in conditions.items():
+            if not (used >> bit) & 1:
+                draw_operator(flow, "anno.toggle_active_condition_bit", text=name, icon="CHECKBOX_DEHLT", bit=bit)
 
 
 class ANNO_PT_asset(bpy.types.Panel):
@@ -48,6 +104,7 @@ class ANNO_PT_asset(bpy.types.Panel):
             draw_operator(row, "anno.export_asset", text="Export", icon="EXPORT")
             draw_operator(row, "anno.export_asset_as", text="Export As", icon="FILE_FOLDER")
             services = panel_services(context)
+            draw_condition_state(layout, root, services.conditions)
             data = root.anno.element
             if data.spec:
                 spec = services.registry.spec(str(data.spec))

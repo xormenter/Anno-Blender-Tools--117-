@@ -22,6 +22,7 @@ TRANSFORM_FIELDS: tuple[str, ...] = ("Position", "Rotation", "Scale", "NonUnifor
 _ORIENTATION = "ORIENTATION_TRANSFORM"
 _DEFAULTS = Transform()
 _IDENTITY_EPS = 1e-6
+_UNSIGNED = 0xFFFFFFFF
 
 
 def _comps(value: object, fallback: tuple[float, ...]) -> tuple[float, ...]:
@@ -47,15 +48,24 @@ def transform_of(item: Element) -> Transform:
     )
 
 
-def driving_index(element: Element) -> int:
+def orientation_matches(conditions: int, active: int) -> bool:
+    """An ORIENTATION applies when all its condition bits are on in ``active`` (Conditions 0 always applies)."""
+    mask = int(conditions) & _UNSIGNED
+    return mask & (int(active) & _UNSIGNED) == mask
+
+
+def driving_index(element: Element, active: int = 0) -> int:
+    """Index of the ORIENTATION driving the object under the condition state ``active``: the last that matches."""
+    found = -1
     for index, item in enumerate(element.items("Transformer")):
-        if item.spec == _ORIENTATION and item.value("Conditions", 0) == 0:
-            return index
-    return -1
+        conditions = item.value("Conditions", 0)
+        if item.spec == _ORIENTATION and orientation_matches(conditions if isinstance(conditions, int) else 0, active):
+            found = index
+    return found
 
 
 def apply_transform(obj: bpy.types.Object, element: Element, root: bpy.types.Object, ctx: BuildContext) -> None:
-    """Place ``obj`` from the first unconditional ORIENTATION_TRANSFORM of ``element`` (identity if none)."""
+    """Place ``obj`` from the last unconditional ORIENTATION_TRANSFORM of ``element`` (identity if none)."""
     index = driving_index(element)
     if index >= 0:
         transform = transform_of(element.items("Transformer")[index])

@@ -1,0 +1,369 @@
+"""The active condition state of an asset (09 §4): which transformers apply, where objects stand, what shows.
+
+Rules (design note 15): an ORIENTATION_TRANSFORM applies when all its condition bits are on, the last one that
+applies drives the object, Conditions 0 always applies. A VISIBILITY_TRANSFORM shows its part when one of its bits
+is on (0: always), as the toolbox viewer does. Other transformers with Conditions match like an ORIENTATION.
+
+Everything here works on the Blender-side property data, so a move is written into the bound ORIENTATION at once.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Iterator
+from typing import Any
+
+import bpy
+import numpy as np
+from mathutils import Matrix
+
+from ...core.domain.transform import Transform
+from ...core.domain.uid import new_uid
+from ...core.geometry.coordinate_system import blender_matrix_to_transform, transform_to_blender_matrix
+from ...core.schema.field_spec import FieldKind
+from .. import kinds
+from ..properties.field_access import get_scalar, get_vector, set_scalar, set_vector
+from .transform_binding import orientation_matches
+
+log = logging.getLogger(__name__)
+
+UNSIGNED = 0xFFFFFFFF
+TRANSFORMER_LIST = "Transformer"
+ORIENTATION = "ORIENTATION_TRANSFORM"
+VISIBILITY = "VISIBILITY_TRANSFORM"
+_GUARD_KEY = "anno117_condition_guard"
+_DEFAULTS = Transform()
+_WATCHED_FIELDS = frozenset({"Conditions", "Position", "Rotation", "Scale", "NonUniformScale"})
+
+
+def unsigned(value: int) -> int:
+    return int(value) & UNSIGNED
+
+
+def signed(value: int) -> int:
+    """``value`` as stored by a signed 32 bit IntProperty."""
+    value = unsigned(value)
+    return value - (1 << 32) if value >= 1 << 31 else value
+
+
+def conditions_of(sub: Any) -> int:
+    value = get_scalar(sub.fields, "Conditions", 0)
+    return unsigned(value) if isinstance(value, int) else 0
+
+
+def matches(spec: str, conditions: int, active: int) -> bool:
+    """Whether a transformer of ``spec`` with ``conditions`` applies under ``active``."""
+    if spec == VISIBILITY:
+        return conditions == 0 or bool(conditions & unsigned(active))
+    return orientation_matches(conditions, active)
+
+
+def transformer_subs(data: Any) -> list[Any]:
+    """The top-level Transformer sub-elements of ``data``, in list order."""
+    return [s for s in data.sub_elements if s.list_key == TRANSFORMER_LIST and int(s.parent) == -1]
+
+
+def bound_position(data: Any, active: int) -> int:
+    """Position in the Transformer list of the ORIENTATION driving the object under ``active`` (-1: none)."""
+    found = -1
+    for position, sub in enumerate(transformer_subs(data)):
+        if sub.spec == ORIENTATION and orientation_matches(conditions_of(sub), active):
+            found = position
+    return found
+
+
+def visible(data: Any, active: int) -> bool:
+    return all(matches(VISIBILITY, conditions_of(s), active) for s in transformer_subs(data) if s.spec == VISIBILITY)
+
+
+def asset_root(obj: Any) -> Any:
+    seen = 0
+    while obj is not None and seen < 256:
+        if str(obj.anno.kind) == kinds.ASSET:
+            return obj
+        obj = obj.parent
+        seen += 1
+    return None
+
+
+def active_of(obj: Any) -> int:
+    root = asset_root(obj)
+    return unsigned(root.anno.asset.active_conditions) if root is not None else 0
+
+
+def _transform_of(sub: Any) -> Transform:
+    def comps(key: str, fallback: tuple[float, ...]) -> tuple[float, ...]:
+        values = get_vector(sub.fields, key) or ()
+        return (
+            tuple(float(v) if v is not None else f for v, f in zip(values, fallback, strict=False))
+            + fallback[len(values) :]
+        )
+
+    scale = get_scalar(sub.fields, "Scale", _DEFAULTS.scale)
+    p = comps("Position", _DEFAULTS.position)
+    r = comps("Rotation", _DEFAULTS.rotation)
+    n = comps("NonUniformScale", _DEFAULTS.non_uniform_scale)
+    return Transform(
+        position=(p[0], p[1], p[2]),
+        rotation=(r[0], r[1], r[2], r[3]),
+        scale=float(scale) if isinstance(scale, (int, float)) else _DEFAULTS.scale,
+        non_uniform_scale=(n[0], n[1], n[2]),
+    )
+
+
+def _write_transform(sub: Any, old: Transform, new: Transform) -> None:
+    """Write the parts of ``new`` that differ from ``old``; absent fields stay absent while they keep the default."""
+    pairs = (
+        ("Position", old.position, new.position, _DEFAULTS.position),
+        ("Rotation", old.rotation, new.rotation, _DEFAULTS.rotation),
+        ("NonUniformScale", old.non_uniform_scale, new.non_uniform_scale, _DEFAULTS.non_uniform_scale),
+    )
+    for key, before, after, default in pairs:
+        if np.allclose(before, after, atol=1e-6):
+            continue
+        if sub.fields.get(key) is None and np.allclose(after, default, atol=1e-6):
+            continue
+        set_vector(sub.fields, key, after)
+    if abs(old.scale - new.scale) > 1e-6 and not (sub.fields.get("Scale") is None and abs(new.scale - 1.0) <= 1e-6):
+        set_scalar(sub.fields, "Scale", FieldKind.FLOAT, new.scale)
+
+
+def _local(obj: Any, root: Any) -> Any:
+    return np.array(root.matrix_world.inverted() @ obj.matrix_world, dtype=np.float64)
+
+
+class FieldEditGuard:
+    """While open, field writes do not re-apply the condition state (re-entry, bulk stores); nests."""
+
+    def __enter__(self) -> None:
+        namespace = bpy.app.driver_namespace
+        namespace[_GUARD_KEY] = int(namespace.get(_GUARD_KEY, 0)) + 1
+
+    def __exit__(self, *_exc: object) -> None:
+        namespace = bpy.app.driver_namespace
+        depth = int(namespace.get(_GUARD_KEY, 0)) - 1
+        if depth > 0:
+            namespace[_GUARD_KEY] = depth
+        else:
+            namespace.pop(_GUARD_KEY, None)
+
+
+def guarded() -> bool:
+    return bool(bpy.app.driver_namespace.get(_GUARD_KEY))
+
+
+def _bound(obj: Any) -> Any:
+    subs = transformer_subs(obj.anno.element)
+    index = int(obj.anno.transform_index)
+    return subs[index] if 0 <= index < len(subs) else None
+
+
+def _decal_extents(obj: Any) -> tuple[float, float, float] | None:
+    """A decal's Extents in Blender axis order (they are part of its object scale), None for other kinds."""
+    if str(obj.anno.kind) != kinds.DECAL:
+        return None
+    values = get_vector(obj.anno.element.fields, "Extents") or ()
+    c = [1.0 if v is None else float(v) for v in values[:3]] + [1.0] * (3 - len(values[:3]))
+    return (c[0], c[2], c[1])
+
+
+def _pose(obj: Any, root: Any, old: Transform) -> tuple[Any, Any]:
+    """(asset-space matrix without a decal's Extents, the decal's Blender-order Extents or None)."""
+    local = _local(obj, root)
+    if str(obj.anno.kind) != kinds.DECAL:
+        return local, None
+    norms = np.linalg.norm(transform_to_blender_matrix(old)[:3, :3], axis=0)
+    eb = np.linalg.norm(local[:3, :3], axis=0) / np.where(norms > 1e-12, norms, 1.0)
+    eb = np.where(eb > 1e-12, eb, 1.0)
+    return local @ np.diag((1 / eb[0], 1 / eb[1], 1 / eb[2], 1.0)), eb
+
+
+def sync_from_object(obj: Any, root: Any | None = None) -> bool:
+    """Write the object's current transform into its bound ORIENTATION (a decal's scale: Extents). True if changed."""
+    root = root if root is not None else asset_root(obj)
+    sub = _bound(obj)
+    if root is None or sub is None:
+        return False
+    old = _transform_of(sub)
+    local, eb = _pose(obj, root, old)
+    new = blender_matrix_to_transform(local, old)
+    changed = False
+    with FieldEditGuard():
+        if new is not old:
+            _write_transform(sub, old, new)
+            changed = True
+        current = _decal_extents(obj)
+        if eb is not None and current is not None and not np.allclose(eb, current, rtol=1e-5, atol=1e-5):
+            set_vector(obj.anno.element.fields, "Extents", (float(eb[0]), float(eb[2]), float(eb[1])))
+            changed = True
+    return changed
+
+
+def moved_off_binding(obj: Any) -> bool:
+    """Whether the object's transform differs from its bound ORIENTATION (none bound: from identity)."""
+    root = asset_root(obj)
+    if root is None:
+        return False
+    sub = _bound(obj)
+    if sub is None:
+        local, _eb = _pose(obj, root, _DEFAULTS)
+        return bool(np.max(np.abs(local - np.eye(4))) > 1e-6)
+    old = _transform_of(sub)
+    local, eb = _pose(obj, root, old)
+    current = _decal_extents(obj)
+    if eb is not None and current is not None and not np.allclose(eb, current, rtol=1e-5, atol=1e-5):
+        return True
+    return blender_matrix_to_transform(local, old) is not old
+
+
+def place_object(obj: Any, root: Any, active: int) -> None:
+    """Bind ``obj`` to the ORIENTATION applying under ``active`` and move it there (no ORIENTATION: unchanged)."""
+    index = bound_position(obj.anno.element, active)
+    obj.anno.transform_index = index
+    if index < 0:
+        return
+    local = Matrix(transform_to_blender_matrix(_transform_of(transformer_subs(obj.anno.element)[index])).tolist())
+    extents = _decal_extents(obj)
+    if extents is not None:
+        local = local @ Matrix.Diagonal((*extents, 1.0))
+    with FieldEditGuard():
+        obj.matrix_world = root.matrix_world @ local
+
+
+def _descendants(root: Any) -> Iterator[tuple[Any, bool]]:
+    """(object, hidden by an ancestor's condition) parent first."""
+    stack = [(child, False) for child in root.children]
+    while stack:
+        obj, parent_hidden = stack.pop(0)
+        yield obj, parent_hidden
+        hidden = parent_hidden or bool(obj.anno.condition_hidden)
+        stack.extend((child, hidden) for child in obj.children)
+
+
+def element_objects(root: Any) -> list[Any]:
+    return [o for o, _ in _descendants(root) if str(o.anno.kind) != kinds.NONE and o.anno.element.spec]
+
+
+def apply_state(root: Any) -> None:
+    """Re-place and show/hide every element of the asset under its active condition state (viewport only)."""
+    active = unsigned(root.anno.asset.active_conditions)
+    objects = element_objects(root)
+    for obj in objects:  # first keep what the user did in the old state
+        try:
+            sync_from_object(obj, root)
+        except Exception:
+            log.exception("condition sync of %s (uid %s) failed", obj.name, obj.anno.element.uid)
+    for obj in objects:
+        try:
+            place_object(obj, root, active)
+        except Exception:
+            log.exception("condition placement of %s (uid %s) failed", obj.name, obj.anno.element.uid)
+    for obj, parent_hidden in _descendants(root):
+        try:
+            data = obj.anno.element
+            hide = parent_hidden or (bool(data.spec) and not visible(data, active))
+            if hide != bool(obj.anno.condition_hidden):
+                obj.anno.condition_hidden = hide
+                obj.hide_viewport = hide
+        except Exception:
+            log.exception("condition visibility of %s failed", obj.name)
+
+
+def reset_visibility(root: Any) -> None:
+    for obj, _ in _descendants(root):
+        if obj.anno.condition_hidden:
+            obj.anno.condition_hidden = False
+            obj.hide_viewport = False
+
+
+def add_state_orientation(obj: Any, active: int) -> int:
+    """Append an ORIENTATION with Conditions ``active`` holding the object's current transform; bind it."""
+    root = asset_root(obj)
+    if root is None:
+        raise ValueError(f"{obj.name} is not in an asset")
+    data = obj.anno.element
+    template = next((s for s in transformer_subs(data) if s.spec == ORIENTATION), None)
+    transform = blender_matrix_to_transform(_local(obj, root))
+    with FieldEditGuard():
+        sub = data.sub_elements.add()
+        sub.spec = ORIENTATION
+        sub.uid = new_uid()
+        sub.list_key = TRANSFORMER_LIST
+        sub.parent = -1
+        sub.order = str(template.order) if template is not None else ""
+        set_scalar(sub.fields, "ConfigType", FieldKind.STRING, ORIENTATION)
+        set_scalar(sub.fields, "Conditions", FieldKind.INT, signed(active))
+        set_vector(sub.fields, "Position", transform.position)
+        set_vector(sub.fields, "Rotation", transform.rotation)
+        set_scalar(sub.fields, "Scale", FieldKind.FLOAT, transform.scale)
+        set_vector(sub.fields, "NonUniformScale", transform.non_uniform_scale)
+    order = [k for k in str(data.order).split("|") if k]
+    if order and TRANSFORMER_LIST not in order:
+        data.order = "|".join([*order, TRANSFORMER_LIST])
+    obj.anno.transform_index = len(transformer_subs(data)) - 1
+    return int(obj.anno.transform_index)
+
+
+def needs_prompt(obj: Any) -> bool:
+    """A move under a non-zero state that would change the base pose (Conditions 0) or create a new ORIENTATION."""
+    active = active_of(obj)
+    if active == 0 or (unsigned(obj.anno.prompted_conditions) == active and obj.anno.prompted_conditions_set):
+        return False
+    subs = transformer_subs(obj.anno.element)
+    index = int(obj.anno.transform_index)
+    return not 0 <= index < len(subs) or conditions_of(subs[index]) == 0
+
+
+def sub_index_of(item: Any) -> int:
+    """Index of the sub-element a field item belongs to (-1: the element itself or unknown)."""
+    path = item.path_from_id()
+    marker = "sub_elements["
+    start = path.rfind(marker)
+    if start < 0:
+        return -1
+    end = path.find("]", start)
+    return int(path[start + len(marker) : end])
+
+
+def on_field_edit(item: Any) -> None:
+    """A field of an object's element was edited in the panel: re-apply the state when it matters."""
+    if guarded() or str(item.name) not in _WATCHED_FIELDS:
+        return
+    owner = item.id_data
+    if not isinstance(owner, bpy.types.Object):
+        return
+    root = asset_root(owner)
+    if root is None:
+        return
+    index = sub_index_of(item)
+    if index < 0 or owner.anno.element.sub_elements[index].list_key != TRANSFORMER_LIST:
+        return
+    if str(item.name) == "Conditions":
+        apply_state(root)
+        return
+    subs = transformer_subs(owner.anno.element)
+    bound = int(owner.anno.transform_index)
+    if 0 <= bound < len(subs) and subs[bound] == owner.anno.element.sub_elements[index]:
+        place_object(owner, root, unsigned(root.anno.asset.active_conditions))
+
+
+def _state_masks(data: Any) -> Iterator[int]:
+    """Condition masks a sequence's state track elements set (TrackElement Type 2) in ``data``."""
+    for sub in data.sub_elements:
+        if get_scalar(sub.fields, "Type") == 2:
+            value = get_scalar(sub.fields, "Condition", 0)
+            if isinstance(value, int) and value:
+                yield unsigned(value)
+
+
+def known_states(root: Any) -> tuple[tuple[int, ...], tuple[int, ...]]:
+    """(the masks the asset's sequences set, the masks its transformers use), each sorted, zero left out."""
+    sequences: set[int] = set()
+    transformers: set[int] = set()
+    datas = [root.anno.element, root.anno.asset.cfg_root]
+    for obj in element_objects(root):
+        datas.append(obj.anno.element)
+        transformers.update(m for s in transformer_subs(obj.anno.element) if (m := conditions_of(s)))
+    for data in datas:
+        sequences.update(_state_masks(data))
+    return tuple(sorted(sequences)), tuple(sorted(transformers))

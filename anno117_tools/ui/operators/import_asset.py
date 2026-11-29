@@ -31,7 +31,8 @@ class ANNO_OT_import_asset(bpy.types.Operator):
     bl_description = "Import an Anno cfg with its ifo and fc files"
     bl_options = {"REGISTER", "UNDO"}  # noqa: RUF012
 
-    filepath: StringProperty(name="File", subtype="FILE_PATH")
+    # SKIP_SAVE: Blender would otherwise remember the last path and invoke() would re-import it without a dialog
+    filepath: StringProperty(name="File", subtype="FILE_PATH", options={"SKIP_SAVE"})
     filter_glob: StringProperty(default="*.cfg", options={"HIDDEN"})
     confirmed: BoolProperty(default=False, options={"HIDDEN", "SKIP_SAVE"})
 

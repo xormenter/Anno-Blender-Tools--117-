@@ -136,3 +136,53 @@ def draw_condition_bits(
                 sub_index=sub_index,
                 bit=bit,
             )
+
+
+MATCH_ICON = "STRIP_COLOR_04"  # green
+NO_MATCH_ICON = "STRIP_COLOR_09"  # grey
+
+
+def condition_tip(spec: str, mask: int, active: int, conditions: ConditionCatalog, *, drives: bool | None) -> str:
+    """Tooltip text explaining whether a transformer applies under the asset's active condition state."""
+    from ...bridge.mapping.condition_state import VISIBILITY, matches
+
+    names = ", ".join(name for _bit, name in conditions.bits(mask)) or "none"
+    state = ", ".join(name for _bit, name in conditions.bits(active)) or "base state, no bit on"
+    if mask == 0:
+        head = "Green: no condition bits, so this entry always applies (base)."
+    elif matches(spec, mask, active):
+        rule = "one of its bits is on" if spec == VISIBILITY else "all of its bits are on"
+        head = f"Green: matches the active condition state, {rule}."
+    else:
+        rule = "none of its bits is on" if spec == VISIBILITY else "not all of its bits are on"
+        head = f"Grey: does not match the active condition state, {rule}."
+    tail = ""
+    if drives is True:
+        tail = " It is the last matching ORIENTATION, so it places the object; moves are written into it."
+    elif drives is False and spec == "ORIENTATION_TRANSFORM" and matches(spec, mask, active):
+        tail = " A later ORIENTATION in the list also matches and wins."
+    return f"{head}{tail}\nThis entry: {names}.\nActive state (Asset panel): {state}."
+
+
+def draw_condition_match(
+    layout: UILayout,
+    spec: str,
+    mask: int,
+    active: int,
+    conditions: ConditionCatalog,
+    *,
+    text: str,
+    drives: bool | None = None,
+) -> None:
+    """A label-like row, green when the entry matches the active state, with a tooltip explaining why."""
+    from ...bridge.mapping.condition_state import matches
+
+    icon = MATCH_ICON if matches(spec, mask, active) else NO_MATCH_ICON
+    tip = condition_tip(spec, mask, active, conditions, drives=drives)
+    if not has_operator("anno.condition_info"):
+        layout.label(text=text, icon=icon)
+        return
+    row = layout.row()
+    row.emboss = "NONE"
+    op = row.operator("anno.condition_info", text=text, icon=icon)
+    op.tip = tip

@@ -5,13 +5,16 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
+import bpy
+
+from ...bridge.mapping.condition_state import TRANSFORMER_LIST, active_of, conditions_of
 from ...bridge.properties.field_access import find_field
 from ...core.game_data.condition_catalog import ConditionCatalog
 from ...core.infra.text_escape import unescape
 from ...core.schema.element_spec import ElementSpec
 from ...core.schema.field_spec import FieldKind, FieldSpec
 from ...core.schema.schema_registry import SchemaRegistry
-from .panel_helpers import draw_condition_bits, draw_operator, enum_label
+from .panel_helpers import draw_condition_bits, draw_condition_match, draw_operator, enum_label
 
 if TYPE_CHECKING:
     from bpy.types import UILayout
@@ -157,6 +160,8 @@ def draw_sub_elements(
 ) -> None:
     """Draw the flattened sub-element tree as collapsible read-only trees with editable scalar fields."""
     subs = data.sub_elements
+    owner = data.id_data
+    active = active_of(owner) if isinstance(owner, bpy.types.Object) else 0
     children: dict[int, list[int]] = {}
     for index, sub in enumerate(subs):
         children.setdefault(int(sub.parent), []).append(index)
@@ -167,7 +172,12 @@ def draw_sub_elements(
             if parent == -1 and only_lists is not None and sub.list_key not in only_lists:
                 continue
             header, body = parent_layout.panel(f"anno_sub_{data.uid}_{index}", default_closed=depth > 0)
-            header.label(text=f"{sub.list_key}: {sub.spec}")
+            if sub.list_key == TRANSFORMER_LIST and conditions is not None and sub.fields.get(_CONDITIONS_KEY):
+                draw_condition_match(
+                    header, str(sub.spec), conditions_of(sub), active, conditions, text=f"{sub.list_key}: {sub.spec}"
+                )
+            else:
+                header.label(text=f"{sub.list_key}: {sub.spec}")
             if body is None:
                 continue
             try:

@@ -22,7 +22,8 @@ class ANNO_OT_import_rdm(bpy.types.Operator):
     bl_description = "Import one rdm mesh into the active asset (or as a plain mesh object without one)"
     bl_options = {"REGISTER", "UNDO"}  # noqa: RUF012
 
-    filepath: StringProperty(name="File", subtype="FILE_PATH")
+    # SKIP_SAVE: Blender would otherwise remember the last path and invoke() would re-import it without a dialog
+    filepath: StringProperty(name="File", subtype="FILE_PATH", options={"SKIP_SAVE"})
     filter_glob: StringProperty(default="*.rdm", options={"HIDDEN"})
 
     def invoke(self, context: bpy.types.Context, event: bpy.types.Event) -> set[str]:

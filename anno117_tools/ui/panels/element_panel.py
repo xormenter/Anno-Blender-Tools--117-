@@ -8,8 +8,9 @@ from typing import Any
 import bpy
 
 from ...bridge import kinds
+from ...bridge.mapping.condition_state import active_of, conditions_of
 from .field_drawer import draw_element, draw_sub_elements
-from .panel_helpers import active_element_object, draw_operator, panel_services
+from .panel_helpers import active_element_object, draw_condition_match, draw_operator, panel_services
 
 log = logging.getLogger(__name__)
 
@@ -22,20 +23,24 @@ def transformer_indices(data: Any) -> list[int]:
     return [i for i, sub in enumerate(data.sub_elements) if sub.list_key == _TRANSFORMER_LIST and int(sub.parent) == -1]
 
 
-def draw_transformers(layout: Any, obj: Any) -> None:
-    """List of transformers, the one driving the object transform marked."""
+def draw_transformers(layout: Any, obj: Any, conditions: Any) -> None:
+    """List of transformers: green when it applies under the asset's active condition state, driver marked."""
     indices = transformer_indices(obj.anno.element)
     if not indices:
         return
     box = layout.box()
     box.label(text="Transformers")
     driving = int(obj.anno.transform_index)
+    active = active_of(obj)
     for position, index in enumerate(indices):
         sub = obj.anno.element.sub_elements[index]
-        box.label(
-            text=f"{position}: {sub.spec}" + ("  (drives object)" if position == driving else ""),
-            icon="CON_TRANSFORM" if position == driving else "DOT",
-        )
+        mask = conditions_of(sub)
+        names = ", ".join(name for _bit, name in conditions.bits(mask)) if mask else "always"
+        text = f"{position}: {sub.spec}  [{names}]" + ("  (drives object)" if position == driving else "")
+        drives = position == driving if sub.spec == "ORIENTATION_TRANSFORM" else None
+        draw_condition_match(box, str(sub.spec), mask, active, conditions, text=text, drives=drives)
+    if active:
+        draw_operator(box, "anno.create_state_orientation", text="Add pose for this state", icon="ADD")
 
 
 def draw_lods(layout: Any, obj: Any) -> None:
@@ -78,7 +83,7 @@ class ANNO_PT_element(bpy.types.Panel):
             spec = services.registry.spec(str(data.spec))
             hidden = frozenset(services.mappers.get(spec.name).native_fields)
             draw_element(layout, data, spec, hidden=hidden, registry=services.registry, conditions=services.conditions)
-            draw_transformers(layout, obj)
+            draw_transformers(layout, obj, services.conditions)
             if kind in (kinds.MODEL, kinds.CLOTH):
                 draw_lods(layout, obj)
             if kind == kinds.FILE:

@@ -12,6 +12,7 @@ from ...core.errors import SchemaError, WriteError
 from ...core.infra.text_escape import escape, escape_text, unescape, unescape_text
 from ...core.schema.field_spec import FieldKind
 from ..properties.field_access import get_scalar, get_vector, set_scalar, set_vector
+from .condition_state import FieldEditGuard
 
 if TYPE_CHECKING:
     from .build_context import BuildContext
@@ -28,7 +29,11 @@ def store_element(element: Element, data: Any, ctx: BuildContext, skip_lists: It
 
     Lists in ``skip_lists`` are not flattened (their items become objects) but keep their entry in ``order``.
     """
-    skip = frozenset(skip_lists)
+    with FieldEditGuard():
+        _store_element(element, data, ctx, frozenset(skip_lists))
+
+
+def _store_element(element: Element, data: Any, ctx: BuildContext, skip: frozenset[str]) -> None:
     data.fields.clear()
     data.raw.clear()
     data.sub_elements.clear()
