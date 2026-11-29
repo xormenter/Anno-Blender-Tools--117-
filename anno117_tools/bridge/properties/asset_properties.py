@@ -52,6 +52,16 @@ class AnnoAssetProperties(bpy.types.PropertyGroup):
             default=0,
             update=_on_active_conditions,
         ),
+        "active_sequence_uid": StringProperty(
+            name="Active Sequence",
+            description="Uid of the SEQUENCE previewed in the viewport (empty: none; viewport only)",
+            default="",
+        ),
+        "sequence_conditions": IntProperty(
+            name="Sequence Conditions",
+            description="Condition bits the previewed sequence has on at the current frame (signed 32 bit mask)",
+            default=0,
+        ),
         "source_hash": StringProperty(name="Source Hash", default=""),
     }
 

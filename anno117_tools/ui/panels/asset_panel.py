@@ -7,7 +7,13 @@ from typing import Any
 
 import bpy
 
-from ...bridge.mapping.condition_state import known_states, unsigned
+from ...bridge import kinds
+from ...bridge.animation.preview_driver import plan_of
+from ...bridge.animation.sequence_rows import asset_sequences
+from ...bridge.mapping.condition_state import effective_conditions, known_states, unsigned
+from ...core.game_data.condition_catalog import ConditionCatalog
+from .catalog_access import catalogs
+from .feedback_panel import sequence_label
 from .field_drawer import draw_element, draw_sub_elements
 from .panel_helpers import active_element_object, draw_operator, find_asset_root, panel_services
 
@@ -20,52 +26,136 @@ def _names(conditions: Any, mask: int) -> str:
     return " + ".join(name for _bit, name in conditions.bits(mask)) or "base"
 
 
-def _bit_grid(layout: Any, conditions: Any, active: int, bits: list[int], columns: int) -> None:
+def sequence_title(catalog: Any, sequence: Any) -> str:
+    """``"Building / Work (6)"``; the id alone without a catalog."""
+    return sequence_label(catalog, sequence.sequence_id)
+
+
+MAX_SEQUENCE_BUTTONS = 6
+
+
+def sequence_choice_label(catalog: Any, sequence: Any, conditions: Any = None) -> str:
+    """``"Building / Work (6)  → Common01"``: the title and, when it sets any, the bits."""
+    names = conditions if conditions is not None else ConditionCatalog.fallback()
+    mask = sequence.state_mask()
+    title = sequence_title(catalog, sequence)
+    return f"{title}   → {_names(names, mask)}" if mask else title
+
+
+def _bit_grid(layout: Any, conditions: Any, user: int, bits: list[int], columns: int, locked: dict[int, str]) -> None:
     grid = layout.grid_flow(row_major=True, columns=columns, even_columns=True, align=True)
     for bit in bits:
+        if bit in locked:  # on through the sequence: the user cannot switch it off here
+            draw_operator(
+                grid,
+                "anno.condition_info",
+                text=conditions.name(bit),
+                icon="LINKED",
+                depress=True,
+                tip=f"On through the sequence {locked[bit]}",
+            )
+            continue
         draw_operator(
             grid,
             "anno.toggle_active_condition_bit",
             text=conditions.name(bit),
-            depress=bool((active >> bit) & 1),
+            depress=bool((user >> bit) & 1),
             bit=bit,
         )
 
 
-def draw_condition_state(layout: Any, root: Any, conditions: Any) -> None:
-    """The asset's viewport condition state: the states its elements use, then single bits."""
-    active = unsigned(root.anno.asset.active_conditions)
-    header, body = layout.panel(f"anno_condition_state_{root.name}", default_closed=active == 0)
-    header.label(text=f"Condition state: {_names(conditions, active)}", icon="MODIFIER")
+def _linked_subfiles(root: Any) -> int:
+    return sum(
+        1
+        for o in root.children_recursive
+        if str(o.anno.kind) == kinds.FILE and o.instance_type == "COLLECTION" and o.instance_collection is not None
+    )
+
+
+def _draw_sequences(layout: Any, root: Any, conditions: Any, catalog: Any, context: Any) -> dict[int, str]:
+    """The Sequence row: None plus every sequence; returns bit -> sequence title of the bits on through it."""
+    sequences = asset_sequences(root)
+    if not sequences:
+        return {}
+    active_uid = str(root.anno.asset.active_sequence_uid)
+    layout.label(text="Sequence", icon="ACTION")
+    active = next((s for s in sequences if s.uid == active_uid), None)
+    column = layout.column(align=True)
+    if len(sequences) > MAX_SEQUENCE_BUTTONS:  # workers have dozens: one search field instead of a long list
+        text = sequence_choice_label(catalog, active, conditions) if active is not None else "None (static)"
+        draw_operator(column, "anno.choose_sequence", text=f"{text}", icon="VIEWZOOM")
+        column.label(text=f"{len(sequences)} sequences, click to search")
+    else:
+        draw_operator(column, "anno.show_sequence", text="None (static)", depress=active is None, uid="")
+        for sequence in sequences:
+            draw_operator(
+                column,
+                "anno.show_sequence",
+                text=sequence_choice_label(catalog, sequence, conditions),
+                icon="PLAY",
+                depress=sequence is active,
+                uid=sequence.uid,
+            )
+    if active is None:
+        return {}
+    plan = plan_of(root)
+    row = layout.row(align=True)
+    screen = getattr(context, "screen", None)
+    playing = screen is not None and screen.is_animation_playing
+    draw_operator(
+        row, "screen.animation_play", text="Pause" if playing else "Play", icon="PAUSE" if playing else "PLAY"
+    )
+    draw_operator(row, "anno.show_sequence", text="Stop", icon="SNAP_FACE", uid="")
+    draw_operator(row, "anno.sequence_on_all_assets", text="All assets", icon="WORLD", sequence_id=active.sequence_id)
+    if plan is not None:
+        loop = "loops" if plan.looped else "once"
+        clips = len(plan.clips)
+        layout.label(text=f"{plan.cycle:.1f} s, {loop}, {clips} clip{'s' if clips != 1 else ''}", icon="TIME")
+    title = sequence_title(catalog, active)
+    mask = unsigned(root.anno.asset.sequence_conditions)
+    return {bit: title for bit in range(32) if (mask >> bit) & 1}
+
+
+def draw_condition_state(layout: Any, root: Any, conditions: Any, catalog: Any = None, context: Any = None) -> None:
+    """The asset's viewport state: the previewed sequence, the states its elements use, then single bits."""
+    user = unsigned(root.anno.asset.active_conditions)
+    active = effective_conditions(root)
+    previewing = bool(root.anno.asset.active_sequence_uid)
+    header, body = layout.panel(f"anno_condition_state_{root.name}", default_closed=active == 0 and not previewing)
+    header.label(text=f"State: {_names(conditions, active)}", icon="MODIFIER")
     if body is None:
         return
+    locked = _draw_sequences(body, root, conditions, catalog, context)
     sequences, transformers = known_states(root)
-    states = sorted({*sequences, *transformers})
+    states = [m for m in transformers if m not in sequences]
+    body.separator(factor=0.5)
     column = body.column(align=True)
     draw_operator(column, "anno.reset_condition_view", text="Base (nothing hidden)", depress=active == 0)
     for mask in states:
-        icon = "ACTION" if mask in sequences else "OBJECT_ORIGIN"
         draw_operator(
             column,
             "anno.set_active_conditions",
             text=_names(conditions, mask),
-            icon=icon,
-            depress=mask == active,
+            icon="OBJECT_ORIGIN",
+            depress=mask == user,
             value=str(mask),
         )
-    if not states:
+    if not states and not sequences:
         body.label(text="No element of this asset depends on a condition", icon="INFO")
-    used = 0
-    for mask in (*states, active):
+    used = active
+    for mask in (*sequences, *transformers):
         used |= mask
     used_bits = [bit for bit, _name in conditions.items() if (used >> bit) & 1]
     if used_bits:
-        body.label(text="Combine bits:")
-        _bit_grid(body, conditions, active, used_bits, 2)
+        body.label(text="Bits:")
+        _bit_grid(body, conditions, user, used_bits, 2, locked)
     other, rest = body.panel(f"anno_condition_all_bits_{root.name}", default_closed=True)
     other.label(text="All other bits")
     if rest is not None:
-        _bit_grid(rest, conditions, active, [b for b, _n in conditions.items() if not (used >> b) & 1], 2)
+        _bit_grid(rest, conditions, user, [b for b, _n in conditions.items() if not (used >> b) & 1], 2, locked)
+    linked = _linked_subfiles(root) if active or previewing else 0
+    if linked:
+        body.label(text=f"{linked} linked sub-file(s) stay static; Make Real to preview them", icon="INFO")
     draw_operator(body, "anno.apply_condition_state", text="Re-apply state", icon="FILE_REFRESH")
 
 
@@ -101,9 +191,11 @@ class ANNO_PT_asset(bpy.types.Panel):
             draw_operator(row, "anno.validate_asset", text="Validate", icon="CHECKMARK")
             draw_operator(row, "anno.export_asset", text="Export", icon="EXPORT")
             draw_operator(row, "anno.export_asset_as", text="Export As", icon="FILE_FOLDER")
-            draw_operator(layout, "anno.make_all_real", text="Make all instances real", icon="OUTLINER_OB_GROUP_INSTANCE")
+            draw_operator(
+                layout, "anno.make_all_real", text="Make all instances real", icon="OUTLINER_OB_GROUP_INSTANCE"
+            )
             services = panel_services(context)
-            draw_condition_state(layout, root, services.conditions)
+            draw_condition_state(layout, root, services.conditions, catalogs(context).sequences, context)
             data = root.anno.element
             if data.spec:
                 spec = services.registry.spec(str(data.spec))

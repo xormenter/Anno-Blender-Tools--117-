@@ -46,7 +46,15 @@ class AnnoProjectProperties(bpy.types.PropertyGroup):
         ),
         "mod_root": StringProperty(name="Mod Root", default="", subtype="DIR_PATH"),
         "night_preview": BoolProperty(name="Night Preview", default=False),
-        "player_color": FloatVectorProperty(name="Player Color", size=3, default=(0.0, 0.0, 0.0)),
+        "player_color": FloatVectorProperty(
+            name="Player Color",
+            size=3,
+            subtype="COLOR",
+            min=0.0,
+            max=1.0,
+            default=(1.0, 1.0, 1.0),
+            description="Colour of the player-dyed (mask) regions in the material preview",
+        ),
         "issues": CollectionProperty(name="Issues", type=AnnoIssueItem),
         "active_issue": IntProperty(name="Active Issue", default=-1),
     }

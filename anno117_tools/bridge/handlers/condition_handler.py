@@ -15,7 +15,13 @@ import bpy
 from bpy.app.handlers import persistent
 
 from .. import kinds
-from ..mapping.condition_state import guarded, moved_off_binding, sync_from_object
+from ..mapping.condition_state import (
+    animation_driven,
+    guarded,
+    moved_off_binding,
+    preview_applying,
+    sync_from_object,
+)
 
 log = logging.getLogger(__name__)
 
@@ -23,8 +29,15 @@ REGISTER_PRIORITY = 60
 _MARK = "_anno_condition_handler"
 
 
+def playing() -> bool:
+    screen = getattr(bpy.context, "screen", None)
+    return bool(screen is not None and screen.is_animation_playing) or preview_applying()
+
+
 def on_moved(obj: Any) -> None:
     """``obj`` (an original object) was transformed."""
+    if animation_driven(obj):
+        return
     if str(obj.anno.kind) in (kinds.NONE, kinds.ASSET) or not obj.anno.element.spec:
         return
     if int(obj.anno.transform_index) < 0 or not moved_off_binding(obj):
@@ -35,7 +48,7 @@ def on_moved(obj: Any) -> None:
 def _make_depsgraph_handler() -> Callable[..., None]:
     @persistent  # type: ignore[untyped-decorator]
     def anno_condition_depsgraph(_scene: Any, depsgraph: Any) -> None:
-        if guarded():
+        if guarded() or playing():
             return
         for update in depsgraph.updates:
             try:

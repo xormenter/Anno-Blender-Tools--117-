@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-GROUP_VERSION = 1
+GROUP_VERSION = 3
 _FULL_FAMILIES = frozenset({PreviewFamily.PBR, PreviewFamily.CLOTH})
 _WHITE = (1.0, 1.0, 1.0, 1.0)
 _TEX_SUFFIXES = ("tex", "mask", "map")
@@ -38,6 +38,20 @@ _INPUTS: tuple[tuple[str, str, Any], ...] = (
     ("Dye Mask", "NodeSocketColor", (0.0, 0.0, 0.0, 1.0)),
     ("Night", "NodeSocketFloat", 0.0),
     ("Player Color", "NodeSocketColor", _WHITE),
+    ("Use Multi Dye", "NodeSocketFloat", 0.0),
+    ("Dye Color A", "NodeSocketColor", _WHITE),
+    ("Dye Color B", "NodeSocketColor", _WHITE),
+    ("Use Dye B", "NodeSocketFloat", 0.0),
+    ("Gloss Tex", "NodeSocketColor", (0.0, 0.0, 0.0, 1.0)),
+    ("Use Gloss Tex", "NodeSocketFloat", 0.0),
+    ("Gloss Factor", "NodeSocketFloat", 1.0),
+    ("Opacity", "NodeSocketFloat", 1.0),
+    ("Alpha Tex", "NodeSocketColor", _WHITE),
+    ("Use Alpha Tex", "NodeSocketFloat", 0.0),
+    ("AO Tex", "NodeSocketColor", _WHITE),
+    ("Use Separate AO", "NodeSocketFloat", 0.0),
+    ("Emissive Color", "NodeSocketColor", _WHITE),
+    ("Use Glow", "NodeSocketFloat", 0.0),
 )
 
 
@@ -91,6 +105,12 @@ class _Nodes:
             else:
                 node.inputs[index].default_value = value
         return node.outputs[2]
+
+
+def flag(fields: Any, key: str, default: bool = False) -> bool:
+    """Boolean value of the field ``key``; ``default`` when it is absent."""
+    value = get_scalar(fields, key)
+    return default if value is None else bool(value)
 
 
 def scene_state() -> PreviewState:
@@ -176,24 +196,48 @@ class PreviewNodeGroupFactory:
             sepm = n.add("ShaderNodeSeparateColor")
             n.link(i["Metal Tex"], sepm.inputs[0])
             n.link(sepm.outputs[0], bsdf.inputs["Metallic"])
-            n.link(n.math("SUBTRACT", 1.0, i["Normal Alpha"]), bsdf.inputs["Roughness"])
+            # gloss: normal alpha, or the gloss texture's R when enabled; scaled by the gloss factor
+            sepgl = n.add("ShaderNodeSeparateColor")
+            n.link(i["Gloss Tex"], sepgl.inputs[0])
+            gloss_diff = n.math("SUBTRACT", sepgl.outputs[0], i["Normal Alpha"])
+            gloss = n.math("MULTIPLY_ADD", gloss_diff, i["Use Gloss Tex"], i["Normal Alpha"])
+            gloss = n.math("MINIMUM", n.math("MULTIPLY", gloss, i["Gloss Factor"]), 1.0)
+            n.link(n.math("SUBTRACT", 1.0, gloss), bsdf.inputs["Roughness"])
+            # ambient occlusion: metal alpha, or the separate AO texture's R when enabled
+            sepao = n.add("ShaderNodeSeparateColor")
+            n.link(i["AO Tex"], sepao.inputs[0])
+            ao_diff = n.math("SUBTRACT", sepao.outputs[0], i["Metal Alpha"])
+            ao_val = n.math("MULTIPLY_ADD", ao_diff, i["Use Separate AO"], i["Metal Alpha"])
             ao = n.add("ShaderNodeCombineColor")
             for k in range(3):
-                n.link(i["Metal Alpha"], ao.inputs[k])
+                n.link(ao_val, ao.inputs[k])
             base = n.mix("MULTIPLY", 1.0, base, ao.outputs[0])
             sepd = n.add("ShaderNodeSeparateColor")
             n.link(i["Dye Mask"], sepd.inputs[0])
-            tint = n.mix("MIX", sepd.outputs[0], _WHITE, i["Player Color"])
+            # Mask R tints with the player colour, or with the first palette row when multi-dye is on;
+            # mask G tints with the second palette row.
+            dye_a = n.mix("MIX", i["Use Multi Dye"], i["Player Color"], i["Dye Color A"])
+            tint = n.mix("MIX", sepd.outputs[0], _WHITE, dye_a)
+            weight_b = n.math("MULTIPLY", sepd.outputs[1], i["Use Dye B"])
+            tint = n.mix("MIX", weight_b, tint, i["Dye Color B"])
             base = n.mix("MULTIPLY", 1.0, base, tint)
             sepg = n.add("ShaderNodeSeparateColor")
             n.link(i["Glow Tex"], sepg.inputs[0])
-            glow = n.math("MAXIMUM", sepg.outputs[0], n.math("MAXIMUM", sepg.outputs[1], sepg.outputs[2]))
-            glow = n.math("MULTIPLY", glow, sep.outputs[2])
-            glow = n.math("MULTIPLY", glow, i["Has Glow"])
-            glow = n.math("MULTIPLY", glow, i["Night"])
-            n.link(base, bsdf.inputs["Emission Color"])
+            night_glow = n.math("MAXIMUM", sepg.outputs[0], n.math("MAXIMUM", sepg.outputs[1], sepg.outputs[2]))
+            night_glow = n.math("MULTIPLY", night_glow, sep.outputs[2])
+            night_glow = n.math("MULTIPLY", night_glow, i["Has Glow"])
+            night_glow = n.math("MULTIPLY", night_glow, i["Night"])
+            # always-on glow (GLOW_ENABLED): the normal's B channel scales the emissive colour
+            glow_on = n.math("MULTIPLY", sep.outputs[2], i["Use Glow"])
+            glow = n.math("MAXIMUM", night_glow, glow_on)
+            n.link(n.mix("MULTIPLY", i["Use Glow"], base, i["Emissive Color"]), bsdf.inputs["Emission Color"])
             n.link(glow, bsdf.inputs["Emission Strength"])
-        alpha = n.math("MULTIPLY_ADD", n.math("SUBTRACT", i["Diffuse Alpha"], 1.0), i["Use Alpha"], 1.0)
+        sepat = n.add("ShaderNodeSeparateColor")
+        n.link(i["Alpha Tex"], sepat.inputs[0])
+        tex_diff = n.math("SUBTRACT", sepat.outputs[0], i["Diffuse Alpha"])
+        alpha = n.math("MULTIPLY_ADD", tex_diff, i["Use Alpha Tex"], i["Diffuse Alpha"])
+        alpha = n.math("MULTIPLY_ADD", n.math("SUBTRACT", alpha, 1.0), i["Use Alpha"], 1.0)
+        alpha = n.math("MULTIPLY", alpha, i["Opacity"])
         n.link(alpha, bsdf.inputs["Alpha"])
         n.link(base, bsdf.inputs["Base Color"])
         n.link(bsdf.outputs["BSDF"], gout.inputs[0])
@@ -218,6 +262,24 @@ class PreviewNodeGroupFactory:
             desc = MaterialDescription("Fallback", "", (), (SectionSpec("Common", (), params),))
             schema = ShaderSchema(shader_id, "", ((desc, ()),))
         return preview_slots(schema)
+
+    @staticmethod
+    def _hook_multi_dye(n: _Nodes, grp: Any, fields: Any, slots: PreviewSlots, tex: Any) -> None:
+        """Sample the multi-dye palette (columns = variation, rows = dye channel) once per mask channel."""
+        palette = tex(slots.multi_dye_tex, 5) if flag(fields, "MULTI_DYE_ENABLED") else None
+        if palette is None:
+            return
+        palette.image.colorspace_settings.name = "sRGB"  # the loader only marks diffuse as sRGB; the palette is colour
+        # Variation column 0; row 0 is the top of the image (v near 1).
+        for socket, v in (("Dye Color A", 0.75), ("Dye Color B", 0.25)):
+            node = n.add("ShaderNodeTexImage", image=palette.image, interpolation="Closest", extension="EXTEND")
+            node.location = (-600, -(1.0 - v) * 800 - 1400)
+            node.inputs["Vector"].default_value = (0.125, v, 0.0)
+            n.link(node.outputs["Color"], grp.inputs[socket])
+        n.tree.nodes.remove(palette)
+        grp.inputs["Use Multi Dye"].default_value = 1.0
+        channels = get_scalar(fields, "MULTI_DYE_CHANNEL_COUNT", 1) or 1
+        grp.inputs["Use Dye B"].default_value = 1.0 if channels >= 2 else 0.0
 
     def rebuild(self, mat: bpy.types.Material, state: PreviewState | None = None) -> None:
         """(Re)build the preview tree of ``mat`` from its stored element; ``state`` defaults to the scene's."""
@@ -259,7 +321,39 @@ class PreviewNodeGroupFactory:
         glow = tex(slots.night_glow_tex, 3)
         hook(glow, "Glow Tex")
         grp.inputs["Has Glow"].default_value = 0.0 if glow is None else 1.0
-        hook(tex(slots.dye_mask_tex, 4), "Dye Mask")
+        if flag(fields, "DYE_MASK_ENABLED", True):
+            hook(tex(slots.dye_mask_tex, 4), "Dye Mask")
+            self._hook_multi_dye(n, grp, fields, slots, tex)
+        if flag(fields, "GLOSS_TEX_ENABLED"):
+            gloss_tex = tex(slots.gloss_tex, 6)
+            hook(gloss_tex, "Gloss Tex")
+            grp.inputs["Use Gloss Tex"].default_value = 0.0 if gloss_tex is None else 1.0
+        gloss_factor = get_scalar(fields, "cGlossinessFactor")
+        if gloss_factor is not None:
+            grp.inputs["Gloss Factor"].default_value = float(gloss_factor)
+        if flag(fields, "SEPARATE_AO_TEXTURE"):
+            ao_tex = tex(slots.separate_ao_tex, 7)
+            hook(ao_tex, "AO Tex")
+            grp.inputs["Use Separate AO"].default_value = 0.0 if ao_tex is None else 1.0
+        if flag(fields, "ALPHA_TEXTURE_ENABLED"):
+            alpha_tex = tex(slots.alpha_tex, 8)
+            hook(alpha_tex, "Alpha Tex")
+            grp.inputs["Use Alpha Tex"].default_value = 0.0 if alpha_tex is None else 1.0
+        opacity = 1.0
+        for key in ("cOpacity", "cDiffuseOpacity"):
+            value = get_scalar(fields, key)
+            if value is not None:
+                opacity *= float(value)
+        grp.inputs["Opacity"].default_value = max(0.0, min(1.0, opacity))
+        if flag(fields, "GLOW_ENABLED"):
+            grp.inputs["Use Glow"].default_value = 1.0
+            emissive = get_vector(fields, "cEmissiveColor")
+            if emissive:
+                rgb = [1.0 if c is None else float(c) for c in emissive[:3]]
+                grp.inputs["Emissive Color"].default_value = (*rgb, 1.0)
+        blended = flag(fields, "ALPHA_BLEND_ENABLED") or flag(fields, "cAlphaBlendEnabled")
+        if hasattr(mat, "surface_render_method"):
+            mat.surface_render_method = "BLENDED" if blended else "DITHERED"
         color = get_vector(fields, slots.diffuse_color) if slots.diffuse_color else None
         if color:
             rgb = [1.0 if c is None else float(c) for c in color[:3]]

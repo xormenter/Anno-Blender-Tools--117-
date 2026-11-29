@@ -108,7 +108,10 @@ def _set(item: Element, key: str, new: tuple[float, ...] | float, default: tuple
 
 def extract_transform(obj: bpy.types.Object, element: Element, root: bpy.types.Object, ctx: ExtractContext) -> Element:
     """Return ``element`` with its driving ORIENTATION_TRANSFORM updated from the object's transform."""
-    m = np.array(root.matrix_world.inverted() @ obj.matrix_world, dtype=np.float64)
+    if obj.parent is not None and obj.parent_type == "BONE" and obj.parent_bone:  # relative to the joint
+        m = np.array(obj.matrix_basis, dtype=np.float64)
+    else:
+        m = np.array(root.matrix_world.inverted() @ obj.matrix_world, dtype=np.float64)
     index = int(obj.anno.transform_index)
     transformers = element.items("Transformer")
     if 0 <= index < len(transformers):

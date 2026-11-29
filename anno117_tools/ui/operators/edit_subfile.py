@@ -9,12 +9,14 @@ import bpy
 from bpy.props import BoolProperty, StringProperty
 
 from ...bridge import kinds
+from ...bridge.animation.preview_driver import start_sequence
 from ...bridge.jobs.job import Job
 from ...bridge.jobs.job_runner import start_job
 from ...bridge.library.library_linker import file_data_path, show_placeholder
 from ...bridge.mapping.condition_state import REALIZED_KEY, apply_state, asset_root
 from ...bridge.mapping.light_color import refresh_light
 from ...bridge.services.import_service import ImportService
+from ...bridge.services.project_service import ProjectService
 from ...core.domain.data_path import DataPath
 from ...core.infra.text_escape import escape_text
 from ..menus.menu_item import MenuItem
@@ -192,10 +194,14 @@ def _realize_one(context: bpy.types.Context, file_obj: bpy.types.Object) -> list
             root[REALIZED_KEY] = True
             outer = asset_root(file_obj)
             if outer is not None:
+                root.anno.asset.sequence_conditions = outer.anno.asset.sequence_conditions
                 root.anno.asset.active_conditions = outer.anno.asset.active_conditions
             apply_state(root)
     for obj in created:
         refresh_light(obj)
+    outer = asset_root(file_obj)
+    if outer is not None and outer.anno.asset.active_sequence_uid:  # the new sub-asset joins the preview
+        start_sequence(outer, str(outer.anno.asset.active_sequence_uid), ProjectService(context).file_system())
     return created
 
 

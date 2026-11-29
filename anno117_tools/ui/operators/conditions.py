@@ -8,6 +8,7 @@ from typing import Any
 import bpy
 from bpy.props import IntProperty, StringProperty
 
+from ...bridge.animation.preview_driver import stop_sequence
 from ...bridge.mapping.condition_state import (
     active_of,
     add_state_orientation,
@@ -74,7 +75,7 @@ class ANNO_OT_toggle_active_condition_bit(bpy.types.Operator):
 class ANNO_OT_reset_condition_view(bpy.types.Operator):
     bl_idname = "anno.reset_condition_view"
     bl_label = "Show Base State"
-    bl_description = "Back to the base state (no bits on) and show every element hidden by a condition"
+    bl_description = "Back to the base state: no bits on, no sequence, every element hidden by a condition shown again"
     bl_options = {"REGISTER", "UNDO"}  # noqa: RUF012
 
     @classmethod
@@ -84,6 +85,8 @@ class ANNO_OT_reset_condition_view(bpy.types.Operator):
     def execute(self, context: bpy.types.Context) -> set[str]:
         try:
             root = _root(context)
+            if root.anno.asset.active_sequence_uid:
+                stop_sequence(root)
             root.anno.asset.active_conditions = 0
             reset_visibility(root)
             return {"FINISHED"}
@@ -103,6 +106,14 @@ class ANNO_OT_create_state_orientation(bpy.types.Operator):
     bl_options = {"REGISTER", "UNDO"}  # noqa: RUF012
 
     object_name: StringProperty(name="Object", default="")
+
+    @classmethod
+    def poll(cls, context: bpy.types.Context) -> bool:
+        screen = getattr(context, "screen", None)
+        if screen is not None and screen.is_animation_playing:
+            cls.poll_message_set("Pause playback first")
+            return False
+        return True
 
     def _target(self, context: bpy.types.Context) -> Any:
         if self.object_name:

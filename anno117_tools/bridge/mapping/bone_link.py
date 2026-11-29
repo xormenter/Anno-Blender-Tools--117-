@@ -1,8 +1,8 @@
 """BONELINK parenting: a part hangs on a joint of another model's skeleton (D4, T28).
 
-``BoneHash`` is the FNV-1a 32 hash of the joint name; the part is parented to the matching bone with its world
-matrix kept as built from its ORIENTATION_TRANSFORM (the cfg transform of a bone-linked part is applied in the asset
-frame in this version; not verified against the engine, see the T28 report).
+``BoneHash`` is the FNV-1a 32 hash of the joint name. The ORIENTATION_TRANSFORM of a bone-linked part is relative to
+the joint (its offsets are a few cm: the hand holding a tool), so the part's ``matrix_basis`` is that transform and its
+parent inverse cancels the bone length (Blender parents to the bone's tail, the joint is its head).
 """
 
 from __future__ import annotations
@@ -12,15 +12,26 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 import bpy
+from mathutils import Matrix
 
 from ...core.domain.element import Element, ElementRef, FieldValue
+from ...core.geometry.coordinate_system import transform_to_blender_matrix
 from ...core.geometry.fnv import fnv1a32
 from ...core.validation.issue import Severity
+from .transform_binding import transform_of
 
 if TYPE_CHECKING:
     from .build_context import BuildContext
 
-__all__ = ["BONELINK", "apply_bone_link", "extract_bone_link", "find_bone_link", "fnv1a32"]
+__all__ = [
+    "BONELINK",
+    "apply_bone_link",
+    "extract_bone_link",
+    "find_bone_link",
+    "fnv1a32",
+    "joint_parented",
+    "set_joint_local",
+]
 
 log = logging.getLogger(__name__)
 
@@ -30,6 +41,20 @@ BONELINK = "BONELINK_TRANSFORM"
 def find_bone_link(element: Element) -> Element | None:
     """The first BONELINK_TRANSFORM of ``element``'s transformer list, or None."""
     return next((t for t in element.items("Transformer") if t.spec == BONELINK), None)
+
+
+def joint_parented(obj: bpy.types.Object) -> bool:
+    """Whether ``obj`` hangs on a bone of an armature (its transform is then relative to that joint)."""
+    parent = obj.parent
+    return parent is not None and obj.parent_type == "BONE" and bool(obj.parent_bone) and parent.type == "ARMATURE"
+
+
+def set_joint_local(obj: bpy.types.Object, local: Matrix) -> None:
+    """Place a bone-parented ``obj`` at ``local`` in its joint's frame (the bone's head, posed or not)."""
+    bone = obj.parent.data.bones.get(obj.parent_bone)
+    length = bone.length if bone is not None else 0.0
+    obj.matrix_parent_inverse = Matrix.Translation((0.0, -length, 0.0))
+    obj.matrix_basis = local
 
 
 def _bone_names(armature: bpy.types.Object) -> dict[int, str]:
@@ -83,13 +108,14 @@ def apply_bone_link(
             uid=element.uid,
         )
         return False
-    world = obj.matrix_world.copy()
+    transformers = element.items("Transformer")
+    index = int(obj.anno.transform_index)
+    bound = transform_to_blender_matrix(transform_of(transformers[index])) if 0 <= index < len(transformers) else None
+    local = Matrix(bound.tolist()) if bound is not None else Matrix.Identity(4)
     obj.parent = target
     obj.parent_type = "BONE"
     obj.parent_bone = name
-    bone = target.data.bones[name]
-    obj.matrix_parent_inverse = (target.matrix_world @ bone.matrix_local).inverted()
-    obj.matrix_world = world
+    set_joint_local(obj, local)
     return True
 
 

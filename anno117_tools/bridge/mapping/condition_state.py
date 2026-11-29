@@ -23,6 +23,7 @@ from ...core.geometry.coordinate_system import blender_matrix_to_transform, tran
 from ...core.schema.field_spec import FieldKind
 from .. import kinds
 from ..properties.field_access import get_scalar, get_vector, set_scalar, set_vector
+from .bone_link import joint_parented, set_joint_local
 from .transform_binding import orientation_matches
 
 log = logging.getLogger(__name__)
@@ -32,6 +33,7 @@ TRANSFORMER_LIST = "Transformer"
 ORIENTATION = "ORIENTATION_TRANSFORM"
 VISIBILITY = "VISIBILITY_TRANSFORM"
 _GUARD_KEY = "anno117_condition_guard"
+PREVIEW_KEY = "anno117_sequence_applying"  # set while the sequence preview changes the scene
 REALIZED_KEY = "anno117_realized"  # custom property of the ASSET root of a sub-file made real under a FILE
 _DEFAULTS = Transform()
 _WATCHED_FIELDS = frozenset({"Conditions", "Position", "Rotation", "Scale", "NonUniformScale"})
@@ -98,9 +100,15 @@ def asset_root(obj: Any) -> Any:
     return None
 
 
+def effective_conditions(root: Any) -> int:
+    """The state the viewport shows (14 §4.1): the user's bits | the previewed sequence's bits at this frame."""
+    asset = root.anno.asset
+    return unsigned(asset.active_conditions) | unsigned(asset.sequence_conditions)
+
+
 def active_of(obj: Any) -> int:
     root = asset_root(obj)
-    return unsigned(root.anno.asset.active_conditions) if root is not None else 0
+    return effective_conditions(root) if root is not None else 0
 
 
 def _transform_of(sub: Any) -> Transform:
@@ -141,6 +149,9 @@ def _write_transform(sub: Any, old: Transform, new: Transform) -> None:
 
 
 def _local(obj: Any, root: Any) -> Any:
+    """The object's transform in its ORIENTATION's frame: the asset, or the joint of a bone-linked part."""
+    if joint_parented(obj):
+        return np.array(obj.matrix_basis, dtype=np.float64)
     return np.array(root.matrix_world.inverted() @ obj.matrix_world, dtype=np.float64)
 
 
@@ -162,6 +173,25 @@ class FieldEditGuard:
 
 def guarded() -> bool:
     return bool(bpy.app.driver_namespace.get(_GUARD_KEY))
+
+
+def preview_applying() -> bool:
+    return bool(bpy.app.driver_namespace.get(PREVIEW_KEY))
+
+
+def animation_driven(obj: Any) -> bool:
+    """Whether ``obj`` hangs below a bone that may be posed: its world matrix then is no edit by the user
+    (14 §4.3), so it must never be written into an ORIENTATION. While the preview applies, every bone-linked
+    object counts (the pose of a cleared clip is not evaluated yet)."""
+    seen = 0
+    while obj is not None and obj.parent is not None and seen < 256:
+        if obj.parent_type == "BONE":
+            data = obj.parent.animation_data
+            if preview_applying() or (data is not None and (data.action is not None or len(data.nla_tracks))):
+                return True
+        obj = obj.parent
+        seen += 1
+    return False
 
 
 def _bound(obj: Any) -> Any:
@@ -194,7 +224,7 @@ def sync_from_object(obj: Any, root: Any | None = None) -> bool:
     """Write the object's current transform into its bound ORIENTATION (a decal's scale: Extents). True if changed."""
     root = root if root is not None else asset_root(obj)
     sub = _bound(obj)
-    if root is None or sub is None:
+    if root is None or sub is None or animation_driven(obj):
         return False
     old = _transform_of(sub)
     local, eb = _pose(obj, root, old)
@@ -239,12 +269,19 @@ def place_object(obj: Any, root: Any, active: int) -> None:
     if extents is not None:
         local = local @ Matrix.Diagonal((*extents, 1.0))
     with FieldEditGuard():
-        obj.matrix_world = root.matrix_world @ local
+        if joint_parented(obj):
+            set_joint_local(obj, local)
+        else:
+            obj.matrix_world = root.matrix_world @ local
 
 
 def _descendants(root: Any) -> Iterator[tuple[Any, bool]]:
-    """(object, hidden by an ancestor's condition) parent first."""
-    stack = [(child, False) for child in root.children]
+    """(object, hidden by an ancestor's condition) parent first.
+
+    A sub-asset made real starts hidden when its FILE is: Blender does not hide children with their parent.
+    """
+    start = bool(root.get(REALIZED_KEY)) and bool(root.anno.condition_hidden)
+    stack = [(child, start) for child in root.children]
     while stack:
         obj, parent_hidden = stack.pop(0)
         yield obj, parent_hidden
@@ -258,18 +295,29 @@ def element_objects(root: Any) -> list[Any]:
     return [o for o, _ in _descendants(root) if str(o.anno.kind) != kinds.NONE and o.anno.element.spec]
 
 
-def apply_state(root: Any) -> None:
-    """Re-place and show/hide every element of the asset under its active condition state (viewport only)."""
-    active = unsigned(root.anno.asset.active_conditions)
+def apply_state(root: Any, playback: bool = False) -> None:
+    """Re-place and show/hide every element of the asset under its effective condition state (viewport only).
+
+    ``playback``: the light path of a sequence preview (14 §4.2): nothing is written back into the ORIENTATIONs and
+    only objects whose binding or visibility changes are touched.
+    """
+    with FieldEditGuard():
+        _apply(root, playback)
+
+
+def _apply(root: Any, playback: bool) -> None:
+    active = effective_conditions(root)
     objects = element_objects(root)
-    for obj in objects:  # first keep what the user did in the old state
-        try:
-            sync_from_object(obj, root)
-        except Exception:
-            log.exception("condition sync of %s (uid %s) failed", obj.name, obj.anno.element.uid)
+    if not playback:
+        for obj in objects:  # first keep what the user did in the old state
+            try:
+                sync_from_object(obj, root)
+            except Exception:
+                log.exception("condition sync of %s (uid %s) failed", obj.name, obj.anno.element.uid)
     for obj in objects:
         try:
-            place_object(obj, root, active)
+            if not playback or bound_position(obj.anno.element, active) != int(obj.anno.transform_index):
+                place_object(obj, root, active)
         except Exception:
             log.exception("condition placement of %s (uid %s) failed", obj.name, obj.anno.element.uid)
     for obj, parent_hidden in _descendants(root):
@@ -278,20 +326,31 @@ def apply_state(root: Any) -> None:
             hide = parent_hidden or (bool(data.spec) and not visible(data, active))
             if hide != bool(obj.anno.condition_hidden):
                 obj.anno.condition_hidden = hide
-                obj.hide_viewport = hide
+                show_hidden(obj)
         except Exception:
             log.exception("condition visibility of %s failed", obj.name)
     for obj, _hidden in _descendants(root):  # sub-assets made real follow the state of the asset
         if obj.get(REALIZED_KEY) and str(obj.anno.kind) == kinds.ASSET:
-            obj.anno.asset.active_conditions = root.anno.asset.active_conditions
-            apply_state(obj)
+            sub = obj.anno.asset
+            if not sub.active_sequence_uid:  # one that plays its own sequence gets its bits from the preview
+                sub.sequence_conditions = root.anno.asset.sequence_conditions
+            if not playback and sub.active_conditions != root.anno.asset.active_conditions:
+                sub.active_conditions = root.anno.asset.active_conditions
+            _apply(obj, playback)
+
+
+def show_hidden(obj: Any) -> None:
+    """``hide_viewport`` from the two layers that hide an object: the condition state and the sequence preview."""
+    hide = bool(obj.anno.condition_hidden) or bool(obj.anno.sequence_hidden)
+    if bool(obj.hide_viewport) != hide:
+        obj.hide_viewport = hide
 
 
 def reset_visibility(root: Any) -> None:
     for obj, _ in _descendants(root):
         if obj.anno.condition_hidden:
             obj.anno.condition_hidden = False
-            obj.hide_viewport = False
+            show_hidden(obj)
 
 
 def add_state_orientation(obj: Any, active: int) -> int:
@@ -352,7 +411,7 @@ def on_field_edit(item: Any) -> None:
     subs = transformer_subs(owner.anno.element)
     bound = int(owner.anno.transform_index)
     if 0 <= bound < len(subs) and subs[bound] == owner.anno.element.sub_elements[index]:
-        place_object(owner, root, unsigned(root.anno.asset.active_conditions))
+        place_object(owner, root, effective_conditions(root))
 
 
 def _state_masks(data: Any) -> Iterator[int]:

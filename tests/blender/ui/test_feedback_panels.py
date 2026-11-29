@@ -147,11 +147,11 @@ def test_sequences_panel() -> None:
     ref.name, ref.kind, ref.ref_object = "ModelID", "REF", target
     nodes = fp.sub_nodes(root.anno.element.sub_elements)
     assert sequence_summary(nodes, nodes[0], None) == "5 · 1 tracks"
-    assert element_summary(nodes[2]) == "Type 2  0-900  -> wheel"
+    assert element_summary(nodes[2]) == "State  0-900  -> wheel"
     layout = Stub()
     draw_sequences(layout, root, bpy.context)
     assert "Track 3" in layout.texts()
-    assert "Type 2  0-900  -> wheel" in layout.texts()
+    assert "State  0-900  -> wheel" in layout.texts()
     assert ANNO_PT_sequences.poll(SimpleNamespace(active_object=root))
     assert not ANNO_PT_sequences.poll(SimpleNamespace(active_object=None))
 

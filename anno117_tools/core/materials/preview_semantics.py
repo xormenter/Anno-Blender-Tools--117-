@@ -32,6 +32,10 @@ class PreviewSlots:
     height_tex: str | None = None
     night_glow_tex: str | None = None
     dye_mask_tex: str | None = None
+    multi_dye_tex: str | None = None
+    gloss_tex: str | None = None
+    alpha_tex: str | None = None
+    separate_ao_tex: str | None = None
     alpha_mode: str = "OPAQUE"  # "OPAQUE" | "CLIP" | "BLEND"
     channel_layout: tuple[tuple[str, str], ...] = ()  # (slot, channel meaning)
 
@@ -73,7 +77,7 @@ def preview_slots(shader: ShaderSchema) -> PreviewSlots:
         return _present(shader, name)
 
     family = _FAMILY_BY_SHADER.get(shader.shader_id, PreviewFamily.NEUTRAL)
-    if shader.shader_id == 8 or shader.shader_id == 22:
+    if shader.shader_id in (8, 21, 22, 23):
         return PreviewSlots(
             family=family,
             diffuse_tex=has("cModelDiffTex"),
@@ -83,6 +87,10 @@ def preview_slots(shader: ShaderSchema) -> PreviewSlots:
             height_tex=has("cHeightMap"),
             night_glow_tex=has("cNightGlowMap"),
             dye_mask_tex=has("cDyeMask"),
+            multi_dye_tex=has("cMultiDyeColorVariationTex"),
+            gloss_tex=has("cGlossTex"),
+            alpha_tex=has("cAlphaTex"),
+            separate_ao_tex=has("cSeparateAOTex"),
             alpha_mode="CLIP",
             channel_layout=_PBR_LAYOUT,
         )
@@ -101,6 +109,9 @@ def preview_slots(shader: ShaderSchema) -> PreviewSlots:
         family=family,
         diffuse_tex=has("cModelDiffTex") or has("cDiffuseTex"),
         diffuse_color=has("cDiffuseColor"),
+        normal_tex=has("cModelNormalTex"),
+        alpha_tex=has("cAlphaTex"),
+        alpha_mode="CLIP" if family is PreviewFamily.DECAL else "OPAQUE",
     )
 
 

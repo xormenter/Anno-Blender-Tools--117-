@@ -14,6 +14,7 @@ import numpy.typing as npt
 
 from ...vendor.annotoolbox_formats.rdmread import CRdmReadError, SMesh, SRdmFile, SSkeleton, read_rdm
 from ..errors import ReadError
+from .animation_clip import AnimationClip
 from .coordinate_system import directions_to_blender, flip_winding, positions_to_blender
 from .mesh_arrays import MeshArrays, Submesh
 from .quaternion import quat_conjugate
@@ -175,3 +176,24 @@ def read_rdm_meshes(data: bytes) -> RdmContent:
         if m.skeleton_index is not None and m.skeleton_index >= len(skeletons):
             log.warning("mesh names skeleton %d of %d", m.skeleton_index, len(skeletons))
     return RdmContent(meshes, skeletons, len(rdm.materials), rdm)
+
+
+def read_rdm_animations(data: bytes) -> list[AnimationClip]:
+    """Decode every animation of an rdm into Blender space (raises ``ReadError`` on bad files)."""
+    try:
+        rdm = read_rdm(data)
+    except CRdmReadError as exc:
+        raise ReadError(f"cannot read rdm: {exc}") from exc
+    clips = []
+    for anim in rdm.animations:
+        tracks = []
+        for track in anim.tracks:
+            keys = sorted(track.keys, key=lambda k: k.time)
+            times = np.asarray([k.time for k in keys], dtype=np.float64)
+            stored = np.asarray([k.rotation for k in keys], dtype=np.float64).reshape(-1, 4)
+            # stored as the conjugate: un-conjugate (-x, -y, -z, w), then M R M^-1 (-x, -z, -y, w): (x, z, y, w)
+            rotations = stored[:, [0, 2, 1, 3]]
+            raw = np.asarray([k.position for k in keys], dtype=np.float64).reshape(-1, 3)
+            tracks.append((track.joint, times, rotations, positions_to_blender(raw).astype(np.float64)))
+        clips.append(AnimationClip(anim.name, max(anim.duration_ms, 0) / 1000.0, int(anim.frame_rate), tuple(tracks)))
+    return clips

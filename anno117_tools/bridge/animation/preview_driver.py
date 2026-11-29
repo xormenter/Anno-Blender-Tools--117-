@@ -1,0 +1,331 @@
+"""Sequence and clip preview (14 §4.2): NLA strips on the armatures, frame range, markers, bits over time.
+
+The sequence's bits are a second layer of the condition state (``sequence_conditions``); a frame handler updates
+it from the cached plan and runs the light ``apply_state(root, playback=True)`` only when the mask changes.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Iterator
+from typing import Any
+
+import bpy
+
+from ...core.game_data.condition_catalog import ConditionCatalog
+from ...core.sequences.playback_plan import PlaybackPlan
+from .. import kinds
+from ..mapping.condition_state import PREVIEW_KEY, REALIZED_KEY, apply_state, show_hidden, signed, unsigned
+from .animation_loader import DURATION, clip_action, load_clip, scene_fps
+from .sequence_rows import asset_sequences, model_clips, sequence_by_uid
+
+log = logging.getLogger(__name__)
+
+TRACK = "anno_preview"
+MARKER = "anno:"
+FIRST_FRAME = 1
+_PLANS_KEY = "anno117_sequence_plans"
+
+
+def _plans() -> dict[tuple[str, str], PlaybackPlan]:
+    namespace = bpy.app.driver_namespace
+    plans = namespace.get(_PLANS_KEY)
+    if not isinstance(plans, dict):
+        plans = {}
+        namespace[_PLANS_KEY] = plans
+    return plans
+
+
+def _objects_of(root: Any) -> Iterator[Any]:
+    stack = list(root.children)
+    while stack:
+        obj = stack.pop()
+        yield obj
+        stack.extend(obj.children)
+
+
+def preview_roots(scene: Any) -> list[Any]:
+    return [o for o in scene.objects if str(o.anno.kind) == kinds.ASSET and o.anno.asset.active_sequence_uid]
+
+
+def has_preview(armature: Any) -> bool:
+    data = armature.animation_data
+    return data is not None and any(t.name.startswith(TRACK) for t in data.nla_tracks)
+
+
+def _clear_tracks(armature: Any) -> None:
+    data = armature.animation_data
+    if data is None:
+        return
+    for track in [t for t in data.nla_tracks if t.name.startswith(TRACK)]:
+        data.nla_tracks.remove(track)
+    armature.pose.bones.foreach_set("location", [0.0] * 3 * len(armature.pose.bones))
+    armature.pose.bones.foreach_set("rotation_quaternion", [1.0, 0.0, 0.0, 0.0] * len(armature.pose.bones))
+
+
+def _add_strip(armature: Any, action: Any, start: float, playback: float, repeats: float, fps: float) -> None:
+    data = armature.animation_data or armature.animation_data_create()
+    frame = FIRST_FRAME + start * fps
+    for track in [t for t in data.nla_tracks if t.name.startswith(TRACK)]:
+        try:
+            strip = track.strips.new(action.name, round(frame), action)
+            break
+        except RuntimeError:  # overlaps a strip of that track
+            continue
+    else:
+        track = data.nla_tracks.new()
+        track.name = TRACK
+        strip = track.strips.new(action.name, round(frame), action)
+    if len(action.slots):
+        strip.action_slot = action.slots[0]
+    strip.scale = max(playback, 1e-3)
+    strip.repeat = max(repeats, 1.0)
+    strip.extrapolation = "HOLD_FORWARD" if strip == track.strips[0] else "NOTHING"
+
+
+def _set_markers(scene: Any, plan: PlaybackPlan | None, fps: float) -> None:
+    for marker in [m for m in scene.timeline_markers if m.name.startswith(MARKER)]:
+        scene.timeline_markers.remove(marker)
+    if plan is None:
+        return
+    for seconds, label in plan.markers:
+        scene.timeline_markers.new(f"{MARKER}{label}", frame=FIRST_FRAME + round(seconds * fps))
+
+
+def _frame_range(scene: Any, seconds: float, fps: float) -> None:
+    scene.frame_start = FIRST_FRAME
+    scene.frame_end = FIRST_FRAME + max(round(seconds * fps) - 1, 1)
+
+
+def _clip_info(fs: Any, fps: float, missing: list[str]) -> Any:
+    def info(target: str, position: int) -> tuple[float, float, int] | None:
+        model = bpy.data.objects.get(target)
+        if model is None or model.type != "ARMATURE":
+            return None
+        clips = model_clips(model)
+        if not 0 <= position < len(clips):
+            missing.append(f"{target}: no animation {position}")
+            return None
+        action = clip_action(model, position, fps)
+        if action is None and fs is not None:
+            try:
+                action = load_clip(model, position, fs, fps)
+            except Exception as exc:
+                log.warning("clip %d of %s: %s", position, target, exc)
+                missing.append(f"{target}: {exc}")
+                return None
+        if action is None:
+            return None
+        return float(action.get(DURATION, 0.0)), clips[position][1], clips[position][2]
+
+    return info
+
+
+def build_plan(root: Any, fs: Any, missing: list[str] | None = None) -> PlaybackPlan | None:
+    """Plan the root's active sequence, loading clips through ``fs`` (None: only clips already loaded)."""
+    asset = root.anno.asset
+    sequence = sequence_by_uid(root, str(asset.active_sequence_uid))
+    if sequence is None:
+        return None
+    names = ConditionCatalog.fallback()
+    plan = PlaybackPlan.build(sequence, _clip_info(fs, scene_fps(bpy.context.scene), missing or []), names.name)
+    _plans()[(root.name, sequence.uid)] = plan
+    return plan
+
+
+def plan_of(root: Any) -> PlaybackPlan | None:
+    uid = str(root.anno.asset.active_sequence_uid)
+    if not uid:
+        return None
+    plan = _plans().get((root.name, uid))
+    return plan if plan is not None else build_plan(root, None)
+
+
+def _armatures(root: Any) -> list[Any]:
+    return [o for o in _objects_of(root) if o.type == "ARMATURE"]
+
+
+def _clear_effects(root: Any) -> None:
+    for obj in _objects_of(root):
+        if obj.anno.sequence_hidden:
+            obj.anno.sequence_hidden = False
+            show_hidden(obj)
+
+
+def _update_effects(root: Any, plan: PlaybackPlan, seconds: float) -> None:
+    for target in {name for name, _s, _e in plan.effects}:
+        obj = bpy.data.objects.get(target)
+        on = plan.effect_on(target, seconds)
+        if obj is None or on is None or bool(obj.anno.sequence_hidden) == (not on):
+            continue
+        obj.anno.sequence_hidden = not on
+        show_hidden(obj)
+
+
+def current_seconds(scene: Any) -> float:
+    return (scene.frame_current + scene.frame_subframe - FIRST_FRAME) / scene_fps(scene)
+
+
+def _realized_subs(root: Any) -> list[Any]:
+    """The sub-assets made real directly below ``root`` (not those inside them)."""
+    found = []
+    stack = list(root.children)
+    while stack:
+        obj = stack.pop()
+        if obj.get(REALIZED_KEY) and str(obj.anno.kind) == kinds.ASSET:
+            found.append(obj)
+            continue
+        stack.extend(obj.children)
+    return found
+
+
+def _inherited(root: Any) -> int:
+    """The sequence bits of the asset a realized sub-asset sits in (14 §3.4); 0 for a top-level asset."""
+    if not root.get(REALIZED_KEY):
+        return 0
+    outer = _asset_root(root.parent)
+    return unsigned(outer.anno.asset.sequence_conditions) if outer is not None else 0
+
+
+def _start(root: Any, uid: str, fs: Any, problems: list[str]) -> PlaybackPlan | None:
+    """Set up ``root``'s clips and bits for ``uid``, then its realized sub-assets for the same SequenceID."""
+    scene = bpy.context.scene
+    for armature in _armatures(root):
+        _clear_tracks(armature)
+    _clear_effects(root)
+    root.anno.asset.active_sequence_uid = uid
+    plan = build_plan(root, fs, problems) if uid else None
+    seconds = current_seconds(scene)
+    if plan is None:
+        root.anno.asset.active_sequence_uid = ""
+        root.anno.asset.sequence_conditions = signed(_inherited(root))
+    else:
+        fps = scene_fps(scene)
+        for target, position, start, _end, _length, playback, repeats in plan.clips:
+            model = bpy.data.objects.get(target)
+            action = clip_action(model, position, fps) if model is not None else None
+            if action is not None:
+                _add_strip(model, action, start, playback, repeats, fps)
+        root.anno.asset.sequence_conditions = signed(plan.mask_at(seconds) | _inherited(root))
+        _update_effects(root, plan, seconds)
+    sequence = sequence_by_uid(root, uid)
+    for sub in _realized_subs(root):  # a sub-file plays its own sequence of the same id, or stays static
+        match = (
+            next((s for s in asset_sequences(sub) if s.sequence_id == sequence.sequence_id), None)
+            if sequence is not None
+            else None
+        )
+        _start(sub, match.uid if match is not None else "", fs, problems)
+    return plan
+
+
+def start_sequence(root: Any, uid: str, fs: Any) -> list[str]:
+    """Preview sequence ``uid`` on ``root`` (replacing any preview); returns problems worth telling the user."""
+    scene = bpy.context.scene
+    problems: list[str] = []
+    namespace = bpy.app.driver_namespace
+    namespace[PREVIEW_KEY] = True
+    try:
+        plan = _start(root, uid, fs, problems)
+        if plan is None:
+            apply_state(root)
+            return ["Sequence not found"]
+        fps = scene_fps(scene)
+        longest = max([plan.cycle, *(p.cycle for r in preview_roots(scene) if (p := plan_of(r)) is not None)])
+        _frame_range(scene, longest, fps)
+        _set_markers(scene, plan, fps)
+        apply_state(root)
+    finally:
+        namespace.pop(PREVIEW_KEY, None)
+    return problems
+
+
+def _stop(root: Any) -> None:
+    for armature in _armatures(root):
+        _clear_tracks(armature)
+    _clear_effects(root)
+    asset = root.anno.asset
+    _plans().pop((root.name, str(asset.active_sequence_uid)), None)
+    asset.active_sequence_uid = ""
+    asset.sequence_conditions = 0
+    for sub in _realized_subs(root):
+        _stop(sub)
+
+
+def stop_sequence(root: Any) -> None:
+    """End the preview of ``root`` and its sub-assets: clips off, sequence bits off; the user's own bits stay."""
+    namespace = bpy.app.driver_namespace
+    namespace[PREVIEW_KEY] = True
+    try:
+        _stop(root)
+        if not preview_roots(bpy.context.scene):
+            _set_markers(bpy.context.scene, None, 1.0)
+        apply_state(root)
+    finally:
+        namespace.pop(PREVIEW_KEY, None)
+
+
+def play_clip(model: Any, position: int, fs: Any) -> Any:
+    """Play one clip of ``model`` without a sequence (loops over the scene range). Returns the Action."""
+    scene = bpy.context.scene
+    fps = scene_fps(scene)
+    root = _asset_root(model)
+    if root is not None and root.anno.asset.active_sequence_uid:
+        stop_sequence(root)
+    action = load_clip(model, position, fs, fps)
+    _clear_tracks(model)
+    length = max(float(action.get(DURATION, 0.0)), 1.0 / fps)
+    scale = model_clips(model)[position][1]
+    _add_strip(model, action, 0.0, scale, 1.0, fps)
+    _frame_range(scene, length * max(scale, 1e-3), fps)
+    return action
+
+
+def stop_clip(model: Any) -> None:
+    _clear_tracks(model)
+
+
+def _asset_root(obj: Any) -> Any:
+    while obj is not None:
+        if str(obj.anno.kind) == kinds.ASSET:
+            return obj
+        obj = obj.parent
+    return None
+
+
+def _depth(obj: Any) -> int:
+    depth = 0
+    while obj.parent is not None and depth < 256:
+        obj = obj.parent
+        depth += 1
+    return depth
+
+
+def on_frame(scene: Any) -> None:
+    """Frame change: update each previewed asset's sequence bits and effect visibility."""
+    seconds = current_seconds(scene)
+    for root in sorted(preview_roots(scene), key=_depth):  # outer assets first: sub-assets inherit their bits
+        try:
+            plan = plan_of(root)
+            if plan is None:
+                continue
+            mask = plan.mask_at(seconds) | _inherited(root)
+            _update_effects(root, plan, seconds)
+            if mask != unsigned(root.anno.asset.sequence_conditions):
+                root.anno.asset.sequence_conditions = signed(mask)
+                apply_state(root, playback=True)
+        except Exception:
+            log.exception("sequence preview of %s failed at %.2f s", root.name, seconds)
+
+
+def on_load(_scene: Any) -> None:
+    """After a .blend load: re-attach the plans, or drop a preview whose plan cannot be built."""
+    _plans().clear()
+    for root in preview_roots(bpy.context.scene):
+        try:
+            if build_plan(root, None) is None:
+                root.anno.asset.active_sequence_uid = ""
+                root.anno.asset.sequence_conditions = 0
+                apply_state(root)
+        except Exception:
+            log.exception("sequence preview of %s could not be restored", root.name)

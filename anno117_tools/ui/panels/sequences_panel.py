@@ -9,10 +9,11 @@ import bpy
 
 from ...bridge import kinds
 from ...bridge.properties.field_access import find_field
+from ...core.sequences.track_element import TYPE_NAMES
 from .catalog_access import catalogs
 from .feedback_panel import MAX_LISTED, SubNode, child_nodes, node_int, sequence_label, sub_nodes
 from .field_drawer import draw_element
-from .panel_helpers import find_asset_root, panel_services
+from .panel_helpers import draw_operator, find_asset_root, panel_services
 
 log = logging.getLogger(__name__)
 
@@ -35,7 +36,7 @@ def element_summary(element: SubNode) -> str:
     """``"Type n  start-end ms  -> target"`` of one track element."""
     kind = node_int(element, "Type")
     start, end = node_int(element, "StartTime"), node_int(element, "EndTime")
-    parts = [f"Type {kind}" if kind is not None else "Element"]
+    parts = [TYPE_NAMES.get(kind, f"Type {kind}") if kind is not None else "Element"]
     if start is not None or end is not None:
         parts.append(f"{start if start is not None else '?'}-{end if end is not None else '?'}")
     target = target_name(element)
@@ -63,6 +64,15 @@ def draw_sequences(layout: Any, root: Any, context: Any) -> None:
     for sequence in sequence_nodes[:MAX_LISTED]:
         header, body = layout.panel(f"anno_seq_{root.name}_{sequence.index}", default_closed=True)
         header.label(text=sequence_summary(nodes, sequence, sequences))
+        shown = str(root.anno.asset.active_sequence_uid) == str(sequence.data.uid)
+        draw_operator(
+            header,
+            "anno.show_sequence",
+            text="",
+            icon="PAUSE" if shown else "PLAY",
+            depress=shown,
+            uid="" if shown else str(sequence.data.uid),
+        )
         if body is None:
             continue
         try:

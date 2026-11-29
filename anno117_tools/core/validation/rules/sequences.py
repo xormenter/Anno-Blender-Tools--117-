@@ -1,0 +1,185 @@
+"""Sequence checks: animation references, duplicate ids and condition bits that nothing sets or uses."""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+
+from ...domain.element import Element, ElementRef
+from ...game_data.condition_catalog import ConditionCatalog
+from ...sequences.track_element import ANIMATION, STATE, field_int
+from ..issue import Issue, Severity
+from ..validation_target import ValidationTarget
+
+_CATALOG = ConditionCatalog.fallback()
+_COMMON_MASK = sum(1 << bit for bit, name in _CATALOG.items() if name.startswith("Common"))
+
+
+def _main(target: ValidationTarget) -> Element | None:
+    configs = target.asset.graphics.root.items("Config")
+    return configs[0] if configs else None
+
+
+def _seq_name(sequence: Element) -> str:
+    value = sequence.value("SequenceID")
+    return f"Sequence {_int(sequence, 'SequenceID')}" if value is not None else "Sequence (no id)"
+
+
+def _track_elements(sequence: Element) -> Iterable[Element]:
+    for track in sequence.items("Track"):
+        yield from track.items("TrackElement")
+
+
+def _int(element: Element, key: str, default: int = 0) -> int:
+    value = element.value(key)
+    return field_int({key: value}, key, default)
+
+
+def _resolve_model(models: tuple[Element, ...], ref: object) -> Element | None:
+    if not isinstance(ref, ElementRef):
+        return None
+    if ref.target_uid is not None:
+        return next((m for m in models if m.uid == ref.target_uid and m.spec == "MODEL"), None)
+    index = ref.unresolved_index
+    if index is not None and 0 <= index < len(models) and models[index].spec == "MODEL":
+        return models[index]
+    return None
+
+
+class BadAnimationRefRule:
+    """``seq.bad_animation_ref``: an animation element names a missing model or animation."""
+
+    code_prefix = "seq"
+
+    def check(self, target: ValidationTarget) -> Iterable[Issue]:
+        """Yield one error per animation element that points nowhere."""
+        main = _main(target)
+        if main is None:
+            return
+        path = str(target.asset.data_path)
+        models = main.items("Models")
+        for sequence in main.items("Sequences"):
+            for element in _track_elements(sequence):
+                if _int(element, "Type", -1) != ANIMATION:
+                    continue
+                model = _resolve_model(models, element.value("ModelID"))
+                where = f"{_seq_name(sequence)}, {_int(element, 'StartTime')}-{_int(element, 'EndTime')} ms"
+                if model is None:
+                    message = f"{where}: the animation's model does not exist."
+                else:
+                    animation = _int(element, "AnimationID", -1)
+                    if 0 <= animation < len(model.items("Animations")):
+                        continue
+                    message = f"{where}: animation {animation} does not exist on the model."
+                yield Issue(Severity.ERROR, "seq.bad_animation_ref", message, element_uid=element.uid, path=path)
+
+
+class DuplicateSequenceIdRule:
+    """``seq.duplicate_id``: two sequences of one asset share a SequenceID."""
+
+    code_prefix = "seq"
+
+    def check(self, target: ValidationTarget) -> Iterable[Issue]:
+        """Yield one warning per repeated SequenceID."""
+        main = _main(target)
+        if main is None:
+            return
+        path = str(target.asset.data_path)
+        seen: set[int] = set()
+        for sequence in main.items("Sequences"):
+            if sequence.value("SequenceID") is None:
+                continue
+            value = _int(sequence, "SequenceID")
+            if value in seen:
+                yield Issue(
+                    Severity.WARNING,
+                    "seq.duplicate_id",
+                    f"SequenceID {value} is used by more than one sequence.",
+                    element_uid=sequence.uid,
+                    path=path,
+                )
+            seen.add(value)
+
+
+def _bits_set(main: Element) -> int:
+    mask = 0
+    for sequence in main.items("Sequences"):
+        for element in _track_elements(sequence):
+            if _int(element, "Type", -1) == STATE:
+                mask |= _int(element, "Condition") & 0xFFFFFFFF
+    return mask
+
+
+def _transformers(main: Element) -> Iterable[Element]:
+    pending = [main]
+    while pending:
+        current = pending.pop()
+        yield from current.items("Transformer")
+        for child_list in current.lists:
+            pending.extend(child_list.items)
+
+
+def _names(mask: int) -> str:
+    return ", ".join(name for _bit, name in _CATALOG.bits(mask))
+
+
+class CondNeverSetRule:
+    """``cond.never_set``: a transformer waits for a Common bit that no sequence sets."""
+
+    code_prefix = "cond"
+
+    def check(self, target: ValidationTarget) -> Iterable[Issue]:
+        """Yield one warning per transformer using Common bits no sequence sets."""
+        main = _main(target)
+        if main is None:
+            return
+        set_mask = _bits_set(main)
+        if not set_mask:
+            return
+        path = str(target.asset.data_path)
+        for transformer in _transformers(main):
+            missing = _int(transformer, "Conditions") & 0xFFFFFFFF & _COMMON_MASK & ~set_mask
+            if missing:
+                yield Issue(
+                    Severity.WARNING,
+                    "cond.never_set",
+                    f"Transformer uses {_names(missing)}, which no sequence sets.",
+                    element_uid=transformer.uid,
+                    path=path,
+                )
+
+
+class CondSetUnusedRule:
+    """``cond.set_unused``: a sequence sets a bit that no transformer uses."""
+
+    code_prefix = "cond"
+
+    def check(self, target: ValidationTarget) -> Iterable[Issue]:
+        """Yield one info per state element whose bits no transformer uses."""
+        main = _main(target)
+        if main is None:
+            return
+        used = 0
+        for transformer in _transformers(main):
+            used |= _int(transformer, "Conditions") & 0xFFFFFFFF
+        path = str(target.asset.data_path)
+        for sequence in main.items("Sequences"):
+            for element in _track_elements(sequence):
+                if _int(element, "Type", -1) != STATE:
+                    continue
+                unused = _int(element, "Condition") & 0xFFFFFFFF & ~used
+                if unused:
+                    yield Issue(
+                        Severity.INFO,
+                        "cond.set_unused",
+                        f"{_seq_name(sequence)} sets {_names(unused)}, which no transformer uses.",
+                        element_uid=element.uid,
+                        path=path,
+                    )
+
+
+RULES: tuple[BadAnimationRefRule | DuplicateSequenceIdRule | CondNeverSetRule | CondSetUnusedRule, ...] = (
+    BadAnimationRefRule(),
+    DuplicateSequenceIdRule(),
+    CondNeverSetRule(),
+    CondSetUnusedRule(),
+)

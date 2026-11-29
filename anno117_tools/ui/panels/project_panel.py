@@ -51,6 +51,9 @@ class ANNO_PT_project(bpy.types.Panel):
             row.prop(context.scene.anno_project, "light_preview_mode", text="Lights")
             if context.scene.anno_project.light_preview_mode == "TIME":
                 row.prop(context.scene.anno_project, "light_preview_t", text="t", slider=True)
+            row = layout.row(align=True)
+            row.prop(context.scene.anno_project, "player_color", text="Player")
+            row.prop(context.scene.anno_project, "night_preview", text="Night", toggle=True)
         except Exception:
             log.exception("project panel failed to draw")
             layout.label(text="Project panel failed, see the log", icon="ERROR")
