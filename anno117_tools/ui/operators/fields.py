@@ -222,6 +222,11 @@ class ANNO_OT_set_enum_field(bpy.types.Operator):
                 self.value = current
         return set(context.window_manager.invoke_props_dialog(self))
 
+    def draw(self, context: bpy.types.Context) -> None:
+        # key and sub_index are internal routing: show the field name and the choice only
+        self.layout.use_property_split = True
+        self.layout.prop(self, "value", text=self.key)
+
     def execute(self, context: bpy.types.Context) -> set[str]:
         try:
             found = _target(context, self.sub_index, self.key)

@@ -48,7 +48,11 @@ def _flag(fields: Any, key: str) -> int | None:
 
 def _material_flag(obj: bpy.types.Object, face_index: int, depsgraph: Any) -> int | None:
     try:
-        mesh = obj.evaluated_get(depsgraph).data
+        # a linked (instanced) source object may not be evaluable on its own: fall back to its mesh data
+        try:
+            mesh = obj.evaluated_get(depsgraph).data
+        except (ValueError, RuntimeError):
+            mesh = obj.data
         slot = int(mesh.polygons[face_index].material_index)
         mat = obj.material_slots[slot].material
     except (IndexError, AttributeError, RuntimeError):
@@ -70,6 +74,12 @@ def _part_flag(obj: bpy.types.Object) -> int | None:
     return None
 
 
+def _is_ground(obj: bpy.types.Object, root: bpy.types.Object) -> bool:
+    """A mesh of ``root`` or of a linked sub-file: ``ray_cast`` reports an instanced collection's source object, which
+    sits in the cache library and has no parent chain to ``root``."""
+    return find_asset_root(obj) == root or obj.library is not None
+
+
 def ground_below(
     context: bpy.types.Context, depsgraph: Any, root: bpy.types.Object, origin: Vector
 ) -> GroundHit | None:
@@ -79,7 +89,7 @@ def ground_below(
         hit, location, _normal, index, obj, _matrix = context.scene.ray_cast(depsgraph, pos, _DOWN)
         if not hit:
             return None
-        if obj.type == "MESH" and find_asset_root(obj) == root and str(obj.anno.kind) not in _SKIP_KINDS:
+        if obj.type == "MESH" and _is_ground(obj, root) and str(obj.anno.kind) not in _SKIP_KINDS:
             adapts = surface_adapts(_material_flag(obj, index, depsgraph), _part_flag(obj))
             return GroundHit(float(location.z), adapts)
         pos = location + _DOWN * 1e-4

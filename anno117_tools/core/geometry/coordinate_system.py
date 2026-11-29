@@ -5,7 +5,6 @@ See ``README.md`` in this folder for the derivation.
 
 from __future__ import annotations
 
-import math
 
 import numpy as np
 import numpy.typing as npt
@@ -110,16 +109,3 @@ def rotation_to_anno(q: Quat) -> Quat:
     """Inverse of ``rotation_to_blender`` (the same mapping, M is an involution)."""
     x, y, z, w = q
     return (-x, -z, -y, w)
-
-
-def euler_y_degrees_to_blender_z(yaw_deg: float) -> float:
-    """Anno dummy ``RotationY`` (degrees, about Anno +Y) -> Blender Z rotation in radians.
-
-    Since ``M R_y(t) M^-1 = R_z(-t)``, the sign flips: ``rz = -radians(yaw)``.
-    """
-    return -math.radians(yaw_deg)
-
-
-def blender_z_to_euler_y_degrees(rz: float) -> float:
-    """Inverse of ``euler_y_degrees_to_blender_z``."""
-    return -math.degrees(rz)

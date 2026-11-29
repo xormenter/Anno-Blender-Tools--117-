@@ -44,11 +44,9 @@ def test_matrix_components() -> None:
 def test_yaw_sign() -> None:
     # 90 deg about Anno +Y == -90 deg about Blender +Z
     b = cs.transform_to_blender_matrix(Transform(rotation=(0, H, 0, H)))
-    rz = cs.euler_y_degrees_to_blender_z(90.0)
-    assert math.isclose(rz, -math.pi / 2)
+    rz = -math.pi / 2
     c, s = math.cos(rz), math.sin(rz)
     assert np.allclose(b[:3, :3], [[c, -s, 0], [s, c, 0], [0, 0, 1]])
-    assert math.isclose(cs.blender_z_to_euler_y_degrees(rz), 90.0)
     qb = cs.rotation_to_blender((0, H, 0, H))
     assert quat_equal(qb, (0, 0, -H, H))
     assert np.allclose(quat_to_matrix(qb), b[:3, :3])

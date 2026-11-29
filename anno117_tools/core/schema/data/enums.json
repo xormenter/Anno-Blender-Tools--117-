@@ -14,18 +14,18 @@
    ],
    [
     2,
-    "Mode 2",
-    "observed 257 times"
+    "Unknown (2)",
+    "meaning unknown; observed 257 times"
    ],
    [
     3,
-    "Keep on ground",
-    "height above the object's, never below the ground"
+    "Keep on ground (3)",
+    "height above the object's, never below the ground; common on stairs and walking units, exact meaning unconfirmed"
    ],
    [
     4,
-    "Mode 4",
-    "observed twice"
+    "Unknown (4)",
+    "meaning unknown; observed twice"
    ]
   ],
   "FcStepType": [

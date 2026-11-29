@@ -1,6 +1,6 @@
 """Front/up marker of every feedback dummy: a long arrow where the feedback unit looks, a short stub for up.
 
-The front is the dummy's local -X (``DUMMY_FRONT_LOCAL``, Blender axes); a ring at the dummy's height shows the ground
+The front is the dummy's local +X (``DUMMY_FRONT_LOCAL``, Blender axes); a ring at the dummy's height shows the ground
 plane and its colour the height adaptation (green adapts, orange fixed, blue other). The draw handle is kept in
 ``bpy.app.driver_namespace`` so a second ``register_extra`` replaces the first one.
 """
@@ -22,11 +22,11 @@ from .overlay_settings import overlay_enabled
 log = logging.getLogger(__name__)
 
 REGISTER_PRIORITY = 60
-DUMMY_FRONT_LOCAL = (-1.0, 0.0, 0.0)
-ARROW_LENGTH = 0.6
-UP_LENGTH = 0.3
+DUMMY_FRONT_LOCAL = (1.0, 0.0, 0.0)
+ARROW_LENGTH = 0.15
+UP_LENGTH = 0.08
 RING_SEGMENTS = 24
-RING_RADIUS = 0.25
+RING_RADIUS = 0.05  # 0.1 m diameter
 LINE_WIDTH = 2.0
 ACTIVE_ALPHA = 1.0
 IDLE_ALPHA = 0.55
@@ -89,7 +89,7 @@ def draw_markers() -> None:
         active = context.active_object
         shader = gpu.shader.from_builtin("POLYLINE_UNIFORM_COLOR")
         gpu.state.blend_set("ALPHA")
-        gpu.state.depth_test_set("NONE")
+        gpu.state.depth_test_set("LESS_EQUAL")
         shader.bind()
         shader.uniform_float("viewportSize", gpu.state.viewport_get()[2:])
         shader.uniform_float("lineWidth", LINE_WIDTH)

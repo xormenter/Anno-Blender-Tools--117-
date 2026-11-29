@@ -56,7 +56,11 @@ def orientation_for(yaw: float) -> tuple[float, float, float, float]:
 
 
 class DummyMapper:
-    """RotationY (radians, about Anno +Y) drives the Blender Z rotation; Orientation follows it on change."""
+    """RotationY (radians) drives the Blender Z rotation; Orientation follows it on change.
+
+    Measured on the vanilla walking paths: a dummy faces ``(cos t, sin t)`` in Anno (x, z), i.e. Blender local +X turned
+    by ``+t`` about Z (the stored quaternion is ``R_y(-t)``).
+    """
 
     kind: str = kinds.DUMMY
     spec_names: tuple[str, ...] = ("FC_Dummy",)
@@ -77,7 +81,7 @@ class DummyMapper:
         root = asset_root_of(parent)
         pos = positions_to_blender(np.array([_position_of(element)]))[0]
         local = Matrix.Translation((float(pos[0]), float(pos[1]), float(pos[2]))) @ Matrix.Rotation(
-            -_yaw_of(element), 4, "Z"
+            _yaw_of(element), 4, "Z"
         )
         obj.matrix_world = root.matrix_world @ local
         ctx.objects_by_uid[element.uid] = obj
@@ -92,7 +96,7 @@ class DummyMapper:
         old_pos = _position_of(element)
         if any(abs(a - b) > _POS_TOL for a, b in zip(new_pos, old_pos, strict=True)):
             element = element.with_field(FieldValue("Position", new_pos))
-        new_yaw = -float(local.to_euler("XYZ").z)
+        new_yaw = float(local.to_euler("XYZ").z)
         if _angle_diff(new_yaw, _yaw_of(element)) > _ANGLE_TOL:
             element = element.with_field(FieldValue("RotationY", _f32(new_yaw)))
             if element.field("Orientation") is not None:

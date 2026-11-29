@@ -244,11 +244,19 @@ def test_preview_failure_is_isolated(ctx: BuildContext, monkeypatch: pytest.Monk
 
 
 def _group_node(mat: bpy.types.Material) -> bpy.types.Node:
-    return next(n for n in mat.node_tree.nodes if n.bl_idname == "ShaderNodeGroup" and n.node_tree.name.startswith("AnnoPreview_"))
+    return next(
+        n
+        for n in mat.node_tree.nodes
+        if n.bl_idname == "ShaderNodeGroup" and n.node_tree.name.startswith("AnnoPreview_")
+    )
 
 
 def _uv_node(mat: bpy.types.Material) -> bpy.types.Node:
-    return next(n for n in mat.node_tree.nodes if n.bl_idname == "ShaderNodeGroup" and n.node_tree.name.startswith("AnnoUVTransform_"))
+    return next(
+        n
+        for n in mat.node_tree.nodes
+        if n.bl_idname == "ShaderNodeGroup" and n.node_tree.name.startswith("AnnoUVTransform_")
+    )
 
 
 def test_uv_inputs_identity_by_default_and_textures_use_uv_group(ctx: BuildContext) -> None:
