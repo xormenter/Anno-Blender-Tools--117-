@@ -36,6 +36,19 @@ def valid_new_path(text: str) -> DataPath | None:
     return DataPath.of(cleaned)
 
 
+def generated_copy_path(source: DataPath) -> DataPath:
+    """``<source folder>/<stem>_copy[N].cfg``, not used by any asset root in the file."""
+    used = {str(o.anno.asset.data_path).lower() for o in bpy.data.objects if o.anno.kind == kinds.ASSET}
+    folder, _, name = source.text.rpartition("/")
+    stem = name[: -len(".cfg")] if name.lower().endswith(".cfg") else name
+    n = 1
+    while True:
+        text = f"{folder}/{stem}_copy{'' if n == 1 else n}.cfg"
+        if text.lower() not in used:
+            return DataPath.of(text)
+        n += 1
+
+
 def retarget_file(obj: bpy.types.Object, new_path: DataPath) -> bool:
     """Point the ``FileName`` field of a FILE object to ``new_path`` (drops its text override)."""
     for item in obj.anno.element.fields:
@@ -115,11 +128,7 @@ class ANNO_OT_edit_subfile_copy(bpy.types.Operator):
         return _active_file(context) is not None
 
     def invoke(self, context: bpy.types.Context, event: bpy.types.Event) -> set[str]:
-        obj = _active_file(context)
-        source = None if obj is None else file_data_path(obj)
-        if source is not None and not getattr(self, "new_path", ""):
-            self.new_path = source.text  # type: ignore[attr-defined]
-        return context.window_manager.invoke_props_dialog(self)  # type: ignore[no-any-return]
+        return self.execute(context)  # no dialog: the path is generated unless ``new_path`` was passed
 
     def execute(self, context: bpy.types.Context) -> set[str]:
         try:
@@ -128,7 +137,8 @@ class ANNO_OT_edit_subfile_copy(bpy.types.Operator):
             if obj is None or source is None:
                 self.report({"ERROR"}, "Select a FILE object")
                 return {"CANCELLED"}
-            target = valid_new_path(str(getattr(self, "new_path", "")))
+            typed = str(getattr(self, "new_path", "")).strip()
+            target = valid_new_path(typed) if typed else generated_copy_path(source)
             if target is None:
                 self.report({"ERROR"}, "Enter a data path like data/mymod/graphics/name.cfg")
                 return {"CANCELLED"}

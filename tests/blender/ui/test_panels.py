@@ -217,7 +217,7 @@ def test_element_panel_every_kind(scene_objects: dict[str, Any]) -> None:
     model = scene_objects[kinds.MODEL]
     model.anno.transform_index = 0
     ANNO_PT_element.draw(panel, _ctx(model))
-    assert any("drives object" in t for t in panel.layout.texts())
+    assert any("(active)" in t for t in panel.layout.texts())
     assert panel.layout.names("template_list")[0][0] == "ANNO_UL_lods"
     assert transformer_indices(model.anno.element) == [0]
 

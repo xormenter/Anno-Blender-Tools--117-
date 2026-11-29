@@ -42,10 +42,17 @@ def graph_keys(data: Any) -> list[tuple[float, Rgba]]:
 
 
 def light_rgb(data: Any, mode: str, t: float) -> tuple[float, float, float]:
-    """Diffuse if present, else the ColorGraph (lowest key in DEFAULT mode, ``t`` in TIME mode), else white."""
-    colour = _rgba(get_vector(data.fields, "Diffuse"))
-    if colour is None:
-        colour = sample_color_graph(graph_keys(data), t if mode == MODE_TIME else None)
+    """TIME mode: the ColorGraph at ``t`` when it has keys. Otherwise Diffuse, else the lowest ColorGraph key, else white.
+
+    Diffuse is a required field of every LIGHT, so in TIME mode it must not win over the graph.
+    """
+    keys = graph_keys(data)
+    if mode == MODE_TIME and keys:
+        colour = sample_color_graph(keys, t)
+    else:
+        colour = _rgba(get_vector(data.fields, "Diffuse"))
+        if colour is None:
+            colour = sample_color_graph(keys, None)
     if colour is None:
         return (1.0, 1.0, 1.0)
     return (colour[0], colour[1], colour[2])

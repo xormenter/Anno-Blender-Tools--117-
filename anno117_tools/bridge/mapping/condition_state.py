@@ -72,6 +72,17 @@ def bound_position(data: Any, active: int) -> int:
     return found
 
 
+def winners(data: Any, active: int) -> dict[str, int]:
+    """Per transformer type, the position of the last entry matching ``active``: each type applies on its own, so
+    an ORIENTATION, an animation and a colour transformer can all be active at once. VISIBILITY entries are left
+    out, as every one of them counts (``visible``)."""
+    found: dict[str, int] = {}
+    for position, sub in enumerate(transformer_subs(data)):
+        if sub.spec != VISIBILITY and matches(str(sub.spec), conditions_of(sub), active):
+            found[str(sub.spec)] = position
+    return found
+
+
 def visible(data: Any, active: int) -> bool:
     return all(matches(VISIBILITY, conditions_of(s), active) for s in transformer_subs(data) if s.spec == VISIBILITY)
 
@@ -302,16 +313,6 @@ def add_state_orientation(obj: Any, active: int) -> int:
         data.order = "|".join([*order, TRANSFORMER_LIST])
     obj.anno.transform_index = len(transformer_subs(data)) - 1
     return int(obj.anno.transform_index)
-
-
-def needs_prompt(obj: Any) -> bool:
-    """A move under a non-zero state that would change the base pose (Conditions 0) or create a new ORIENTATION."""
-    active = active_of(obj)
-    if active == 0 or (unsigned(obj.anno.prompted_conditions) == active and obj.anno.prompted_conditions_set):
-        return False
-    subs = transformer_subs(obj.anno.element)
-    index = int(obj.anno.transform_index)
-    return not 0 <= index < len(subs) or conditions_of(subs[index]) == 0
 
 
 def sub_index_of(item: Any) -> int:

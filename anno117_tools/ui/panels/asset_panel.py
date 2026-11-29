@@ -20,55 +20,53 @@ def _names(conditions: Any, mask: int) -> str:
     return " + ".join(name for _bit, name in conditions.bits(mask)) or "base"
 
 
+def _bit_grid(layout: Any, conditions: Any, active: int, bits: list[int], columns: int) -> None:
+    grid = layout.grid_flow(row_major=True, columns=columns, even_columns=True, align=True)
+    for bit in bits:
+        draw_operator(
+            grid,
+            "anno.toggle_active_condition_bit",
+            text=conditions.name(bit),
+            depress=bool((active >> bit) & 1),
+            bit=bit,
+        )
+
+
 def draw_condition_state(layout: Any, root: Any, conditions: Any) -> None:
-    """The asset's viewport condition state: presets from its sequences and transformers, bit toggles."""
+    """The asset's viewport condition state: the states its elements use, then single bits."""
     active = unsigned(root.anno.asset.active_conditions)
     header, body = layout.panel(f"anno_condition_state_{root.name}", default_closed=active == 0)
     header.label(text=f"Condition state: {_names(conditions, active)}", icon="MODIFIER")
     if body is None:
         return
     sequences, transformers = known_states(root)
-    row = body.row(align=True)
-    draw_operator(row, "anno.reset_condition_view", text="Base", icon="LOOP_BACK")
-    draw_operator(row, "anno.apply_condition_state", text="Re-apply", icon="FILE_REFRESH")
-    for title, masks in (("Sequence states", sequences), ("Used by transformers", transformers)):
-        if not masks:
-            continue
-        body.label(text=title)
-        column = body.column(align=True)
-        for mask in masks:
-            draw_operator(
-                column,
-                "anno.set_active_conditions",
-                text=_names(conditions, mask),
-                icon="RADIOBUT_ON" if mask == active else "RADIOBUT_OFF",
-                value=str(mask),
-            )
-    used = 0
-    for mask in (*sequences, *transformers, active):
-        used |= mask
-    sub_header, bits = body.panel(f"anno_condition_bits_{root.name}", default_closed=True)
-    sub_header.label(text="Bits")
-    if bits is None:
-        return
-    column = bits.column(align=True)
-    for bit, name in conditions.items():
-        if not (used >> bit) & 1:
-            continue
+    states = sorted({*sequences, *transformers})
+    column = body.column(align=True)
+    draw_operator(column, "anno.reset_condition_view", text="Base (nothing hidden)", depress=active == 0)
+    for mask in states:
+        icon = "ACTION" if mask in sequences else "OBJECT_ORIGIN"
         draw_operator(
             column,
-            "anno.toggle_active_condition_bit",
-            text=name,
-            icon="CHECKBOX_HLT" if (active >> bit) & 1 else "CHECKBOX_DEHLT",
-            bit=bit,
+            "anno.set_active_conditions",
+            text=_names(conditions, mask),
+            icon=icon,
+            depress=mask == active,
+            value=str(mask),
         )
-    other, rest = bits.panel(f"anno_condition_all_bits_{root.name}", default_closed=True)
-    other.label(text="Other bits")
+    if not states:
+        body.label(text="No element of this asset depends on a condition", icon="INFO")
+    used = 0
+    for mask in (*states, active):
+        used |= mask
+    used_bits = [bit for bit, _name in conditions.items() if (used >> bit) & 1]
+    if used_bits:
+        body.label(text="Combine bits:")
+        _bit_grid(body, conditions, active, used_bits, 2)
+    other, rest = body.panel(f"anno_condition_all_bits_{root.name}", default_closed=True)
+    other.label(text="All other bits")
     if rest is not None:
-        flow = rest.column(align=True)
-        for bit, name in conditions.items():
-            if not (used >> bit) & 1:
-                draw_operator(flow, "anno.toggle_active_condition_bit", text=name, icon="CHECKBOX_DEHLT", bit=bit)
+        _bit_grid(rest, conditions, active, [b for b, _n in conditions.items() if not (used >> b) & 1], 2)
+    draw_operator(body, "anno.apply_condition_state", text="Re-apply state", icon="FILE_REFRESH")
 
 
 class ANNO_PT_asset(bpy.types.Panel):

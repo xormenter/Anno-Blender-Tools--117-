@@ -1,4 +1,4 @@
-"""Operators of the asset's condition state (09 §4, design note 15): set/toggle the state, pose choice, info."""
+"""Operators of the asset's condition state (09 §4, design note 15): set/toggle the state, add a transform, info."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import logging
 from typing import Any
 
 import bpy
-from bpy.props import EnumProperty, IntProperty, StringProperty
+from bpy.props import IntProperty, StringProperty
 
 from ...bridge.mapping.condition_state import (
     active_of,
@@ -15,7 +15,6 @@ from ...bridge.mapping.condition_state import (
     asset_root,
     reset_visibility,
     signed,
-    sync_from_object,
     unsigned,
 )
 
@@ -96,7 +95,7 @@ class ANNO_OT_reset_condition_view(bpy.types.Operator):
 
 class ANNO_OT_create_state_orientation(bpy.types.Operator):
     bl_idname = "anno.create_state_orientation"
-    bl_label = "Add Pose for This State"
+    bl_label = "Add Transform for This State"
     bl_description = (
         "Add an ORIENTATION_TRANSFORM whose Conditions are the active state, holding the object's current "
         "transform. It comes last in the Transformer list, so it wins in this state"
@@ -124,52 +123,7 @@ class ANNO_OT_create_state_orientation(bpy.types.Operator):
             return {"FINISHED"}
         except Exception:
             log.exception("create_state_orientation failed")
-            self.report({"ERROR"}, "Could not add the pose (see log)")
-            return {"CANCELLED"}
-
-
-_CHOICES = (
-    ("STATE", "Add a pose for this state", "New ORIENTATION with the active state's Conditions; the base stays"),
-    ("BASE", "Edit the base pose", "Change the Conditions 0 ORIENTATION, which applies in every state"),
-)
-
-
-class ANNO_OT_condition_pose_choice(bpy.types.Operator):
-    bl_idname = "anno.condition_pose_choice"
-    bl_label = "Moved in a Condition State"
-    bl_description = "Choose where a move made in a condition state is written"
-    bl_options = {"REGISTER", "UNDO", "INTERNAL"}  # noqa: RUF012
-
-    object_name: StringProperty(name="Object", default="")
-    choice: EnumProperty(name="Write the move to", items=_CHOICES, default="STATE")
-
-    def invoke(self, context: bpy.types.Context, event: Any) -> set[str]:
-        return context.window_manager.invoke_props_dialog(self, width=420)  # type: ignore[no-any-return]
-
-    def draw(self, context: bpy.types.Context) -> None:
-        obj = bpy.data.objects.get(self.object_name)
-        layout = self.layout
-        name = obj.name if obj is not None else self.object_name
-        layout.label(text=f"{name} has no pose of its own for the active condition state.")
-        layout.label(text="Its base pose (Conditions 0) applies in every state.")
-        layout.prop(self, "choice", expand=True)
-
-    def execute(self, context: bpy.types.Context) -> set[str]:
-        try:
-            obj = bpy.data.objects.get(self.object_name)
-            if obj is None:
-                return {"CANCELLED"}
-            active = active_of(obj)
-            obj.anno.prompted_conditions = signed(active)
-            obj.anno.prompted_conditions_set = True
-            if self.choice == "STATE":
-                add_state_orientation(obj, active)
-            else:
-                sync_from_object(obj)
-            return {"FINISHED"}
-        except Exception:
-            log.exception("condition_pose_choice failed")
-            self.report({"ERROR"}, "Could not write the move (see log)")
+            self.report({"ERROR"}, "Could not add the transform (see log)")
             return {"CANCELLED"}
 
 
@@ -213,7 +167,6 @@ BPY_CLASSES = (
     ANNO_OT_toggle_active_condition_bit,
     ANNO_OT_reset_condition_view,
     ANNO_OT_create_state_orientation,
-    ANNO_OT_condition_pose_choice,
     ANNO_OT_condition_info,
     ANNO_OT_apply_condition_state,
 )

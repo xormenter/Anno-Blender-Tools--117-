@@ -99,11 +99,13 @@ def has_operator(idname: str) -> bool:
     return hasattr(bpy.types, f"{prefix.upper()}_OT_{name}")
 
 
-def draw_operator(layout: UILayout, idname: str, *, text: str = "", icon: str = "NONE", **props: Any) -> bool:
+def draw_operator(
+    layout: UILayout, idname: str, *, text: str = "", icon: str = "NONE", depress: bool = False, **props: Any
+) -> bool:
     """Draw a button for ``idname`` with operator properties ``props``; nothing when it does not exist."""
     if not has_operator(idname):
         return False
-    op = layout.operator(idname, text=text, icon=icon)
+    op = layout.operator(idname, text=text, icon=icon, depress=depress)
     for key, value in props.items():
         try:
             setattr(op, key, value)
@@ -122,20 +124,25 @@ def draw_condition_bits(
         return
     column.prop(item, "int_value", text=label)
     names = [name for _bit, name in conditions.bits(int(item.int_value) & _UNSIGNED_MASK)]
-    column.label(text=", ".join(names) if names else "(no condition bit set)", icon="DOT")
-    if has_operator("anno.toggle_condition_bit"):
-        value = int(item.int_value) & _UNSIGNED_MASK
-        flow = column.column(align=True)
-        for bit, name in conditions.items():
-            draw_operator(
-                flow,
-                "anno.toggle_condition_bit",
-                text=name,
-                icon="CHECKBOX_HLT" if (value >> bit) & 1 else "CHECKBOX_DEHLT",
-                key=str(item.name),
-                sub_index=sub_index,
-                bit=bit,
-            )
+    column.label(text=", ".join(names) if names else "(no condition bit set, always applies)", icon="DOT")
+    if not has_operator("anno.toggle_condition_bit"):
+        return
+    value = int(item.int_value) & _UNSIGNED_MASK
+    header, body = layout.panel(f"anno_bits_{item.as_pointer()}", default_closed=True)
+    header.label(text="Edit bits")
+    if body is None:
+        return
+    grid = body.grid_flow(row_major=True, columns=2, even_columns=True, align=True)
+    for bit, name in conditions.items():
+        draw_operator(
+            grid,
+            "anno.toggle_condition_bit",
+            text=name,
+            depress=bool((value >> bit) & 1),
+            key=str(item.name),
+            sub_index=sub_index,
+            bit=bit,
+        )
 
 
 MATCH_ICON = "STRIP_COLOR_04"  # green
@@ -157,10 +164,14 @@ def condition_tip(spec: str, mask: int, active: int, conditions: ConditionCatalo
         rule = "none of its bits is on" if spec == VISIBILITY else "not all of its bits are on"
         head = f"Grey: does not match the active condition state, {rule}."
     tail = ""
-    if drives is True:
+    if drives is True and spec == "ORIENTATION_TRANSFORM":
         tail = " It is the last matching ORIENTATION, so it places the object; moves are written into it."
-    elif drives is False and spec == "ORIENTATION_TRANSFORM" and matches(spec, mask, active):
-        tail = " A later ORIENTATION in the list also matches and wins."
+    elif drives is True:
+        tail = f" It is the last matching {spec}, so it is the active one of its type."
+    elif drives is False and matches(spec, mask, active):
+        tail = f" A later {spec} in the list also matches and wins."
+    if spec != VISIBILITY:
+        tail += "\nEach transformer type applies on its own, so one of every type can be active at once."
     return f"{head}{tail}\nThis entry: {names}.\nActive state (Asset panel): {state}."
 
 

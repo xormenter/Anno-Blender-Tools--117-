@@ -8,7 +8,7 @@ from typing import Any
 import bpy
 
 from ...bridge import kinds
-from ...bridge.mapping.condition_state import active_of, conditions_of
+from ...bridge.mapping.condition_state import VISIBILITY, active_of, conditions_of, winners
 from .field_drawer import draw_element, draw_sub_elements
 from .panel_helpers import active_element_object, draw_condition_match, draw_operator, panel_services
 
@@ -30,17 +30,17 @@ def draw_transformers(layout: Any, obj: Any, conditions: Any) -> None:
         return
     box = layout.box()
     box.label(text="Transformers")
-    driving = int(obj.anno.transform_index)
     active = active_of(obj)
+    active_positions = set(winners(obj.anno.element, active).values())
     for position, index in enumerate(indices):
         sub = obj.anno.element.sub_elements[index]
         mask = conditions_of(sub)
         names = ", ".join(name for _bit, name in conditions.bits(mask)) if mask else "always"
-        text = f"{position}: {sub.spec}  [{names}]" + ("  (drives object)" if position == driving else "")
-        drives = position == driving if sub.spec == "ORIENTATION_TRANSFORM" else None
+        text = f"{position}: {sub.spec}  [{names}]" + ("  (active)" if position in active_positions else "")
+        drives = position in active_positions if sub.spec != VISIBILITY else None
         draw_condition_match(box, str(sub.spec), mask, active, conditions, text=text, drives=drives)
     if active:
-        draw_operator(box, "anno.create_state_orientation", text="Add pose for this state", icon="ADD")
+        draw_operator(box, "anno.create_state_orientation", text="Add transform for this state", icon="ADD")
 
 
 def draw_lods(layout: Any, obj: Any) -> None:

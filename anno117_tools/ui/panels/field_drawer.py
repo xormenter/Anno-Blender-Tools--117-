@@ -7,7 +7,14 @@ from typing import TYPE_CHECKING, Any
 
 import bpy
 
-from ...bridge.mapping.condition_state import TRANSFORMER_LIST, active_of, conditions_of
+from ...bridge.mapping.condition_state import (
+    TRANSFORMER_LIST,
+    VISIBILITY,
+    active_of,
+    conditions_of,
+    transformer_subs,
+    winners,
+)
 from ...bridge.properties.field_access import find_field
 from ...core.game_data.condition_catalog import ConditionCatalog
 from ...core.infra.text_escape import unescape
@@ -162,6 +169,8 @@ def draw_sub_elements(
     subs = data.sub_elements
     owner = data.id_data
     active = active_of(owner) if isinstance(owner, bpy.types.Object) else 0
+    tops = [s.as_pointer() for s in transformer_subs(data)]
+    won = {tops[p] for p in winners(data, active).values()}
     children: dict[int, list[int]] = {}
     for index, sub in enumerate(subs):
         children.setdefault(int(sub.parent), []).append(index)
@@ -173,8 +182,10 @@ def draw_sub_elements(
                 continue
             header, body = parent_layout.panel(f"anno_sub_{data.uid}_{index}", default_closed=depth > 0)
             if sub.list_key == TRANSFORMER_LIST and conditions is not None and sub.fields.get(_CONDITIONS_KEY):
+                drives = None if sub.spec == VISIBILITY else sub.as_pointer() in won
+                text = f"{sub.list_key}: {sub.spec}" + ("  (active)" if drives else "")
                 draw_condition_match(
-                    header, str(sub.spec), conditions_of(sub), active, conditions, text=f"{sub.list_key}: {sub.spec}"
+                    header, str(sub.spec), conditions_of(sub), active, conditions, text=text, drives=drives
                 )
             else:
                 header.label(text=f"{sub.list_key}: {sub.spec}")
