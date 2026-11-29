@@ -1,0 +1,87 @@
+# Animations and sequences
+
+## Short version
+
+1. Select any object of an asset. Open the 3D viewport sidebar (**N**), tab **Anno Preview**.
+2. **Sequences** panel: click the **Play** icon on a sequence, then press **Space** in the viewport. The sequence's animations play and its condition bits switch parts on and off.
+3. To change a sequence: edit it in the same panel (**Add Track**, **Animation / Effect / State / Sound** buttons per track).
+4. To make a new animation: animate the model's armature in Blender, then **Animations** panel → **Add as Anno animation**. Point an Animation element of a sequence at it.
+5. Export as usual. New animations are written as `.rdm` files next to the asset.
+
+## Terms
+
+- **Sequence**: one named behaviour of an asset (idle, work, ...). It has tracks.
+- **Track element**: one entry on a track with a start and end time in milliseconds. Four types:
+  - **Animation**: plays a clip on a model.
+  - **Effect**: shows a particle object during its time span.
+  - **State**: sets condition bits (this is what shows or hides parts) during its time span.
+  - **Sound**: a sound event, shown as a timeline marker only.
+- **Clip**: an animation file (`.rdm`) listed under a model's *Animations*. It moves the model's bones.
+- **Action**: Blender's name for keyframed animation data. Clips are loaded as Actions.
+
+## Preview a sequence
+
+1. Select an object of the asset (the asset root or any part).
+2. **Sequences** panel. Click the **Play** icon in a sequence's row. The icon changes to **Pause**; click it again to stop.
+3. Press **Space** in the 3D viewport to play the timeline. The frame range is set to one cycle. Markers on the timeline show element starts and ends.
+4. Clips load on demand; a warning appears when an animation file is missing.
+
+Stopping the sequence returns to the condition bits you set yourself. **Show Base State** clears both.
+
+**Use on All Assets** shows the sequence with the same SequenceID on every asset in the scene.
+
+## Preview a single clip
+
+**Animations** panel (armature of a model selected): one row per clip.
+
+- **Play** icon: plays that clip on this model alone.
+- **Load all**: loads every clip of the asset's skinned models.
+- **Bind pose**: stops and resets the model.
+
+## Edit sequences
+
+All in the **Sequences** panel. Select the sequence in the list first.
+
+| To | Use |
+|---|---|
+| Add / duplicate / remove a sequence | the **+**, duplicate and **-** buttons beside the list |
+| Add a track | **Add Track** |
+| Add an element | **Animation**, **Effect**, **State** or **Sound** in the track's header |
+| Copy / delete an element | the duplicate and **X** buttons in its row |
+| Delete a track | **X** in the track header |
+
+Edit fields directly in the panel:
+
+- Sequence: `SequenceID`, `Speed`, `Looped`, effect flags.
+- Element: `StartTime` and `EndTime` (ms). Then by type:
+  - Animation: `ModelID` (pick the model object) and `AnimationID` (number of the clip in that model's Animations list; the row shows the clip file).
+  - Effect: `ParticleID` (pick the particle object).
+  - State: `Condition` (toggle the bits).
+  - Sound: `GUID`.
+
+Buttons rebuild the running preview. **If you edit a field by hand, click Refresh Preview.**
+
+## Create a new animation
+
+You do not need to know Blender animation in depth. Minimum steps:
+
+1. Select the **armature** of the model (the model must have a skeleton).
+2. Open the **Animation** workspace tab (top of the window) or switch the timeline to **Dope Sheet**.
+3. Select the armature, enter **Pose Mode** (Ctrl+Tab).
+4. At frame 1: select a bone, move/rotate it, press **I** (insert keyframe). Move to another frame, change the pose, press **I** again. Repeat until the motion is done. Bone names and hierarchy must stay unchanged.
+5. Back in **Object Mode**, in the **Anno Preview** sidebar, **Animations** panel: click **Add as Anno animation**. The armature's active Action becomes a new clip, `anim/<model>_<action>.rdm`, and appears in the clip list.
+6. To use it in a sequence: add or open an **Animation** element, set `ModelID` to this model and `AnimationID` to the new clip's number.
+
+The scene frame rate is not changed. Export samples at 15 keys per second.
+
+## Export
+
+Export the asset as usual. For every clip added with **Add as Anno animation**, an `.rdm` is written next to the asset's other files. If one fails to write, that asset's export is blocked and the error is reported.
+
+## Limits
+
+- Only clips added with **Add as Anno animation** are written. Clips that came from the game are never rewritten; to change one, create a new animation instead.
+- Clips move bones only. Moving a whole object does not create animation.
+- Linked sub-files cannot follow a sequence. Use **Make Real** to preview them.
+- Sampling uses a fixed 15 keys per second, not the original key times.
+- Open questions about game behaviour (`Speed`, `LoopCount`, effect restart flags) are listed in design note 14 §7.

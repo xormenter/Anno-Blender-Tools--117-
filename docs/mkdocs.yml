@@ -6,6 +6,7 @@ exclude_docs: |
 nav:
   - Home: index.md
   - Getting started: getting-started.md
+  - Animations and sequences: animations-and-sequences.md
   - Architecture: architecture.md
   - Contributing: contributing.md
   - Versioning: versioning.md

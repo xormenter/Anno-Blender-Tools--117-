@@ -7,6 +7,7 @@ from pathlib import Path
 
 PKG = Path(__file__).resolve().parents[2] / "anno117_tools"
 ALLOWED = {
+    "core/geometry/animation_writer.py",
     "core/geometry/rdm_mesh_reader.py",
     "core/geometry/rdm_mesh_writer.py",
     "core/geometry/vertex_format.py",

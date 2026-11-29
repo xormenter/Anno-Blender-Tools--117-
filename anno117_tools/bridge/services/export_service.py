@@ -176,6 +176,7 @@ class ExportService:
             if flags.get(path.suffix, True)
         ]
         planned += [_plan_mesh(export) for export in ctx.mesh_exports]
+        planned += [PlannedFile(a.data_path, a.data) for a in ctx.animation_exports]
         planned += texture_step.plan_textures(ctx)
         return planned
 

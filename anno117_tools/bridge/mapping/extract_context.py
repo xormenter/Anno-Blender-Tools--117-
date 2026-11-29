@@ -39,6 +39,14 @@ class MeshExport:
 
 
 @dataclass(slots=True)
+class AnimationExport:
+    """An animation rdm (already encoded) the export service must write."""
+
+    data_path: DataPath
+    data: bytes
+
+
+@dataclass(slots=True)
 class ImageExport:
     """An image the export service must write as dds."""
 
@@ -65,6 +73,7 @@ class ExtractContext:
         self.issues: list[Issue] = []
         self.mesh_exports: list[MeshExport] = []
         self.image_exports: list[ImageExport] = []
+        self.animation_exports: list[AnimationExport] = []
         # per mesh datablock (pointer): welded (arrays, vertex_format) of a changed mesh, or None when unchanged
         self.mesh_cache: dict[int, tuple[MeshArrays, str] | None] = {}
         self._uid_by_ptr: dict[int, str] = {}

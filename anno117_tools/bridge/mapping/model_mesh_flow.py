@@ -29,6 +29,7 @@ from .. import kinds
 from ..mesh.mesh_builder import assign_vertex_groups, build_mesh
 from ..mesh.mesh_extractor import extract_corners
 from ..mesh.mesh_hash import mesh_content_hash
+from ..mesh.rest_pose import rest_pose
 from .extract_context import MeshExport
 from .part_mapper import asset_root_of
 
@@ -293,12 +294,14 @@ def _targets(obj: bpy.types.Object) -> list[tuple[int, bpy.types.Mesh, str]]:
 def _corners(obj: bpy.types.Object, mesh: bpy.types.Mesh, ctx: ExtractContext) -> CornerArrays:
     depsgraph: Any = ctx.depsgraph if ctx.depsgraph is not None else bpy.context.evaluated_depsgraph_get()
     if obj.data == mesh:
-        return extract_corners(obj, depsgraph)
+        with rest_pose(obj) as changed:  # a skinned mesh is extracted in the rest pose (14 section 4.3)
+            return extract_corners(obj, bpy.context.evaluated_depsgraph_get() if changed else depsgraph)
     previous = obj.data
     obj.data = mesh
     try:
         bpy.context.view_layer.update()
-        return extract_corners(obj, bpy.context.evaluated_depsgraph_get())
+        with rest_pose(obj):
+            return extract_corners(obj, bpy.context.evaluated_depsgraph_get())
     finally:
         obj.data = previous
         bpy.context.view_layer.update()

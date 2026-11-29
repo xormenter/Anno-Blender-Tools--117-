@@ -466,7 +466,7 @@ class PreviewNodeGroupFactory:
         hook(diffuse, "Diffuse Tex", "Diffuse Alpha")
         blended = flag(fields, "ALPHA_BLEND_ENABLED") or flag(fields, "cAlphaBlendEnabled")
         # Diffuse alpha is not transparency on opaque models (it carries other data), only on decals / blended.
-        use_alpha = slots.family in (PreviewFamily.DECAL, PreviewFamily.PLANT) or blended
+        use_alpha = slots.family in (PreviewFamily.DECAL, PreviewFamily.PLANT, PreviewFamily.CUTOUT) or blended
         grp.inputs["Use Alpha"].default_value = 1.0 if use_alpha and diffuse is not None else 0.0
         grp.inputs["Use Clip"].default_value = 0.0 if blended else 1.0
         hook(tex(slots.normal_tex, 1), "Normal Tex", "Normal Alpha")

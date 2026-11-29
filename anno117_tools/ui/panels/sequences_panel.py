@@ -1,4 +1,4 @@
-"""ANNO_PT_sequences: read-only view of the asset's cfg sequences, tracks and track elements."""
+"""ANNO_PT_sequences: the asset's cfg sequences, tracks and track elements with their editor buttons."""
 
 from __future__ import annotations
 
@@ -8,8 +8,9 @@ from typing import Any
 import bpy
 
 from ...bridge import kinds
+from ...bridge.animation.sequence_rows import model_clips
 from ...bridge.properties.field_access import find_field
-from ...core.sequences.track_element import TYPE_NAMES
+from ...core.sequences.track_element import ANIMATION, TYPE_NAMES
 from .catalog_access import catalogs
 from .feedback_panel import MAX_LISTED, SubNode, child_nodes, node_int, sequence_label, sub_nodes
 from .field_drawer import draw_element
@@ -119,17 +120,63 @@ class ANNO_UL_sequences(bpy.types.UIList):
         return flags, []
 
 
+def clip_file(element: SubNode) -> str:
+    """The animation file an Animation element resolves to (its model's clip ``AnimationID``), or a note."""
+    item = find_field(element.data.fields, "ModelID")
+    model = item.ref_object if item is not None else None
+    if model is None:
+        return "no model"
+    clips = model_clips(model)
+    position = node_int(element, "AnimationID") or 0
+    if 0 <= position < len(clips):
+        return clips[position][0] or "(no file)"
+    return f"{model.name}: no clip {position}"
+
+
+def _draw_track(box: Any, nodes: list[SubNode], track: SubNode, number: int, registry: Any) -> None:
+    head = box.row(align=True)
+    value = node_int(track, "TrackID")
+    head.label(text=f"Track {value if value is not None else number}")
+    for kind, name in TYPE_NAMES.items():
+        draw_operator(head, "anno.sequence_element_add", text=name, icon="ADD", index=track.index, kind=str(kind))
+    draw_operator(head, "anno.sequence_track_remove", text="", icon="X", index=track.index)
+    for element in child_nodes(nodes, track.index, "SEQUENCE_Track_TrackElement")[:MAX_LISTED]:
+        sub = box.box()
+        row = sub.row(align=True)
+        row.label(text=element_summary(element), icon="DOT")
+        draw_operator(row, "anno.sequence_element_duplicate", text="", icon="DUPLICATE", index=element.index)
+        draw_operator(row, "anno.sequence_element_remove", text="", icon="X", index=element.index)
+        if node_int(element, "Type") == ANIMATION:
+            sub.label(text=f"Clip: {clip_file(element)}", icon="ACTION")
+        draw_element(
+            sub,
+            element.data,
+            registry.spec(element.spec),
+            hidden=frozenset(),
+            registry=registry,
+            sub_index=element.index,
+        )
+
+
 def draw_sequences(layout: Any, root: Any, context: Any) -> None:
-    """Draw the sequence list of the asset root, then the tracks and track elements of the picked sequence."""
+    """Draw the sequence list of the asset root with its edit buttons, then the picked sequence's tracks."""
     nodes = sub_nodes(root.anno.element.sub_elements)
     sequence_nodes = [n for n in nodes if n.spec == "SEQUENCE" and n.parent == -1]
+    sequence = selected_sequence(root, sequence_nodes)
+    index = sequence.index if sequence is not None else -1
     if not sequence_nodes:
         layout.label(text="No sequences", icon="INFO")
+        draw_operator(layout, "anno.sequence_add", text="Add Sequence", icon="ADD")
         return
-    layout.template_list(
+    row = layout.row()
+    row.template_list(
         "ANNO_UL_sequences", "", root.anno.element, "sub_elements", root.anno.asset, "active_sequence_index", rows=10
     )
-    sequence = selected_sequence(root, sequence_nodes)
+    side = row.column(align=True)
+    draw_operator(side, "anno.sequence_add", text="", icon="ADD")
+    draw_operator(side, "anno.sequence_duplicate", text="", icon="DUPLICATE", index=index)
+    draw_operator(side, "anno.sequence_remove", text="", icon="REMOVE", index=index)
+    draw_operator(layout, "anno.sequence_refresh_preview", text="Refresh Preview", icon="FILE_REFRESH")
     if sequence is None:
         return
     registry = panel_services(context).registry
@@ -142,11 +189,9 @@ def draw_sequences(layout: Any, root: Any, context: Any) -> None:
             registry=registry,
             sub_index=sequence.index,
         )
+        draw_operator(layout, "anno.sequence_track_add", text="Add Track", icon="ADD", index=sequence.index)
         for number, track in enumerate(child_nodes(nodes, sequence.index, "SEQUENCE_Track")[:MAX_LISTED]):
-            box = layout.box()
-            box.label(text=f"Track {node_int(track, 'TrackID') if node_int(track, 'TrackID') is not None else number}")
-            for element in child_nodes(nodes, track.index, "SEQUENCE_Track_TrackElement")[:MAX_LISTED]:
-                box.label(text=element_summary(element), icon="DOT")
+            _draw_track(layout.box(), nodes, track, number, registry)
     except Exception:
         log.exception("sequence %s failed to draw", sequence.data.uid)
         layout.label(text="Sequence cannot be drawn", icon="ERROR")

@@ -11,9 +11,11 @@ from ...core.domain.element import Element
 from ...core.geometry.skeleton import Skeleton
 from ...core.validation.issue import Severity
 from .. import kinds
+from ..animation.new_clips import clip_files
 from ..materials.material_builder import MaterialBuilder
 from ..mesh.armature_builder import bone_name, build_armature
 from .bone_link import extract_bone_link
+from .extract_context import AnimationExport
 from .material_slots import build_material_slots, extract_material_slots
 from .model_mesh_flow import build_model_object, export_model_mesh, read_content, resolve_model_path
 from .part_mapper import asset_root_of
@@ -108,6 +110,9 @@ class ModelMapper:
             mesh_obj = next((c for c in obj.children if c.type == "MESH" and c.anno.kind == kinds.NONE), obj)
             mesh_obj.anno.model.skinned = True
         element = export_model_mesh(mesh_obj, element, ctx)
+        if obj.type == "ARMATURE":
+            for path, data in clip_files(obj, bpy.context.scene):
+                ctx.animation_exports.append(AnimationExport(path, data))
         return extract_material_slots(mesh_obj, element, ctx, MaterialBuilder())
 
 

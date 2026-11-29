@@ -22,8 +22,17 @@ COLORS: dict[str, Color] = {
     "IFO_HitBox": (1.0, 0.2, 0.5, 1.0),
     "IFO_Dummy": (0.5, 0.5, 0.5, 1.0),
 }
+# Feedback unit dummies are IFO_Dummy boxes named "<Kind>Dummy_<n>"; soft tones so they stay readable on dark grey.
+DUMMY_COLORS: dict[str, Color] = {
+    "FireDummy": (0.90, 0.38, 0.30, 1.0),
+    "RiotDummy": (0.31, 0.56, 0.84, 1.0),
+    "DiseaseDummy": (0.44, 0.75, 0.45, 1.0),
+}
 
 
-def color_for(spec: str) -> Color:
-    """Display colour of an ifo element spec (grey for unknown specs)."""
+def color_for(spec: str, name: str = "") -> Color:
+    """Display colour of an ifo element spec (grey for unknown specs); a fire/riot/disease dummy name wins."""
+    for prefix, color in DUMMY_COLORS.items():
+        if spec == "IFO_Dummy" and name.startswith(prefix):
+            return color
     return COLORS.get(spec, DEFAULT_COLOR)

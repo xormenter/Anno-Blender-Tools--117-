@@ -51,7 +51,10 @@ class ANNO_PT_animations(bpy.types.Panel):
         """Visible for a skinned model of an asset that has ANIMATION configs."""
         try:
             model = _model(context)
-            return model is not None and bool(model_clips(model))
+            if model is None:
+                return False
+            data = model.animation_data
+            return bool(model_clips(model)) or (data is not None and data.action is not None)
         except Exception:
             log.exception("animations panel poll failed")
             return False
@@ -71,6 +74,8 @@ class ANNO_PT_animations(bpy.types.Panel):
                 row = column.row(align=True)
                 draw_operator(row, "anno.play_clip", text="", icon="PLAY", object_name=model.name, position=position)
                 row.label(text=f"{position}  {clip_row_text(file, scale, loops, duration)}")
+            if model.animation_data is not None and model.animation_data.action is not None:
+                draw_operator(layout, "anno.add_anno_animation", text="Add as Anno animation", icon="ACTION")
             row = layout.row(align=True)
             draw_operator(
                 row, "anno.load_animations", text="Load all", icon="IMPORT", object_name=model.name, whole_asset=True

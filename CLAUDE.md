@@ -13,6 +13,7 @@ Plan and task packages: `C:\Users\Lars\Desktop\newAnnoAddon\anno-addon-plan\anno
 - Contract files (01 §3) and `pyproject.toml` must not be edited by task agents; report a CONTRACT ISSUE instead.
 
 ## Commands (from repo root)
+ALWAYS run pytest, ruff, mypy and lint-imports through `.venv\Scripts\...` (never the system `python`/`pytest`); `tests/conftest.py` aborts pytest otherwise. Blender tests run only via Blender (below).
 ```
 .venv\Scripts\python -m pytest tests/core -q
 .venv\Scripts\python -m ruff check anno117_tools tests tools

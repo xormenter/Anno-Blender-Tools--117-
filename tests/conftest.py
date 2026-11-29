@@ -1,8 +1,22 @@
 from __future__ import annotations
 
 import os
+import sys
+from pathlib import Path
 
 import pytest
+
+_VENV = Path(__file__).resolve().parent.parent / ".venv"
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    # Blender tests run inside Blender's own Python (bpy already loaded); everything else must use .venv.
+    if "bpy" in sys.modules:
+        return
+    if Path(sys.prefix).resolve() != _VENV.resolve():
+        raise pytest.UsageError(
+            f"Run tests with the project venv: .venv\Scripts\python -m pytest ... (running under {sys.prefix})"
+        )
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:

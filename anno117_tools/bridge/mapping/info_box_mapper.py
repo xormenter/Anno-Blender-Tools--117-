@@ -89,7 +89,7 @@ class InfoBoxMapper:
         obj = bpy.data.objects.new(ctx.unique_name(name if isinstance(name, str) and name else element.spec), None)
         obj.empty_display_type = "CUBE"
         obj.empty_display_size = 1.0
-        obj.color = color_for(element.spec)
+        obj.color = color_for(element.spec, name if isinstance(name, str) else "")
         ctx.link(obj)
         obj.parent = parent
         obj.anno.kind = self.kind
