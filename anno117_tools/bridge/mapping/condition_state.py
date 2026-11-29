@@ -9,6 +9,7 @@ Everything here works on the Blender-side property data, so a move is written in
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Iterator
 from typing import Any
@@ -22,9 +23,10 @@ from ...core.domain.uid import new_uid
 from ...core.geometry.coordinate_system import blender_matrix_to_transform, transform_to_blender_matrix
 from ...core.schema.field_spec import FieldKind
 from .. import kinds
-from ..properties.field_access import get_scalar, get_vector, set_scalar, set_vector
-from .bone_link import joint_parented, set_joint_local
-from .transform_binding import orientation_matches
+from ..animation.sequence_rows import asset_sequences
+from ..properties.field_access import find_field, get_scalar, get_vector, set_scalar, set_vector
+from .bone_link import bone_name_for_hash, joint_parented, set_joint_local
+from .transform_binding import SWAY_KEY, orientation_matches, sway_free_basis, sway_free_world
 
 log = logging.getLogger(__name__)
 
@@ -32,11 +34,14 @@ UNSIGNED = 0xFFFFFFFF
 TRANSFORMER_LIST = "Transformer"
 ORIENTATION = "ORIENTATION_TRANSFORM"
 VISIBILITY = "VISIBILITY_TRANSFORM"
+BONELINK = "BONELINK_TRANSFORM"
+COLOR = "COLOR_TRANSFORM"
+ANIMATION = "ANIMATION_TRANSFORM"
 _GUARD_KEY = "anno117_condition_guard"
 PREVIEW_KEY = "anno117_sequence_applying"  # set while the sequence preview changes the scene
 REALIZED_KEY = "anno117_realized"  # custom property of the ASSET root of a sub-file made real under a FILE
 _DEFAULTS = Transform()
-_WATCHED_FIELDS = frozenset({"Conditions", "Position", "Rotation", "Scale", "NonUniformScale"})
+_WATCHED_FIELDS = frozenset({"Conditions", "Position", "Rotation", "Scale", "NonUniformScale", "BoneHash", "ModelID"})
 
 
 def unsigned(value: int) -> int:
@@ -151,8 +156,8 @@ def _write_transform(sub: Any, old: Transform, new: Transform) -> None:
 def _local(obj: Any, root: Any) -> Any:
     """The object's transform in its ORIENTATION's frame: the asset, or the joint of a bone-linked part."""
     if joint_parented(obj):
-        return np.array(obj.matrix_basis, dtype=np.float64)
-    return np.array(root.matrix_world.inverted() @ obj.matrix_world, dtype=np.float64)
+        return np.array(sway_free_basis(obj), dtype=np.float64)
+    return np.array(root.matrix_world.inverted() @ sway_free_world(obj), dtype=np.float64)
 
 
 class FieldEditGuard:
@@ -183,6 +188,8 @@ def animation_driven(obj: Any) -> bool:
     """Whether ``obj`` hangs below a bone that may be posed: its world matrix then is no edit by the user
     (14 §4.3), so it must never be written into an ORIENTATION. While the preview applies, every bone-linked
     object counts (the pose of a cleared clip is not evaluated yet)."""
+    if obj.get(SWAY_KEY):
+        return True
     seen = 0
     while obj is not None and obj.parent is not None and seen < 256:
         if obj.parent_type == "BONE":
@@ -258,8 +265,95 @@ def moved_off_binding(obj: Any) -> bool:
     return blender_matrix_to_transform(local, old) is not old
 
 
+def link_goal(obj: Any, active: int) -> tuple[Any, str] | None:
+    """(armature, bone name) of the BONELINK winning under ``active``, None without a usable link (14 §3.2)."""
+    data = obj.anno.element
+    position = winners(data, active).get(BONELINK)
+    if position is None:
+        return None
+    sub = transformer_subs(data)[position]
+    bone_hash = get_scalar(sub.fields, "BoneHash")
+    item = find_field(sub.fields, "ModelID")
+    target = item.ref_object if item is not None else None
+    if not isinstance(bone_hash, int) or target is None or target.type != "ARMATURE":
+        return None
+    name = bone_name_for_hash(target, bone_hash)
+    return (target, name) if name is not None else None
+
+
+def link_stale(obj: Any, active: int) -> bool:
+    """Whether the BONELINK winning under ``active`` names another joint than the one ``obj`` hangs on."""
+    goal = link_goal(obj, active)
+    if goal is None:
+        return False
+    target, name = goal
+    return not (obj.parent is target and obj.parent_type == "BONE" and obj.parent_bone == name)
+
+
+def switch_link(obj: Any, active: int) -> bool:
+    """Hang ``obj`` on the joint of the winning BONELINK. True when the parent changed (its local pose is reset)."""
+    if not link_stale(obj, active):
+        return False
+    target, name = link_goal(obj, active)  # type: ignore[misc]
+    with FieldEditGuard():
+        obj.parent = target
+        obj.parent_type = "BONE"
+        obj.parent_bone = name
+        set_joint_local(obj, Matrix.Identity(4))
+    return True
+
+
+TINT_KEY = "anno117_tinted"  # custom property of an object whose viewport colour a COLOR_TRANSFORM set
+_WHITE = (1.0, 1.0, 1.0, 1.0)
+
+
+def color_state(obj: Any, active: int) -> tuple[float, float, float, float] | None:
+    """The viewport colour of the COLOR_TRANSFORM winning under ``active``: its last State whose Condition applies."""
+    data = obj.anno.element
+    position = winners(data, active).get(COLOR)
+    if position is None:
+        return None
+    owner = transformer_subs(data)[position]
+    index = next((i for i, s in enumerate(data.sub_elements) if s == owner), -1)
+    found = None
+    for sub in data.sub_elements:
+        if (
+            int(sub.parent) == index
+            and str(sub.list_key) == "State"
+            and orientation_matches(conditions_of_state(sub), active)
+        ):
+            found = sub
+    if found is None:
+        return None
+    values = get_vector(found.fields, "Color") or ()
+    c = [1.0 if v is None else min(max(float(v), 0.0), 1.0) for v in values[:4]]
+    return (*c, *_WHITE[len(c) :])  # type: ignore[return-value]
+
+
+def conditions_of_state(sub: Any) -> int:
+    value = get_scalar(sub.fields, "Condition", 0)
+    return unsigned(value) if isinstance(value, int) else 0
+
+
+def apply_color(obj: Any, active: int) -> None:
+    """Tint the viewport object from the winning COLOR_TRANSFORM (viewport only, never exported)."""
+    color = color_state(obj, active)
+    if color is None:
+        if obj.get(TINT_KEY):
+            obj.color = _WHITE
+            del obj[TINT_KEY]
+        return
+    obj.color = color
+    obj[TINT_KEY] = True
+
+
 def place_object(obj: Any, root: Any, active: int) -> None:
-    """Bind ``obj`` to the ORIENTATION applying under ``active`` and move it there (no ORIENTATION: unchanged)."""
+    """Bind ``obj`` to the ORIENTATION applying under ``active`` and move it there (no ORIENTATION: unchanged).
+
+    A part with several BONELINKs first hangs on the joint of the one that wins under ``active``; its ORIENTATION
+    is relative to that joint, so the parent switch is the place where the ORIENTATION is re-applied.
+    """
+    switch_link(obj, active)
     index = bound_position(obj.anno.element, active)
     obj.anno.transform_index = index
     if index < 0:
@@ -316,8 +410,13 @@ def _apply(root: Any, playback: bool) -> None:
                 log.exception("condition sync of %s (uid %s) failed", obj.name, obj.anno.element.uid)
     for obj in objects:
         try:
-            if not playback or bound_position(obj.anno.element, active) != int(obj.anno.transform_index):
+            if (
+                not playback
+                or bound_position(obj.anno.element, active) != int(obj.anno.transform_index)
+                or link_stale(obj, active)
+            ):
                 place_object(obj, root, active)
+            apply_color(obj, active)
         except Exception:
             log.exception("condition placement of %s (uid %s) failed", obj.name, obj.anno.element.uid)
     for obj, parent_hidden in _descendants(root):
@@ -408,6 +507,9 @@ def on_field_edit(item: Any) -> None:
     if str(item.name) == "Conditions":
         apply_state(root)
         return
+    if str(owner.anno.element.sub_elements[index].spec) == BONELINK:
+        place_object(owner, root, effective_conditions(root))
+        return
     subs = transformer_subs(owner.anno.element)
     bound = int(owner.anno.transform_index)
     if 0 <= bound < len(subs) and subs[bound] == owner.anno.element.sub_elements[index]:
@@ -423,8 +525,12 @@ def _state_masks(data: Any) -> Iterator[int]:
                 yield unsigned(value)
 
 
-def known_states(root: Any) -> tuple[tuple[int, ...], tuple[int, ...]]:
-    """(the masks the asset's sequences set, the masks its transformers use), each sorted, zero left out."""
+def known_states(root: Any) -> tuple[tuple[int, ...], tuple[int, ...], tuple[tuple[str, str, int], ...]]:
+    """(masks the asset's sequences set, masks its transformers use, (uid, name, mask) of each sequence).
+
+    The masks are sorted with zero left out; sequences keep file order and are named ``Sequence <SequenceID>``
+    (the panel swaps in the catalog title).
+    """
     sequences: set[int] = set()
     transformers: set[int] = set()
     datas = [root.anno.element, root.anno.asset.cfg_root]
@@ -433,4 +539,49 @@ def known_states(root: Any) -> tuple[tuple[int, ...], tuple[int, ...]]:
         transformers.update(m for s in transformer_subs(obj.anno.element) if (m := conditions_of(s)))
     for data in datas:
         sequences.update(_state_masks(data))
-    return tuple(sorted(sequences)), tuple(sorted(transformers))
+    named = tuple((s.uid, f"Sequence {s.sequence_id}", s.state_mask()) for s in asset_sequences(root))
+    return tuple(sorted(sequences)), tuple(sorted(transformers)), named
+
+
+def bit_users(root: Any, bit: int) -> list[Any]:
+    """The element objects of ``root`` with a transformer that uses condition bit ``bit``."""
+    flag = 1 << bit
+    return [
+        obj
+        for obj in element_objects(root)
+        if any(conditions_of(sub) & flag for sub in transformer_subs(obj.anno.element))
+    ]
+
+
+def bit_setters(root: Any, bit: int) -> list[Any]:
+    """The sequences of ``root`` whose state elements switch condition bit ``bit`` on."""
+    return [s for s in asset_sequences(root) if s.state_mask() & (1 << bit)]
+
+
+def sequences_showing(obj: Any) -> list[Any]:
+    """The sequences under whose state bits ``obj`` is visible (14 §3.2), empty for a part without a VISIBILITY."""
+    data = obj.anno.element
+    if not any(sub.spec == VISIBILITY for sub in transformer_subs(data)):
+        return []
+    root = asset_root(obj)
+    if root is None:
+        return []
+    return [s for s in asset_sequences(root) if visible(data, s.state_mask())]
+
+
+def condition_labels(root: Any) -> dict[int, str]:
+    """The asset's own names for ``Common`` bits (Blender-only), bit -> label."""
+    try:
+        raw = json.loads(str(root.anno.asset.condition_labels) or "{}")
+    except ValueError:
+        return {}
+    return {int(k): str(v) for k, v in raw.items() if str(k).isdigit() and 0 <= int(k) < 32 and v}
+
+
+def set_condition_label(root: Any, bit: int, label: str) -> None:
+    labels = condition_labels(root)
+    if label.strip():
+        labels[bit] = label.strip()
+    else:
+        labels.pop(bit, None)
+    root.anno.asset.condition_labels = json.dumps({str(k): v for k, v in sorted(labels.items())})

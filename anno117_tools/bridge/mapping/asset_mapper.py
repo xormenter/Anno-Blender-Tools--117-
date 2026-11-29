@@ -18,6 +18,7 @@ from ...core.validation.issue import Severity
 from .. import kinds
 from .bone_link import apply_bone_link, find_bone_link
 from .bounds_inputs import bounds_inputs_hash
+from .condition_state import apply_color, element_objects
 from .new_elements import new_main_element
 
 if TYPE_CHECKING:
@@ -73,6 +74,8 @@ class AssetMapper:
         ctx.objects_by_uid[main.uid] = root
         ctx.build_children(main, root, lists)
         self._link_bones(main, lists, ctx)
+        for obj in element_objects(root):  # the base state's viewport colours (14 §3.2)
+            apply_color(obj, 0)
 
         if asset.info is not None:
             props.info_float_style = asset.info.float_style.value

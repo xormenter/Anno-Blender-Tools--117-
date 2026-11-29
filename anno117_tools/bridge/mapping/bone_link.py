@@ -18,7 +18,7 @@ from ...core.domain.element import Element, ElementRef, FieldValue
 from ...core.geometry.coordinate_system import transform_to_blender_matrix
 from ...core.geometry.fnv import fnv1a32
 from ...core.validation.issue import Severity
-from .transform_binding import transform_of
+from .transform_binding import orientation_matches, transform_of
 
 if TYPE_CHECKING:
     from .build_context import BuildContext
@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 __all__ = [
     "BONELINK",
     "apply_bone_link",
+    "bone_name_for_hash",
     "extract_bone_link",
     "find_bone_link",
     "fnv1a32",
@@ -62,6 +63,11 @@ def _bone_names(armature: bpy.types.Object) -> dict[int, str]:
     if not isinstance(data, bpy.types.Armature):
         return {}
     return {fnv1a32(bone.name.encode("utf-8")): bone.name for bone in data.bones}
+
+
+def bone_name_for_hash(armature: bpy.types.Object, bone_hash: int) -> str | None:
+    """The name of the bone of ``armature`` whose FNV-1a hash is ``bone_hash``."""
+    return _bone_names(armature).get(int(bone_hash) & 0xFFFFFFFF)
 
 
 def _target(
@@ -120,13 +126,26 @@ def apply_bone_link(
 
 
 def extract_bone_link(obj: bpy.types.Object, element: Element) -> Element:
-    """Write ``BoneHash`` from the parent bone of a bone-parented ``obj`` (unchanged when it already matches)."""
-    link = find_bone_link(element)
-    if link is None or obj.parent_type != "BONE" or not obj.parent_bone:
+    """Write ``BoneHash`` from the parent bone of a bone-parented ``obj``.
+
+    A part may hold several BONELINKs (one per state, 14 §3.2) and the state switches the parent between their
+    joints, so a parent that already matches any link's hash changes nothing. Only a joint the user picked by hand
+    is written, into the link that wins under the asset's current state.
+    """
+    links = [t for t in element.items("Transformer") if t.spec == BONELINK]
+    if not links or obj.parent_type != "BONE" or not obj.parent_bone:
         return element
     new = fnv1a32(obj.parent_bone.encode("utf-8"))
-    if link.value("BoneHash") == new:
+    if any(link.value("BoneHash") == new for link in links):
         return element
-    link = link.with_field(FieldValue("BoneHash", new))
-    items = tuple(link if t is find_bone_link(element) else t for t in element.items("Transformer"))
+    from .condition_state import active_of  # a function-level import: condition_state imports this module
+
+    active = active_of(obj)
+    winner = links[0]
+    for link in links:
+        conditions = link.value("Conditions", 0)
+        if orientation_matches(conditions if isinstance(conditions, int) else 0, active):
+            winner = link
+    updated = winner.with_field(FieldValue("BoneHash", new))
+    items = tuple(updated if t is winner else t for t in element.items("Transformer"))
     return element.with_items("Transformer", items)

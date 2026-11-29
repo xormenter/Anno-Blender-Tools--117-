@@ -14,7 +14,10 @@ from ...bridge.mapping.condition_state import (
     add_state_orientation,
     apply_state,
     asset_root,
+    bit_users,
+    condition_labels,
     reset_visibility,
+    set_condition_label,
     signed,
     unsigned,
 )
@@ -173,7 +176,90 @@ class ANNO_OT_apply_condition_state(bpy.types.Operator):
             return {"CANCELLED"}
 
 
+class ANNO_OT_select_bit_users(bpy.types.Operator):
+    bl_idname = "anno.select_bit_users"
+    bl_label = "Select Parts Using Bit"
+    bl_description = "Select the parts of the asset whose transformers use this condition bit"
+    bl_options = {"REGISTER", "UNDO"}  # noqa: RUF012
+
+    bit: IntProperty(name="Bit", default=0, min=0, max=31)
+
+    @classmethod
+    def poll(cls, context: bpy.types.Context) -> bool:
+        return _root(context) is not None
+
+    def execute(self, context: bpy.types.Context) -> set[str]:
+        try:
+            users = bit_users(_root(context), self.bit)
+            if not users:
+                self.report({"INFO"}, "No part uses this bit")
+                return {"CANCELLED"}
+            for obj in context.view_layer.objects:
+                obj.select_set(False)
+            for obj in users:
+                if not obj.hide_viewport:
+                    obj.select_set(True)
+            context.view_layer.objects.active = users[0]
+            return {"FINISHED"}
+        except Exception:
+            log.exception("select_bit_users failed")
+            self.report({"ERROR"}, "Could not select the parts (see log)")
+            return {"CANCELLED"}
+
+
+class ANNO_OT_select_sequence(bpy.types.Operator):
+    bl_idname = "anno.select_sequence"
+    bl_label = "Select Sequence"
+    bl_description = "Pick this sequence in the Sequences list"
+    bl_options = {"INTERNAL"}  # noqa: RUF012
+
+    uid: StringProperty(name="Uid", default="")
+
+    @classmethod
+    def poll(cls, context: bpy.types.Context) -> bool:
+        return _root(context) is not None
+
+    def execute(self, context: bpy.types.Context) -> set[str]:
+        root = _root(context)
+        for index, sub in enumerate(root.anno.element.sub_elements):
+            if str(sub.uid) == self.uid:
+                root.anno.asset.active_sequence_index = index
+                return {"FINISHED"}
+        self.report({"WARNING"}, "The sequence no longer exists")
+        return {"CANCELLED"}
+
+
+class ANNO_OT_set_condition_label(bpy.types.Operator):
+    bl_idname = "anno.set_condition_label"
+    bl_label = "Label Condition Bit"
+    bl_description = "Give a condition bit of this asset a name of your own (Blender only, never exported)"
+    bl_options = {"REGISTER", "UNDO"}  # noqa: RUF012
+
+    bit: IntProperty(name="Bit", default=0, min=0, max=31)
+    label: StringProperty(name="Label", default="")
+
+    @classmethod
+    def poll(cls, context: bpy.types.Context) -> bool:
+        return _root(context) is not None
+
+    def invoke(self, context: bpy.types.Context, event: bpy.types.Event) -> set[str]:
+        self.label = condition_labels(_root(context)).get(self.bit, "")
+        return context.window_manager.invoke_props_dialog(self)
+
+    def execute(self, context: bpy.types.Context) -> set[str]:
+        try:
+            set_condition_label(_root(context), self.bit, self.label)
+            return {"FINISHED"}
+        except Exception:
+            log.exception("set_condition_label failed")
+            self.report({"ERROR"}, "Could not set the label (see log)")
+            return {"CANCELLED"}
+
+
 BPY_CLASSES = (
+    ANNO_OT_select_bit_users,
+    ANNO_OT_select_sequence,
+    ANNO_OT_set_condition_label,
     ANNO_OT_set_active_conditions,
     ANNO_OT_toggle_active_condition_bit,
     ANNO_OT_reset_condition_view,

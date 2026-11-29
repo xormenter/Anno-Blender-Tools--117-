@@ -18,6 +18,7 @@ from .. import kinds
 from ..mapping.condition_state import PREVIEW_KEY, REALIZED_KEY, apply_state, show_hidden, signed, unsigned
 from .animation_loader import DURATION, clip_action, load_clip, scene_fps
 from .sequence_rows import asset_sequences, model_clips, sequence_by_uid
+from .sway import apply_sway, clear_sway
 
 log = logging.getLogger(__name__)
 
@@ -301,9 +302,31 @@ def _depth(obj: Any) -> int:
     return depth
 
 
+def _playing() -> bool:
+    screen = getattr(bpy.context, "screen", None)
+    return bool(screen is not None and screen.is_animation_playing)
+
+
+def sway_roots(scene: Any) -> list[Any]:
+    """Every asset root of the scene (sub-assets made real sway too)."""
+    return [o for o in scene.objects if str(o.anno.kind) == kinds.ASSET]
+
+
+def on_playback_stop(scene: Any) -> None:
+    """Playback stopped: take the procedural sway off the parts again."""
+    for root in sway_roots(scene):
+        clear_sway(root)
+
+
 def on_frame(scene: Any) -> None:
-    """Frame change: update each previewed asset's sequence bits and effect visibility."""
+    """Frame change: update each previewed asset's sequence bits and effect visibility; sway while playing."""
     seconds = current_seconds(scene)
+    if _playing():
+        for root in sway_roots(scene):
+            try:
+                apply_sway(root, seconds)
+            except Exception:
+                log.exception("sway of %s failed at %.2f s", root.name, seconds)
     for root in sorted(preview_roots(scene), key=_depth):  # outer assets first: sub-assets inherit their bits
         try:
             plan = plan_of(root)

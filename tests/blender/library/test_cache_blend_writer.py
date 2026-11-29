@@ -110,3 +110,35 @@ def test_unreadable_cfg_raises_and_leaves_nothing_behind(lib_env: LibEnv) -> Non
     with pytest.raises(AnnoError):
         write_cache_blend(missing, lib_env.fs, out, lib_env.settings)
     assert not out.exists() and _counts() == before
+
+
+def test_cache_blend_holds_no_preview_state(lib_env: LibEnv) -> None:
+    """14 §3.4: no Actions, no NLA preview tracks, no sequence state in a cache blend."""
+    stale = bpy.data.actions.new("anno:stale_clip")
+    out = cache_blend_path(lib_env.cache_root, LEAF)
+    write_cache_blend(LEAF, lib_env.fs, out, lib_env.settings, previews=False)
+    with bpy.data.libraries.load(str(out), link=True) as (src, _dst):
+        assert list(src.actions) == []
+    collection = _load(out)
+    assert not any(o.animation_data for o in collection.all_objects)
+    roots = [o for o in collection.all_objects if o.anno.kind == kinds.ASSET]
+    assert roots and all(r.anno.asset.sequence_conditions == 0 and not r.anno.asset.active_sequence_uid for r in roots)
+    bpy.data.actions.remove(stale)
+
+
+def test_strip_preview_state_clears_a_previewed_asset() -> None:
+    from anno117_tools.bridge.library.cache_blend_writer import _strip_preview_state
+
+    collection = bpy.data.collections.new("previewed")
+    root = bpy.data.objects.new("root", None)
+    collection.objects.link(root)
+    root.anno.kind = kinds.ASSET
+    root.anno.asset.active_sequence_uid = "s1"
+    root.anno.asset.sequence_conditions = 32
+    root.animation_data_create().nla_tracks.new().name = "anno_preview"
+    root.delta_rotation_euler = (0.1, 0.0, 0.0)
+    _strip_preview_state(collection)
+    assert root.animation_data is None and root.anno.asset.sequence_conditions == 0
+    assert not root.anno.asset.active_sequence_uid and tuple(root.delta_rotation_euler) == (0.0, 0.0, 0.0)
+    bpy.data.objects.remove(root)
+    bpy.data.collections.remove(collection)

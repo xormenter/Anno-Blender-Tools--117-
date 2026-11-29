@@ -10,7 +10,15 @@ import bpy
 from ...bridge import kinds
 from ...bridge.animation.preview_driver import plan_of
 from ...bridge.animation.sequence_rows import asset_sequences
-from ...bridge.mapping.condition_state import effective_conditions, known_states, unsigned
+from ...bridge.mapping.condition_state import (
+    bit_setters,
+    bit_users,
+    condition_labels,
+    effective_conditions,
+    known_states,
+    sequences_showing,
+    unsigned,
+)
 from ...core.game_data.condition_catalog import ConditionCatalog
 from .catalog_access import catalogs
 from .feedback_panel import sequence_label
@@ -31,6 +39,7 @@ def sequence_title(catalog: Any, sequence: Any) -> str:
 
 
 MAX_SEQUENCE_BUTTONS = 6
+MAX_HELP_ROWS = 4
 
 
 def sequence_choice_label(catalog: Any, sequence: Any, conditions: Any = None) -> str:
@@ -61,6 +70,49 @@ def _bit_grid(layout: Any, conditions: Any, user: int, bits: list[int], columns:
             depress=bool((user >> bit) & 1),
             bit=bit,
         )
+
+
+def _bit_title(conditions: Any, labels: dict[int, str], bit: int) -> str:
+    label = labels.get(bit)
+    return f"{label} ({conditions.name(bit)})" if label else str(conditions.name(bit))
+
+
+def _draw_bit_help(layout: Any, root: Any, conditions: Any, catalog: Any, bits: list[int]) -> None:
+    """Per used bit: its label button, the sequences that set it and how many parts use it (each with Select)."""
+    labels = condition_labels(root)
+    for bit in bits:
+        box = layout.box()
+        row = box.row(align=True)
+        row.label(text=_bit_title(conditions, labels, bit))
+        draw_operator(row, "anno.set_condition_label", text="", icon="GREASEPENCIL", bit=bit)
+        setters = bit_setters(root, bit)
+        users = bit_users(root, bit)
+        for sequence in setters[:MAX_HELP_ROWS]:
+            row = box.row(align=True)
+            row.label(text=f"set by {sequence_title(catalog, sequence)}", icon="ACTION")
+            draw_operator(row, "anno.select_sequence", text="Select", uid=sequence.uid)
+        if len(setters) > MAX_HELP_ROWS:
+            box.label(text=f"set by {len(setters) - MAX_HELP_ROWS} more sequences")
+        if not setters:
+            box.label(text="set by: nothing", icon="DOT")
+        row = box.row(align=True)
+        row.label(text=f"used by {len(users)} part{'s' if len(users) != 1 else ''}", icon="OBJECT_DATA")
+        if users:
+            draw_operator(row, "anno.select_bit_users", text="Select", bit=bit)
+
+
+def draw_visible_in(layout: Any, obj: Any, catalog: Any) -> None:
+    """``Visible in: Work, Idle`` for a part with a VISIBILITY_TRANSFORM."""
+    if not any(s.spec == "VISIBILITY_TRANSFORM" for s in obj.anno.element.sub_elements):
+        return
+    shown = sequences_showing(obj)
+    root = find_asset_root(obj)
+    total = len(asset_sequences(root)) if root is not None else 0
+    names = [sequence_title(catalog, s) for s in shown[:MAX_HELP_ROWS]]
+    if len(shown) > MAX_HELP_ROWS:
+        names.append(f"+{len(shown) - MAX_HELP_ROWS}")
+    text = ", ".join(names) if names else "no sequence"
+    layout.label(text=f"Visible in: {text}" + (" (all)" if total and len(shown) == total else ""), icon="HIDE_OFF")
 
 
 def _linked_subfiles(root: Any) -> int:
@@ -125,7 +177,7 @@ def draw_condition_state(layout: Any, root: Any, conditions: Any, catalog: Any =
     if body is None:
         return
     locked = _draw_sequences(body, root, conditions, catalog, context)
-    sequences, transformers = known_states(root)
+    sequences, transformers, _named = known_states(root)
     states = [m for m in transformers if m not in sequences]
     body.separator(factor=0.5)
     column = body.column(align=True)
@@ -148,6 +200,11 @@ def draw_condition_state(layout: Any, root: Any, conditions: Any, catalog: Any =
     if used_bits:
         body.label(text="Bits:")
         _bit_grid(body, conditions, user, used_bits, 2, locked)
+    if used_bits:
+        help_header, help_body = body.panel(f"anno_condition_help_{root.name}", default_closed=True)
+        help_header.label(text="Set by / used by")
+        if help_body is not None:
+            _draw_bit_help(help_body, root, conditions, catalog, used_bits)
     other, rest = body.panel(f"anno_condition_all_bits_{root.name}", default_closed=True)
     other.label(text="All other bits")
     if rest is not None:

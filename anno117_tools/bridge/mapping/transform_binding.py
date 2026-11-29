@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import numpy as np
-from mathutils import Matrix
+from mathutils import Euler, Matrix
 
 from ...core.domain.element import Element, FieldValue
 from ...core.domain.transform import Transform
@@ -106,12 +106,33 @@ def _set(item: Element, key: str, new: tuple[float, ...] | float, default: tuple
     return item.with_field(FieldValue(key, rounded))
 
 
+SWAY_KEY = "anno117_swaying"  # custom property of an object a procedural sway currently turns (14 §3.2)
+
+
+def sway_free_basis(obj: bpy.types.Object) -> Matrix:
+    """``obj.matrix_basis`` without the preview sway, which is a delta rotation and never part of an ORIENTATION."""
+    basis = obj.matrix_basis.copy()
+    if not obj.get(SWAY_KEY):
+        return basis
+    delta = Euler(tuple(obj.delta_rotation_euler), "XYZ").to_matrix().to_4x4()
+    t = basis.translation.copy()
+    return Matrix.Translation(t) @ delta.inverted() @ Matrix.Translation(-t) @ basis
+
+
+def sway_free_world(obj: bpy.types.Object) -> Matrix:
+    """``obj.matrix_world`` without the preview sway."""
+    world = obj.matrix_world.copy()
+    if not obj.get(SWAY_KEY):
+        return world
+    return world @ obj.matrix_basis.inverted() @ sway_free_basis(obj)
+
+
 def extract_transform(obj: bpy.types.Object, element: Element, root: bpy.types.Object, ctx: ExtractContext) -> Element:
     """Return ``element`` with its driving ORIENTATION_TRANSFORM updated from the object's transform."""
     if obj.parent is not None and obj.parent_type == "BONE" and obj.parent_bone:  # relative to the joint
-        m = np.array(obj.matrix_basis, dtype=np.float64)
+        m = np.array(sway_free_basis(obj), dtype=np.float64)
     else:
-        m = np.array(root.matrix_world.inverted() @ obj.matrix_world, dtype=np.float64)
+        m = np.array(root.matrix_world.inverted() @ sway_free_world(obj), dtype=np.float64)
     index = int(obj.anno.transform_index)
     transformers = element.items("Transformer")
     if 0 <= index < len(transformers):

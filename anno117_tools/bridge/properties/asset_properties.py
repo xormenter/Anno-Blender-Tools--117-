@@ -67,6 +67,11 @@ class AnnoAssetProperties(bpy.types.PropertyGroup):
             description="Condition bits the previewed sequence has on at the current frame (signed 32 bit mask)",
             default=0,
         ),
+        "condition_labels": StringProperty(
+            name="Condition Labels",
+            description="The asset's own names for Common condition bits, as JSON {bit: label} (Blender only)",
+            default="",
+        ),
         "source_hash": StringProperty(name="Source Hash", default=""),
     }
 

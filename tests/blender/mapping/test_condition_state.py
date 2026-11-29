@@ -84,7 +84,7 @@ def test_state_places_hides_and_writes_back(real_ctx: BuildContext) -> None:  # 
 
     out = AssetMapper().extract_asset(root, extract_ctx(real_ctx))
     assert _positions(out) == [(1.0, 2.0, 3.0), (4.0, 6.0, 5.0)]
-    assert known_states(root) == ((), (_BIT5, _BIT26))
+    assert known_states(root) == ((), (_BIT5, _BIT26), ())
 
 
 def test_add_pose_for_state(real_ctx: BuildContext) -> None:  # noqa: F811

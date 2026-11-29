@@ -9,7 +9,7 @@ from typing import Any
 import bpy
 from bpy.app.handlers import persistent
 
-from ..animation.preview_driver import on_frame, on_load
+from ..animation.preview_driver import on_frame, on_load, on_playback_stop
 
 log = logging.getLogger(__name__)
 
@@ -33,9 +33,14 @@ def register_extra() -> None:
     unregister_extra()
     bpy.app.handlers.frame_change_post.append(_make(on_frame, "frame"))
     bpy.app.handlers.load_post.append(_make(on_load, "load"))
+    bpy.app.handlers.animation_playback_post.append(_make(on_playback_stop, "playback stop"))
 
 
 def unregister_extra() -> None:
-    for handlers in (bpy.app.handlers.frame_change_post, bpy.app.handlers.load_post):
+    for handlers in (
+        bpy.app.handlers.frame_change_post,
+        bpy.app.handlers.load_post,
+        bpy.app.handlers.animation_playback_post,
+    ):
         for handler in [h for h in handlers if getattr(h, _MARK, False)]:
             handlers.remove(handler)

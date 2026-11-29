@@ -141,6 +141,7 @@ def write_cache_blend(
         ImportService(context, project, ensure_library=False).import_now(data_path, collection=collection)
         issues.extend(_scene_issues(scene))
         issues.extend(_link_sub_files(collection, sub_files, data_path))
+        _strip_preview_state(collection)
         _mark_asset(collection, data_path, tag_tuple)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         if previews:
@@ -156,6 +157,17 @@ def write_cache_blend(
         scene.anno_project.issues.clear()
         _remove_new(before)
     return CacheResult(data_path, out_path, preview, time.perf_counter() - started, tag_tuple, tuple(issues))
+
+
+def _strip_preview_state(collection: Collection) -> None:
+    """A cache blend holds no Actions, NLA preview tracks or sequence state (14 §3.4): the preview is session-only."""
+    for obj in collection.all_objects:
+        if obj.animation_data is not None:
+            obj.animation_data_clear()
+        if str(obj.anno.kind) == kinds.ASSET:
+            obj.anno.asset.active_sequence_uid = ""
+            obj.anno.asset.sequence_conditions = 0
+        obj.delta_rotation_euler = (0.0, 0.0, 0.0)
 
 
 def _snapshot() -> dict[str, set[int]]:

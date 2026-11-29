@@ -9,6 +9,8 @@ import bpy
 
 from ...bridge import kinds
 from ...bridge.mapping.condition_state import VISIBILITY, active_of, conditions_of, winners
+from .asset_panel import draw_visible_in
+from .catalog_access import catalogs
 from .field_drawer import draw_element, draw_sub_elements
 from .panel_helpers import active_element_object, draw_condition_match, draw_operator, panel_services
 
@@ -84,6 +86,7 @@ class ANNO_PT_element(bpy.types.Panel):
             hidden = frozenset(services.mappers.get(spec.name).native_fields)
             draw_element(layout, data, spec, hidden=hidden, registry=services.registry, conditions=services.conditions)
             draw_transformers(layout, obj, services.conditions)
+            draw_visible_in(layout, obj, catalogs(context).sequences)
             if kind in (kinds.MODEL, kinds.CLOTH):
                 draw_lods(layout, obj)
             if kind == kinds.FILE:
