@@ -164,8 +164,12 @@ def draw_sub_elements(
     hidden: frozenset[str] = frozenset(),
     conditions: ConditionCatalog | None = None,
     only_lists: frozenset[str] | None = None,
+    dedicated: frozenset[str] = frozenset(),
 ) -> None:
-    """Draw the flattened sub-element tree as collapsible read-only trees with editable scalar fields."""
+    """Draw the flattened sub-element tree as collapsible read-only trees with editable scalar fields.
+
+    Sub-elements whose spec is in ``dedicated`` have their own panel and are replaced by one count label.
+    """
     subs = data.sub_elements
     owner = data.id_data
     active = active_of(owner) if isinstance(owner, bpy.types.Object) else 0
@@ -175,9 +179,15 @@ def draw_sub_elements(
     for index, sub in enumerate(subs):
         children.setdefault(int(sub.parent), []).append(index)
 
+    skipped: dict[str, int] = {}
+
     def draw_level(parent_layout: UILayout, parent: int, depth: int) -> None:
         for index in children.get(parent, ()):
             sub = subs[index]
+            if sub.spec in dedicated:
+                if parent == -1:
+                    skipped[str(sub.spec)] = skipped.get(str(sub.spec), 0) + 1
+                continue
             if parent == -1 and only_lists is not None and sub.list_key not in only_lists:
                 continue
             header, body = parent_layout.panel(f"anno_sub_{data.uid}_{index}", default_closed=depth > 0)
@@ -201,6 +211,8 @@ def draw_sub_elements(
                 draw_level(body, index, depth + 1)
 
     draw_level(layout, -1, 0)
+    for spec, count in skipped.items():
+        layout.label(text=f"{count} {spec.lower()}{'s' if count != 1 else ''} → Anno Preview tab", icon="INFO")
 
 
 def draw_raw(layout: UILayout, data: AnnoElementData) -> None:

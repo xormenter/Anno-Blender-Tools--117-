@@ -236,8 +236,8 @@ class ANNO_PT_feedback(bpy.types.Panel):
     bl_label = "Feedback"
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
-    bl_category = "Anno"
-    bl_order = 6
+    bl_category = "Anno Asset"
+    bl_order = 1
     bl_options: ClassVar[set[str]] = {"DEFAULT_CLOSED"}
 
     @classmethod

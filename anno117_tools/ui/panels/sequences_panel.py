@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, ClassVar
+from typing import Any
 
 import bpy
 
@@ -52,48 +52,104 @@ def sequence_summary(nodes: list[SubNode], sequence: SubNode, sequences: Any) ->
     return f"{label} · {len(child_nodes(nodes, sequence.index, 'SEQUENCE_Track'))} tracks"
 
 
+def selected_sequence(root: Any, sequence_nodes: list[SubNode]) -> SubNode | None:
+    """The sequence picked in the list; the first one when the stored index points elsewhere."""
+    index = int(root.anno.asset.active_sequence_index)
+    return next((n for n in sequence_nodes if n.index == index), sequence_nodes[0] if sequence_nodes else None)
+
+
+def _row_text(nodes: list[SubNode], sequence: SubNode, sequences: Any) -> str:
+    return sequence_summary(nodes, sequence, sequences)
+
+
+class ANNO_UL_sequences(bpy.types.UIList):
+    bl_idname = "ANNO_UL_sequences"
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.use_filter_show = True
+
+    def draw_item(
+        self,
+        context: Any,
+        layout: Any,
+        data: Any,
+        item: Any,
+        icon: int,
+        active_data: Any,
+        active_propname: str,
+        index: int,
+    ) -> None:
+        """Draw ``<sequence label> · n tracks`` and a play / pause button."""
+        try:
+            nodes = sub_nodes(data.sub_elements)
+            node = nodes[index]
+            row = layout.row(align=True)
+            row.label(text=_row_text(nodes, node, catalogs(context).sequences))
+            shown = str(active_data.id_data.anno.asset.active_sequence_uid) == str(item.uid)
+            draw_operator(
+                row,
+                "anno.show_sequence",
+                text="",
+                icon="PAUSE" if shown else "PLAY",
+                depress=shown,
+                uid="" if shown else str(item.uid),
+            )
+        except Exception:
+            log.exception("sequence row failed to draw")
+            layout.label(text="Sequence cannot be drawn", icon="ERROR")
+
+    def filter_items(self, context: Any, data: Any, propname: str) -> tuple[list[int], list[int]]:
+        """Keep the top-level SEQUENCE elements whose row text contains the filter text."""
+        items = getattr(data, propname)
+        flags = [0] * len(items)
+        try:
+            nodes = sub_nodes(items)
+            sequences = catalogs(context).sequences
+            needle = str(self.filter_name).lower().strip("*")
+            for node in nodes:
+                if (
+                    node.spec == "SEQUENCE"
+                    and node.parent == -1
+                    and needle in _row_text(nodes, node, sequences).lower()
+                ):
+                    flags[node.index] = self.bitflag_filter_item
+        except Exception:
+            log.exception("sequence list filter failed")
+        return flags, []
+
+
 def draw_sequences(layout: Any, root: Any, context: Any) -> None:
-    """Draw sequences > tracks > track elements of the asset root."""
+    """Draw the sequence list of the asset root, then the tracks and track elements of the picked sequence."""
     nodes = sub_nodes(root.anno.element.sub_elements)
-    sequence_nodes = [n for n in nodes if n.spec == "SEQUENCE"]
+    sequence_nodes = [n for n in nodes if n.spec == "SEQUENCE" and n.parent == -1]
     if not sequence_nodes:
         layout.label(text="No sequences", icon="INFO")
         return
-    sequences = catalogs(context).sequences
+    layout.template_list(
+        "ANNO_UL_sequences", "", root.anno.element, "sub_elements", root.anno.asset, "active_sequence_index", rows=10
+    )
+    sequence = selected_sequence(root, sequence_nodes)
+    if sequence is None:
+        return
     registry = panel_services(context).registry
-    for sequence in sequence_nodes[:MAX_LISTED]:
-        header, body = layout.panel(f"anno_seq_{root.name}_{sequence.index}", default_closed=True)
-        header.label(text=sequence_summary(nodes, sequence, sequences))
-        shown = str(root.anno.asset.active_sequence_uid) == str(sequence.data.uid)
-        draw_operator(
-            header,
-            "anno.show_sequence",
-            text="",
-            icon="PAUSE" if shown else "PLAY",
-            depress=shown,
-            uid="" if shown else str(sequence.data.uid),
+    try:
+        draw_element(
+            layout,
+            sequence.data,
+            registry.spec(sequence.spec),
+            hidden=frozenset(),
+            registry=registry,
+            sub_index=sequence.index,
         )
-        if body is None:
-            continue
-        try:
-            draw_element(
-                body,
-                sequence.data,
-                registry.spec(sequence.spec),
-                hidden=frozenset(),
-                registry=registry,
-                sub_index=sequence.index,
-            )
-            for number, track in enumerate(child_nodes(nodes, sequence.index, "SEQUENCE_Track")):
-                box = body.box()
-                box.label(
-                    text=f"Track {node_int(track, 'TrackID') if node_int(track, 'TrackID') is not None else number}"
-                )
-                for element in child_nodes(nodes, track.index, "SEQUENCE_Track_TrackElement")[:MAX_LISTED]:
-                    box.label(text=element_summary(element), icon="DOT")
-        except Exception:
-            log.exception("sequence %s failed to draw", sequence.data.uid)
-            body.label(text="Sequence cannot be drawn", icon="ERROR")
+        for number, track in enumerate(child_nodes(nodes, sequence.index, "SEQUENCE_Track")[:MAX_LISTED]):
+            box = layout.box()
+            box.label(text=f"Track {node_int(track, 'TrackID') if node_int(track, 'TrackID') is not None else number}")
+            for element in child_nodes(nodes, track.index, "SEQUENCE_Track_TrackElement")[:MAX_LISTED]:
+                box.label(text=element_summary(element), icon="DOT")
+    except Exception:
+        log.exception("sequence %s failed to draw", sequence.data.uid)
+        layout.label(text="Sequence cannot be drawn", icon="ERROR")
 
 
 class ANNO_PT_sequences(bpy.types.Panel):
@@ -101,9 +157,8 @@ class ANNO_PT_sequences(bpy.types.Panel):
     bl_label = "Sequences"
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
-    bl_category = "Anno"
-    bl_order = 7
-    bl_options: ClassVar[set[str]] = {"DEFAULT_CLOSED"}
+    bl_category = "Anno Preview"
+    bl_order = 0
 
     @classmethod
     def poll(cls, context: Any) -> bool:
@@ -127,4 +182,4 @@ class ANNO_PT_sequences(bpy.types.Panel):
             layout.label(text="Sequences panel failed, see the log", icon="ERROR")
 
 
-BPY_CLASSES = (ANNO_PT_sequences,)
+BPY_CLASSES = (ANNO_UL_sequences, ANNO_PT_sequences)

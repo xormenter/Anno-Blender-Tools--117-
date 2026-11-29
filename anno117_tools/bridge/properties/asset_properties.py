@@ -57,6 +57,11 @@ class AnnoAssetProperties(bpy.types.PropertyGroup):
             description="Uid of the SEQUENCE previewed in the viewport (empty: none; viewport only)",
             default="",
         ),
+        "active_sequence_index": IntProperty(
+            name="Sequence List Index",
+            description="Index into the sub-elements of the SEQUENCE picked in the Sequences list (UI only)",
+            default=-1,
+        ),
         "sequence_conditions": IntProperty(
             name="Sequence Conditions",
             description="Condition bits the previewed sequence has on at the current frame (signed 32 bit mask)",

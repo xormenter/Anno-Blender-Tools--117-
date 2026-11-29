@@ -277,7 +277,44 @@ class ANNO_OT_make_all_real(bpy.types.Operator):
             return {"CANCELLED"}
 
 
-BPY_CLASSES = (ANNO_OT_edit_subfile, ANNO_OT_edit_subfile_copy, ANNO_OT_make_real, ANNO_OT_make_all_real)
+def _root_of(obj: bpy.types.Object | None) -> bpy.types.Object | None:
+    """The nearest ASSET object that is ``obj`` or an ancestor of it (realized roots included)."""
+    while obj is not None and obj.anno.kind != kinds.ASSET:
+        obj = obj.parent
+    return obj
+
+
+class ANNO_OT_select_asset_root(bpy.types.Operator):
+    """Make the asset root the active and only selected object"""
+
+    bl_idname = "anno.select_asset_root"
+    bl_label = "Select Asset Root"
+    bl_options: ClassVar[set[str]] = {"REGISTER", "UNDO"}
+
+    @classmethod
+    def poll(cls, context: bpy.types.Context) -> bool:
+        return _root_of(getattr(context, "active_object", None)) is not None
+
+    def execute(self, context: bpy.types.Context) -> set[str]:
+        try:
+            root = _root_of(getattr(context, "active_object", None))
+            if root is None:
+                return {"CANCELLED"}
+            select_only(context, root)
+            return {"FINISHED"}
+        except Exception:
+            log.exception("select asset root failed")
+            self.report({"ERROR"}, "Could not select the asset root (see log)")
+            return {"CANCELLED"}
+
+
+BPY_CLASSES = (
+    ANNO_OT_edit_subfile,
+    ANNO_OT_edit_subfile_copy,
+    ANNO_OT_make_real,
+    ANNO_OT_make_all_real,
+    ANNO_OT_select_asset_root,
+)
 
 MENU_ITEMS = (
     MenuItem("OBJECT_CONTEXT", "anno.make_real", "Make Instance Real", icon="OUTLINER_OB_GROUP_INSTANCE", order=62),

@@ -15,7 +15,7 @@ from anno117_tools.core.infra.text_escape import escape_text
 from anno117_tools.core.schema.field_spec import FieldKind
 from anno117_tools.core.schema.schema_registry import SchemaRegistry
 from anno117_tools.ui.panels import panel_helpers
-from anno117_tools.ui.panels.asset_panel import ANNO_PT_asset
+from anno117_tools.ui.panels.asset_panel import ANNO_PT_asset, ANNO_PT_asset_settings, ANNO_PT_condition_state
 from anno117_tools.ui.panels.element_panel import ANNO_PT_element, transformer_indices
 from anno117_tools.ui.panels.field_drawer import (
     draw_element,
@@ -201,9 +201,53 @@ def test_project_panel() -> None:
 def test_asset_panel(scene_objects: dict[str, Any]) -> None:
     assert ANNO_PT_asset.poll(_ctx(scene_objects[kinds.MODEL]))
     assert not ANNO_PT_asset.poll(_ctx(None))
+    assert ANNO_PT_asset.bl_category == "Anno"
     panel = _panel()
-    ANNO_PT_asset.draw(panel, _ctx(scene_objects["ASSET"]))
+    ANNO_PT_asset.draw(panel, _ctx(scene_objects[kinds.MODEL]))
+    assert not any("failed" in t for t in panel.layout.texts())
+    assert "Select asset root" in panel.layout.texts()
+
+
+def test_asset_panel_draws_no_config(scene_objects: dict[str, Any]) -> None:
+    root_panel, child_panel = _panel(), _panel()
+    ANNO_PT_asset.draw(root_panel, _ctx(scene_objects["ASSET"]))
+    ANNO_PT_asset.draw(child_panel, _ctx(scene_objects[kinds.MODEL]))
+    assert "Select asset root" not in root_panel.layout.texts()
+    for panel in (root_panel, child_panel):
+        assert not panel.layout.names("prop") and not panel.layout.names("panel")
+
+
+def test_asset_settings_and_preview_panels(scene_objects: dict[str, Any]) -> None:
+    root = scene_objects["ASSET"]
+    assert ANNO_PT_asset_settings.bl_category == "Anno Asset"
+    assert ANNO_PT_condition_state.bl_category == "Anno Preview"
+    assert ANNO_PT_asset_settings.poll(_ctx(root)) and not ANNO_PT_condition_state.poll(_ctx(None))
+    panel = _panel()
+    ANNO_PT_asset_settings.draw(panel, _ctx(root))
     assert "data_path" in [a[1] for a in panel.layout.names("prop")]
+    panel = _panel()
+    ANNO_PT_condition_state.draw(panel, _ctx(root))
+    assert not any("failed" in t for t in panel.layout.texts())
+
+
+def test_draw_sub_elements_dedicated_skip(scene_objects: dict[str, Any], registry: SchemaRegistry) -> None:
+    model = scene_objects[kinds.MODEL]
+    layout = StubLayout()
+    draw_sub_elements(layout, model.anno.element, registry, dedicated=frozenset({"ORIENTATION_TRANSFORM"}))
+    assert "Transformer: ORIENTATION_TRANSFORM" not in layout.texts()
+    assert "1 orientation_transform → Anno Preview tab" in layout.texts()
+
+
+def test_select_asset_root_operator(scene_objects: dict[str, Any]) -> None:
+    root, model = scene_objects["ASSET"], scene_objects[kinds.MODEL]
+    for obj in (root, model):
+        if obj.name not in bpy.context.scene.objects:
+            bpy.context.scene.collection.objects.link(obj)
+    bpy.context.view_layer.objects.active = model
+    model.select_set(True)
+    assert bpy.ops.anno.select_asset_root() == {"FINISHED"}
+    assert bpy.context.view_layer.objects.active is root
+    assert root.select_get() and not model.select_get()
 
 
 def test_element_panel_every_kind(scene_objects: dict[str, Any]) -> None:

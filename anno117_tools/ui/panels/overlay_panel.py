@@ -19,7 +19,7 @@ class ANNO_PT_overlays(bpy.types.Panel):
     bl_label = "Viewport Aids"
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
-    bl_category = "Anno"
+    bl_category = "Anno Preview"
     bl_order = 90
     bl_options = frozenset({"DEFAULT_CLOSED"})
 
