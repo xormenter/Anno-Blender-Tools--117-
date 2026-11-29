@@ -56,6 +56,7 @@ def run_job(job_file: Path, started: float) -> int:
         game_dir=game_dir, cache_dir=Path(job["cache_dir"]), preview_engine=str(job.get("preview_engine", "EEVEE"))
     )
     fs = fs_module.LayeredFileSystem([vfs_module.DirectorySource(game_dir, "game")])
+    project = writer.make_project(settings, fs)
     provider = provider_module.CacheSubFileProvider(cache_root)
     result_path = Path(job["result_path"])
     results: list[dict[str, Any]] = []
@@ -74,6 +75,7 @@ def run_job(job_file: Path, started: float) -> int:
                 settings,
                 previews=bool(job.get("previews", True)),
                 sub_files=provider,
+                project=project,
             )
             record.update(
                 ok=True,

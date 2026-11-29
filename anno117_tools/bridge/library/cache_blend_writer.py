@@ -47,7 +47,9 @@ _ID_TYPES = (
     "actions",
 )
 
-__all__ = ["CacheResult", "cache_blend_path", "tags_for", "write_cache_blend"]
+_KEEP_PREFIXES = ("AnnoPreview_",)  # shared node groups survive between entries of one worker
+
+__all__ = ["CacheResult", "cache_blend_path", "make_project", "tags_for", "write_cache_blend"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,6 +112,12 @@ def tags_for(data_path: DataPath) -> tuple[str, ...]:
     return tuple(parts)
 
 
+def make_project(settings: Settings, fs: LayeredFileSystem) -> ProjectService:
+    """A graphics-only project; a worker builds one and passes it to every ``write_cache_blend`` (registry, mappers,
+    catalog are then loaded once)."""
+    return _GraphicsOnlyProject(bpy.context, settings, fs)
+
+
 def write_cache_blend(
     data_path: DataPath,
     fs: LayeredFileSystem,
@@ -119,6 +127,7 @@ def write_cache_blend(
     previews: bool = True,
     sub_files: SubFileProvider | None = None,
     tags: Sequence[str] | None = None,
+    project: ProjectService | None = None,
 ) -> CacheResult:
     """Import ``data_path`` (graphics only) and save it as ``out_path``; raises on failure.
 
@@ -137,7 +146,7 @@ def write_cache_blend(
     preview: Path | None = None
     tag_tuple = tuple(tags) if tags is not None else tags_for(data_path)
     try:
-        project = _GraphicsOnlyProject(context, settings, fs)
+        project = project or make_project(settings, fs)
         ImportService(context, project, ensure_library=False).import_now(data_path, collection=collection)
         issues.extend(_scene_issues(scene))
         issues.extend(_link_sub_files(collection, sub_files, data_path))
@@ -164,7 +173,12 @@ def _snapshot() -> dict[str, set[int]]:
 
 def _remove_new(before: dict[str, set[int]]) -> None:
     """Remove every datablock that did not exist in ``before``."""
-    fresh = [i for name in _ID_TYPES for i in getattr(bpy.data, name) if i.as_pointer() not in before[name]]
+    fresh = [
+        i
+        for name in _ID_TYPES
+        for i in getattr(bpy.data, name)
+        if i.as_pointer() not in before[name] and not i.name.startswith(_KEEP_PREFIXES)
+    ]
     try:
         bpy.data.batch_remove(fresh)
     except Exception:

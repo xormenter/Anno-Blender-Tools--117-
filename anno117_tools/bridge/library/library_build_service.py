@@ -36,9 +36,24 @@ MAX_BATCH = 100
 CREATE_NO_WINDOW = 0x08000000
 BELOW_NORMAL_PRIORITY_CLASS = 0x00004000
 STALE_JOB_SECONDS = 24 * 3600
+PREVIEW_POLL_SECONDS = 2.0
 WORKER_SCRIPT = Path(__file__).with_name("worker_main.py")
 IDLE_SLEEP_SECONDS = 0.02
 _ALL = 10**9
+
+
+def _refresh_when_done(process: subprocess.Popen[bytes]) -> float | None:
+    """Timer: once the preview worker has exited, refresh the asset browsers and redraw so the previews show up."""
+    if process.poll() is None:
+        return PREVIEW_POLL_SECONDS
+    try:
+        bpy.ops.asset.library_refresh()
+    except Exception:
+        log.debug("asset library refresh failed", exc_info=True)
+    for window in bpy.context.window_manager.windows:
+        for area in window.screen.areas:
+            area.tag_redraw()
+    return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -244,8 +259,10 @@ class LibraryBuildService:
             command += ["-P", str(WORKER_SCRIPT), "--", str(job_file)]
             flags = (CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS) if os.name == "nt" else 0
             with (folder / "worker.log").open("wb") as sink:
-                subprocess.Popen(command, stdout=sink, stderr=subprocess.STDOUT, creationflags=flags)
+                process = subprocess.Popen(command, stdout=sink, stderr=subprocess.STDOUT, creationflags=flags)
             log.info("preview worker started for %d entries", len(paths))
+            if not bpy.app.background:
+                bpy.app.timers.register(lambda: _refresh_when_done(process), first_interval=PREVIEW_POLL_SECONDS)
         except OSError:
             log.exception("cannot start the preview worker")
 
