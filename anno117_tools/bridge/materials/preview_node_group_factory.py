@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-GROUP_VERSION = 4
+GROUP_VERSION = 6
 _FULL_FAMILIES = frozenset({PreviewFamily.PBR, PreviewFamily.CLOTH})
 _WHITE = (1.0, 1.0, 1.0, 1.0)
 _TEX_SUFFIXES = ("tex", "mask", "map")
@@ -53,12 +53,35 @@ _INPUTS: tuple[tuple[str, str, Any], ...] = (
     ("Use Separate AO", "NodeSocketFloat", 0.0),
     ("Emissive Color", "NodeSocketColor", _WHITE),
     ("Use Glow", "NodeSocketFloat", 0.0),
+    # UV rotation/flip also rotate the normal (ENABLE_UV_TRANSFORM); identity defaults
+    ("UV Rotation", "NodeSocketFloat", 0.0),
+    ("Flip U", "NodeSocketFloat", 0.0),
+    ("Flip V", "NodeSocketFloat", 0.0),
 )
+
+# Inputs of the separate UV group. The UV lives in its own group (not an output of the preview group): the textures
+# that feed the preview group sample it, and a group output feeding its own inputs is a dependency cycle (black).
+_UV_INPUTS: tuple[tuple[str, str, Any], ...] = (
+    ("UV Tiling", "NodeSocketVector", (1.0, 1.0, 1.0)),
+    ("UV Offset", "NodeSocketVector", (0.0, 0.0, 0.0)),
+    ("UV Rotation", "NodeSocketFloat", 0.0),
+    ("Flip U", "NodeSocketFloat", 0.0),
+    ("Flip V", "NodeSocketFloat", 0.0),
+    ("Rotate Center", "NodeSocketFloat", 0.0),
+    ("Scroll Speed", "NodeSocketFloat", 0.0),
+    ("Scroll Time", "NodeSocketFloat", 0.0),
+)
+_UV_GROUP_PREFIX = "AnnoUVTransform_v"
 
 
 def group_name(family: PreviewFamily) -> str:
     """Name of the node group of ``family`` (carries the version suffix)."""
     return f"AnnoPreview_{family.value}_v{GROUP_VERSION}"
+
+
+def uv_group_name() -> str:
+    """Name of the UV transform node group (carries the version suffix)."""
+    return f"{_UV_GROUP_PREFIX}{GROUP_VERSION}"
 
 
 _DYE_NODE_PREFIX = "AnnoDye"
@@ -72,6 +95,7 @@ class PreviewState:
     night: bool = False
     player_color: tuple[float, float, float] = (1.0, 1.0, 1.0)
     dye_variation: int = 0
+    scroll_time: float = 0.0  # scene time in seconds (frame / fps), drives cTexScrollSpeed
 
 
 class _Nodes:
@@ -126,8 +150,13 @@ def scene_state() -> PreviewState:
     if project is None:
         return PreviewState()
     color = tuple(float(c) for c in project.player_color)
+    render = scene.render
+    fps = float(render.fps) / float(render.fps_base or 1.0)
     return PreviewState(
-        bool(project.night_preview), (color[0], color[1], color[2]), int(getattr(project, "dye_variation", 0))
+        bool(project.night_preview),
+        (color[0], color[1], color[2]),
+        int(getattr(project, "dye_variation", 0)),
+        float(scene.frame_current) / max(fps, 1e-6),
     )
 
 
@@ -137,13 +166,13 @@ def apply_state(mat: bpy.types.Material, state: PreviewState) -> None:
     if tree is None:
         return
     for node in tree.nodes:
-        if (
-            node.bl_idname == "ShaderNodeGroup"
-            and node.node_tree is not None
-            and node.node_tree.name.startswith("AnnoPreview_")
-        ):
+        if node.bl_idname != "ShaderNodeGroup" or node.node_tree is None:
+            continue
+        if node.node_tree.name.startswith("AnnoPreview_"):
             node.inputs["Night"].default_value = 1.0 if state.night else 0.0
             node.inputs["Player Color"].default_value = (*state.player_color, 1.0)
+        elif node.node_tree.name.startswith(_UV_GROUP_PREFIX):
+            node.inputs["Scroll Time"].default_value = state.scroll_time
     for node in tree.nodes:
         if node.bl_idname == "ShaderNodeTexImage" and node.name.startswith(_DYE_NODE_PREFIX) and node.image:
             width = max(1, node.image.size[0])
@@ -174,6 +203,26 @@ class PreviewNodeGroupFactory:
         self._fill_group(tree, family in _FULL_FAMILIES)
         return tree
 
+    def uv_group(self) -> bpy.types.NodeTree:
+        """The shared UV transform group; created on first use, groups of other versions are removed."""
+        name = uv_group_name()
+        for old in [g for g in bpy.data.node_groups if g.name.startswith(_UV_GROUP_PREFIX) and g.name != name]:
+            bpy.data.node_groups.remove(old)
+        existing = bpy.data.node_groups.get(name)
+        if existing is not None:
+            return existing
+        tree = bpy.data.node_groups.new(name, "ShaderNodeTree")
+        tree.use_fake_user = True
+        iface = tree.interface
+        for sock_name, sock_type, default in _UV_INPUTS:
+            iface.new_socket(name=sock_name, in_out="INPUT", socket_type=sock_type).default_value = default
+        iface.new_socket(name="UV", in_out="OUTPUT", socket_type="NodeSocketVector")
+        n = _Nodes(tree)
+        gin = n.add("NodeGroupInput")
+        gout = n.add("NodeGroupOutput")
+        self._build_uv_transform(n, gin.outputs, gout)
+        return tree
+
     def _fill_group(self, tree: bpy.types.NodeTree, full: bool) -> None:
         iface = tree.interface
         for name, sock_type, default in _INPUTS:
@@ -185,12 +234,22 @@ class PreviewNodeGroupFactory:
         gout = n.add("NodeGroupOutput")
         bsdf = n.add("ShaderNodeBsdfPrincipled")
         i = gin.outputs
+        ang = n.math("RADIANS", i["UV Rotation"])
+        sin_a = n.math("SINE", ang)
+        cos_a = n.math("COSINE", ang)
         base = n.mix("MULTIPLY", 1.0, i["Diffuse Tex"], i["Diffuse Color"])
         # normal from RG, z rebuilt
         sep = n.add("ShaderNodeSeparateColor")
         n.link(i["Normal Tex"], sep.inputs[0])
         x = n.math("MULTIPLY_ADD", sep.outputs[0], 2.0, -1.0)
         y = n.math("MULTIPLY_ADD", sep.outputs[1], 2.0, -1.0)
+        # ApplyUVTransformToNormalTS: flip, then rotate by -angle (no tiling)
+        x = n.math("MULTIPLY", x, n.math("MULTIPLY_ADD", i["Flip U"], -2.0, 1.0))
+        y = n.math("MULTIPLY", y, n.math("MULTIPLY_ADD", i["Flip V"], -2.0, 1.0))
+        x, y = (
+            n.math("ADD", n.math("MULTIPLY", x, cos_a), n.math("MULTIPLY", y, sin_a)),
+            n.math("SUBTRACT", n.math("MULTIPLY", y, cos_a), n.math("MULTIPLY", x, sin_a)),
+        )
         xx = n.math("MULTIPLY", x, x)
         sq = n.math("MULTIPLY_ADD", y, y, xx)
         rest = n.math("MAXIMUM", n.math("SUBTRACT", 1.0, sq), 0.0)
@@ -259,6 +318,40 @@ class PreviewNodeGroupFactory:
         n.link(base, bsdf.inputs["Base Color"])
         n.link(bsdf.outputs["BSDF"], gout.inputs[0])
 
+    @staticmethod
+    def _build_uv_transform(n: _Nodes, i: Any, gout: Any) -> None:
+        """Build the UV math feeding the UV group's "UV" output.
+
+        The game computes in DirectX UV space (V down); the importer stores Blender V as 1 - v. The transform is
+        therefore done on (u, 1 - v) and converted back, so rotation, flip and offset signs match the game.
+        Scroll adds speed * time to U before the transform (game: vertex TexCoord, then ApplyUVTransform).
+        """
+        uvmap = n.add("ShaderNodeUVMap")
+        sepuv = n.add("ShaderNodeSeparateXYZ")
+        n.link(uvmap.outputs[0], sepuv.inputs[0])
+        u = n.math("ADD", sepuv.outputs[0], n.math("MULTIPLY", i["Scroll Speed"], i["Scroll Time"]))
+        v = n.math("SUBTRACT", 1.0, sepuv.outputs[1])
+        ang = n.math("RADIANS", i["UV Rotation"])
+        sin_a = n.math("SINE", ang)
+        cos_a = n.math("COSINE", ang)
+        centre = n.math("MULTIPLY", i["Rotate Center"], 0.5)
+        px = n.math("SUBTRACT", u, centre)
+        py = n.math("SUBTRACT", v, centre)
+        rx = n.math("ADD", n.math("SUBTRACT", n.math("MULTIPLY", px, cos_a), n.math("MULTIPLY", py, sin_a)), centre)
+        ry = n.math("ADD", n.math("ADD", n.math("MULTIPLY", px, sin_a), n.math("MULTIPLY", py, cos_a)), centre)
+        septile = n.add("ShaderNodeSeparateXYZ")
+        n.link(i["UV Tiling"], septile.inputs[0])
+        sepoff = n.add("ShaderNodeSeparateXYZ")
+        n.link(i["UV Offset"], sepoff.inputs[0])
+        sx = n.math("MULTIPLY", septile.outputs[0], n.math("MULTIPLY_ADD", i["Flip U"], -2.0, 1.0))
+        sy = n.math("MULTIPLY", septile.outputs[1], n.math("MULTIPLY_ADD", i["Flip V"], -2.0, 1.0))
+        fu = n.math("MULTIPLY_ADD", rx, sx, sepoff.outputs[0])
+        fv = n.math("MULTIPLY_ADD", ry, sy, sepoff.outputs[1])
+        comb = n.add("ShaderNodeCombineXYZ")
+        n.link(fu, comb.inputs[0])
+        n.link(n.math("SUBTRACT", 1.0, fv), comb.inputs[1])
+        n.link(comb.outputs[0], gout.inputs["UV"])
+
     # ----- material tree -----
 
     def slots_for(self, mat: bpy.types.Material) -> PreviewSlots:
@@ -304,6 +397,33 @@ class PreviewNodeGroupFactory:
         channels = get_scalar(fields, "MULTI_DYE_CHANNEL_COUNT", 1) or 1
         grp.inputs["Use Dye B"].default_value = 1.0 if channels >= 2 else 0.0
 
+    @staticmethod
+    def _set_uv_inputs(grp: Any, uv: Any, fields: Any) -> None:
+        """UV transform inputs from the material fields (only when ENABLE_UV_TRANSFORM) and the scroll speed."""
+        speed = get_scalar(fields, "cTexScrollSpeed")
+        if speed is not None:
+            uv.inputs["Scroll Speed"].default_value = float(speed)
+        if not flag(fields, "ENABLE_UV_TRANSFORM"):
+            return
+
+        def vec2(key: str, default: float) -> tuple[float, float, float]:
+            raw = get_vector(fields, key)
+            vals = [default if c is None else float(c) for c in (raw or [])[:2]]
+            vals += [default] * (2 - len(vals))
+            return (vals[0], vals[1], 0.0)
+
+        tiling = vec2("cTexTiling", 1.0)
+        uv.inputs["UV Tiling"].default_value = (tiling[0], tiling[1], 1.0)
+        uv.inputs["UV Offset"].default_value = vec2("cTexOffset", 0.0)
+        rotation = float(get_scalar(fields, "cTexRotation", 0.0) or 0.0)
+        flip_u = 1.0 if flag(fields, "cTexFlipU") else 0.0
+        flip_v = 1.0 if flag(fields, "cTexFlipV") else 0.0
+        uv.inputs["Rotate Center"].default_value = 1.0 if flag(fields, "cTexRotateAboutCenter") else 0.0
+        for node in (grp, uv):  # the preview group needs rotation/flip for the normal
+            node.inputs["UV Rotation"].default_value = rotation
+            node.inputs["Flip U"].default_value = flip_u
+            node.inputs["Flip V"].default_value = flip_v
+
     def rebuild(self, mat: bpy.types.Material, state: PreviewState | None = None) -> None:
         """(Re)build the preview tree of ``mat`` from its stored element; ``state`` defaults to the scene's."""
         state = state if state is not None else scene_state()
@@ -320,6 +440,10 @@ class PreviewNodeGroupFactory:
         n.link(grp.outputs["BSDF"], out.inputs["Surface"])
         out.location = (400, 0)
         grp.location = (150, 0)
+        uv = n.add("ShaderNodeGroup")
+        uv.node_tree = self.uv_group()
+        uv.location = (-600, 200)
+        uv.label = "UV Transform"
 
         def tex(param: str | None, row: int) -> Any:
             item = find_field(fields, param) if param else None
@@ -327,6 +451,7 @@ class PreviewNodeGroupFactory:
                 return None
             node = n.add("ShaderNodeTexImage", image=item.image)
             node.location = (-300, -row * 280)
+            n.link(uv.outputs["UV"], node.inputs["Vector"])
             return node
 
         def hook(node: Any, color_in: str, alpha_in: str | None = None) -> None:
@@ -336,6 +461,7 @@ class PreviewNodeGroupFactory:
             if alpha_in:
                 n.link(node.outputs["Alpha"], grp.inputs[alpha_in])
 
+        self._set_uv_inputs(grp, uv, fields)
         diffuse = tex(slots.diffuse_tex, 0)
         hook(diffuse, "Diffuse Tex", "Diffuse Alpha")
         blended = flag(fields, "ALPHA_BLEND_ENABLED") or flag(fields, "cAlphaBlendEnabled")

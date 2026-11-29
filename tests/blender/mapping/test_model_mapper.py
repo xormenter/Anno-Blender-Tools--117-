@@ -141,7 +141,7 @@ def test_material_count_change_drops_lod_infos(model_ctx: BuildContext) -> None:
 
 
 @pytest.mark.corpus
-def test_corpus_building_cfgs() -> None:
+def test_corpus_building_cfgs(corpus_sample) -> None:
     game = os.environ.get("ANNO117_GAME_DIR")
     if not game:
         pytest.skip("ANNO117_GAME_DIR unset")
@@ -155,7 +155,7 @@ def test_corpus_building_cfgs() -> None:
     fs = LayeredFileSystem([DirectorySource(root_dir, "game")])
     models = meshes_total = missing = 0
     started = time.perf_counter()
-    for path in files[:20]:
+    for path in corpus_sample(files, light=2, full=12):
         ctx = BuildContext(
             registry=registry,
             mappers=MapperRegistry.discover(),

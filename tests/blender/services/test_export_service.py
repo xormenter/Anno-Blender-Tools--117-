@@ -111,7 +111,7 @@ def test_warnings_block_only_on_request(env: Env, monkeypatch: pytest.MonkeyPatc
 
 
 @pytest.mark.corpus
-def test_corpus_import_export_timing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_corpus_import_export_timing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, corpus_sample) -> None:
     """Opt-in: import and export vanilla buildings, report timings, cfg/fc must come back byte-identical."""
     game = Path(os.environ["ANNO117_GAME_DIR"])
     monkeypatch.setenv("ANNO117_CACHE_DIR", str(tmp_path / "cache"))
@@ -121,7 +121,7 @@ def test_corpus_import_export_timing(tmp_path: Path, monkeypatch: pytest.MonkeyP
     random.Random(27).shuffle(files)
     files = [f for f in files[:3000] if f.with_suffix(".ifo").is_file() and 30_000 <= f.stat().st_size <= 300_000]
     same = tried = 0
-    for cfg in files[:8]:
+    for cfg in corpus_sample(files, light=2, full=8):
         t0 = time.perf_counter()
         root = ImportService(bpy.context).import_now(cfg)
         t1 = time.perf_counter()

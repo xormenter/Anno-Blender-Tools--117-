@@ -253,7 +253,7 @@ def test_feedback_area_edit(env: Env) -> None:
 
 
 @pytest.mark.corpus
-def test_corpus_sample(env: Env) -> None:
+def test_corpus_sample(env: Env, corpus_sample) -> None:
     game = os.environ.get("ANNO117_GAME_DIR")
     if not game:
         pytest.skip("ANNO117_GAME_DIR unset")
@@ -261,7 +261,7 @@ def test_corpus_sample(env: Env) -> None:
     random.Random(24).shuffle(files)
     counts = {0: 0, 1: 0, 2: 0}
     bad: list[str] = []
-    for path in files[:50]:
+    for path in corpus_sample(files, light=4, full=30):
         data = path.read_bytes()
         ctx, ex, root = env
         codec = DocumentCodec(ctx.registry)

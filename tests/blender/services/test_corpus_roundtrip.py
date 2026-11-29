@@ -14,7 +14,7 @@ from anno117_tools.bridge.services.import_service import ImportService
 
 
 @pytest.mark.corpus
-def test_corpus_roundtrip_with_models(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_corpus_roundtrip_with_models(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, corpus_sample) -> None:
     game = Path(os.environ["ANNO117_GAME_DIR"])
     monkeypatch.setenv("ANNO117_CACHE_DIR", str(tmp_path / "cache"))
     mod = tmp_path / "mod"
@@ -24,7 +24,7 @@ def test_corpus_roundtrip_with_models(tmp_path: Path, monkeypatch: pytest.Monkey
     files = [f for f in files if f.stat().st_size < 400_000]
     assert files
     bad: list[str] = []
-    for cfg in files[:10]:
+    for cfg in corpus_sample(files, light=2, full=10):
         root = ImportService(bpy.context).import_now(cfg)
         issues = (
             [i.code for i in bpy.context.scene.anno_project.issues]

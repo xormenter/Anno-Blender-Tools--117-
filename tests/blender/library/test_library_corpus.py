@@ -25,11 +25,11 @@ pytestmark = [
 ]
 
 
-def test_build_25_vanilla_props(tmp_path: Path) -> None:
+def test_build_25_vanilla_props(tmp_path: Path, corpus_sample) -> None:
     assert GAME is not None
     fs = LayeredFileSystem([DirectorySource(Path(GAME), "game")])
     props = [p for p in fs.iter_files(None, ".cfg") if "/props/" in p.key]
-    sample = random.Random(117).sample(props, 25)
+    sample = corpus_sample(random.Random(117).sample(props, 25), light=3, full=25)
     index = LibraryIndex(tmp_path / "index.sqlite")
     index.refresh(fs, sample)
     settings = Settings(game_dir=Path(GAME), cache_dir=tmp_path / "cache", worker_count=1)
@@ -47,7 +47,7 @@ def test_build_25_vanilla_props(tmp_path: Path) -> None:
     for path in report.failed:
         entry = index.get(path)
         sys.stderr.write(f"  FAILED {DataPath(path.text).text}: {entry.error if entry else ''}\n")
-    assert len(built) >= 20
+    assert len(built) >= len(sample) * 4 // 5
     index.close()
 
 

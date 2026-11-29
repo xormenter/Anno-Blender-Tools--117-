@@ -156,7 +156,9 @@ SAMPLE = (
 
 
 @pytest.mark.parametrize("path", SAMPLE)
-def test_sample_assets_preview(path: str) -> None:
+def test_sample_assets_preview(path: str, light_skip) -> None:
+    if path != SAMPLE[0]:
+        light_skip()
     game = os.environ.get("ANNO117_GAME_DIR")
     if not game or not (Path(game) / path).is_file():
         pytest.skip("asset missing")
@@ -242,7 +244,9 @@ def _posed(arm: bpy.types.Object) -> int:
 
 
 @pytest.mark.parametrize("path", WORKERS)
-def test_worker_sequences_animate(path: str) -> None:
+def test_worker_sequences_animate(path: str, light_skip) -> None:
+    if path != WORKERS[0]:
+        light_skip()
     root, before = _import(path)
     try:
         fs = ProjectService(bpy.context).file_system()
@@ -336,7 +340,14 @@ def test_bone_linked_props_follow_their_joint() -> None:
             for prop in props:
                 joint = prop.parent.matrix_world @ prop.parent.pose.bones[prop.parent_bone].matrix
                 want = joint @ Matrix(transform_to_blender_matrix(_transform_of(_bound(prop))).tolist())
-                assert max(abs(a - b) for ra, rb in zip(prop.matrix_world, want) for a, b in zip(ra, rb)) < 1e-4
+                assert (
+                    max(
+                        abs(a - b)
+                        for ra, rb in zip(prop.matrix_world, want, strict=True)
+                        for a, b in zip(ra, rb, strict=True)
+                    )
+                    < 1e-4
+                )
 
         check()
         start_sequence(root, asset_sequences(root)[0].uid, ProjectService(bpy.context).file_system())
