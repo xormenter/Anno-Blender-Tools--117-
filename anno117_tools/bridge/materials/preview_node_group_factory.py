@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-GROUP_VERSION = 3
+GROUP_VERSION = 4
 _FULL_FAMILIES = frozenset({PreviewFamily.PBR, PreviewFamily.CLOTH})
 _WHITE = (1.0, 1.0, 1.0, 1.0)
 _TEX_SUFFIXES = ("tex", "mask", "map")
@@ -29,6 +29,7 @@ _INPUTS: tuple[tuple[str, str, Any], ...] = (
     ("Diffuse Tex", "NodeSocketColor", _WHITE),
     ("Diffuse Alpha", "NodeSocketFloat", 1.0),
     ("Use Alpha", "NodeSocketFloat", 0.0),
+    ("Use Clip", "NodeSocketFloat", 0.0),
     ("Normal Tex", "NodeSocketColor", (0.5, 0.5, 1.0, 1.0)),
     ("Normal Alpha", "NodeSocketFloat", 0.5),
     ("Metal Tex", "NodeSocketColor", (0.0, 0.0, 0.0, 1.0)),
@@ -60,12 +61,17 @@ def group_name(family: PreviewFamily) -> str:
     return f"AnnoPreview_{family.value}_v{GROUP_VERSION}"
 
 
+_DYE_NODE_PREFIX = "AnnoDye"
+_DYE_VEC_PREFIX = "AnnoDyeUV"
+
+
 @dataclass(frozen=True, slots=True)
 class PreviewState:
     """Scene-wide preview inputs."""
 
     night: bool = False
     player_color: tuple[float, float, float] = (1.0, 1.0, 1.0)
+    dye_variation: int = 0
 
 
 class _Nodes:
@@ -120,7 +126,9 @@ def scene_state() -> PreviewState:
     if project is None:
         return PreviewState()
     color = tuple(float(c) for c in project.player_color)
-    return PreviewState(bool(project.night_preview), (color[0], color[1], color[2]))
+    return PreviewState(
+        bool(project.night_preview), (color[0], color[1], color[2]), int(getattr(project, "dye_variation", 0))
+    )
 
 
 def apply_state(mat: bpy.types.Material, state: PreviewState) -> None:
@@ -136,6 +144,12 @@ def apply_state(mat: bpy.types.Material, state: PreviewState) -> None:
         ):
             node.inputs["Night"].default_value = 1.0 if state.night else 0.0
             node.inputs["Player Color"].default_value = (*state.player_color, 1.0)
+    for node in tree.nodes:
+        if node.bl_idname == "ShaderNodeTexImage" and node.name.startswith(_DYE_NODE_PREFIX) and node.image:
+            width = max(1, node.image.size[0])
+            vec = tree.nodes.get(node.name.replace(_DYE_NODE_PREFIX, _DYE_VEC_PREFIX))
+            if vec is not None:
+                vec.inputs[0].default_value = ((state.dye_variation % width) + 0.5) / width
 
 
 class PreviewNodeGroupFactory:
@@ -237,6 +251,9 @@ class PreviewNodeGroupFactory:
         tex_diff = n.math("SUBTRACT", sepat.outputs[0], i["Diffuse Alpha"])
         alpha = n.math("MULTIPLY_ADD", tex_diff, i["Use Alpha Tex"], i["Diffuse Alpha"])
         alpha = n.math("MULTIPLY_ADD", n.math("SUBTRACT", alpha, 1.0), i["Use Alpha"], 1.0)
+        # alpha ref: the game discards pixels below a threshold instead of blending (ref value is an engine constant)
+        clipped = n.math("GREATER_THAN", alpha, 0.5)
+        alpha = n.math("MULTIPLY_ADD", n.math("SUBTRACT", clipped, alpha), i["Use Clip"], alpha)
         alpha = n.math("MULTIPLY", alpha, i["Opacity"])
         n.link(alpha, bsdf.inputs["Alpha"])
         n.link(base, bsdf.inputs["Base Color"])
@@ -270,11 +287,17 @@ class PreviewNodeGroupFactory:
         if palette is None:
             return
         palette.image.colorspace_settings.name = "sRGB"  # the loader only marks diffuse as sRGB; the palette is colour
-        # Variation column 0; row 0 is the top of the image (v near 1).
+        # Column is set by apply_state (any palette width); row 0 is the top of the image (v near 1).
         for socket, v in (("Dye Color A", 0.75), ("Dye Color B", 0.25)):
             node = n.add("ShaderNodeTexImage", image=palette.image, interpolation="Closest", extension="EXTEND")
+            node.name = f"{_DYE_NODE_PREFIX}{socket[-1]}"
             node.location = (-600, -(1.0 - v) * 800 - 1400)
-            node.inputs["Vector"].default_value = (0.125, v, 0.0)
+            # an unlinked Vector input means "use the mesh UVs", so the sample point is a linked node
+            uv = n.add("ShaderNodeCombineXYZ")
+            uv.name = f"{_DYE_VEC_PREFIX}{socket[-1]}"
+            uv.inputs[0].default_value = 0.0625
+            uv.inputs[1].default_value = v
+            n.link(uv.outputs[0], node.inputs["Vector"])
             n.link(node.outputs["Color"], grp.inputs[socket])
         n.tree.nodes.remove(palette)
         grp.inputs["Use Multi Dye"].default_value = 1.0
@@ -315,7 +338,11 @@ class PreviewNodeGroupFactory:
 
         diffuse = tex(slots.diffuse_tex, 0)
         hook(diffuse, "Diffuse Tex", "Diffuse Alpha")
-        grp.inputs["Use Alpha"].default_value = 0.0 if slots.alpha_mode == "OPAQUE" or diffuse is None else 1.0
+        blended = flag(fields, "ALPHA_BLEND_ENABLED") or flag(fields, "cAlphaBlendEnabled")
+        # Diffuse alpha is not transparency on opaque models (it carries other data), only on decals / blended.
+        use_alpha = slots.family in (PreviewFamily.DECAL, PreviewFamily.PLANT) or blended
+        grp.inputs["Use Alpha"].default_value = 1.0 if use_alpha and diffuse is not None else 0.0
+        grp.inputs["Use Clip"].default_value = 0.0 if blended else 1.0
         hook(tex(slots.normal_tex, 1), "Normal Tex", "Normal Alpha")
         hook(tex(slots.metal_tex, 2), "Metal Tex", "Metal Alpha")
         glow = tex(slots.night_glow_tex, 3)
@@ -351,7 +378,6 @@ class PreviewNodeGroupFactory:
             if emissive:
                 rgb = [1.0 if c is None else float(c) for c in emissive[:3]]
                 grp.inputs["Emissive Color"].default_value = (*rgb, 1.0)
-        blended = flag(fields, "ALPHA_BLEND_ENABLED") or flag(fields, "cAlphaBlendEnabled")
         if hasattr(mat, "surface_render_method"):
             mat.surface_render_method = "BLENDED" if blended else "DITHERED"
         color = get_vector(fields, slots.diffuse_color) if slots.diffuse_color else None
