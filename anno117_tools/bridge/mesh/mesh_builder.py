@@ -67,7 +67,14 @@ def build_mesh(arrays: MeshArrays, name: str, *, joint_names: Sequence[str] = ()
         attr = mesh.attributes.new(BITANGENT_ATTR, "FLOAT", "POINT")
         attr.data.foreach_set("value", np.ascontiguousarray(arrays.bitangent_signs, dtype=np.float32))
     if arrays.normals is not None:
-        mesh.normals_split_custom_set_from_vertices(np.ascontiguousarray(arrays.normals, dtype=np.float32))
+        normals = np.ascontiguousarray(arrays.normals, dtype=np.float32)
+        # Blender 5.3 crashes natively (access violation) on custom normals it cannot map; only pass safe input.
+        if normals.shape == (v, 3) and t > 0 and bool(np.isfinite(normals).all()):
+            mesh.normals_split_custom_set_from_vertices(normals)
+        else:
+            log.warning(
+                "mesh %s: custom normals skipped (shape %s, %d vertices, %d triangles)", name, normals.shape, v, t
+            )
     return mesh
 
 
