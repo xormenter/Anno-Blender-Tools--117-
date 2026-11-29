@@ -1,7 +1,8 @@
 """Procedural sway while the timeline plays (14 §3.2): the winning ANIMATION_TRANSFORM's Rotation, in Euler degrees.
 
 The sway turns about the part's own (local) axes. It is a delta rotation on the object, never part of its
-ORIENTATION: ``animation_driven`` counts a swaying object as animated, so the write-back guards skip it, and ``clear_sway`` removes it when playback stops.
+ORIENTATION: ``animation_driven`` counts a swaying object as animated, so the write-back guards skip it,
+and ``clear_sway`` removes it when playback stops.
 """
 
 from __future__ import annotations
