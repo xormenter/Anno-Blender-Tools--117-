@@ -145,7 +145,7 @@ def write_cache_blend(
         out_path.parent.mkdir(parents=True, exist_ok=True)
         if previews:
             preview = out_path.with_suffix(".png")
-            if not _render_preview(scene, collection, preview):
+            if not _render_preview(scene, collection, preview, settings.preview_engine):
                 preview = None
                 msg = "Preview render failed"
                 issues.append(Issue(Severity.WARNING, "library.no_preview", msg, path=data_path.text))
@@ -224,7 +224,14 @@ def _mark_asset(collection: Collection, data_path: DataPath, tags: tuple[str, ..
     collection.anno.data_path = data_path.text
 
 
-def _render_preview(scene: Scene, collection: Collection, png: Path) -> bool:
+def _engines(name: str) -> tuple[str, ...]:
+    """Render engines to try for the preview, in order (EEVEE falls back to Workbench)."""
+    if name.upper() == "WORKBENCH":
+        return ("BLENDER_WORKBENCH",)
+    return ("BLENDER_EEVEE", "BLENDER_WORKBENCH")
+
+
+def _render_preview(scene: Scene, collection: Collection, png: Path, engine_name: str = "EEVEE") -> bool:
     """Render the collection to ``png`` (128 px, EEVEE, Workbench fallback) and set it as the asset preview."""
     names = {o.name for o in collection.all_objects}
     foreign = [o for o in scene.objects if o.name not in names]
@@ -237,6 +244,7 @@ def _render_preview(scene: Scene, collection: Collection, png: Path) -> bool:
     old = (scene.camera, render.engine, render.resolution_x, render.resolution_y, render.filepath)
     old_transparent = render.film_transparent
     old_format = render.image_settings.file_format
+    old_color = scene.display.shading.color_type
     try:
         for o in foreign:
             o.hide_render = True
@@ -252,8 +260,9 @@ def _render_preview(scene: Scene, collection: Collection, png: Path) -> bool:
         render.film_transparent = True
         render.image_settings.file_format = "PNG"
         render.filepath = str(png)
+        scene.display.shading.color_type = "TEXTURE"  # Workbench only; harmless for EEVEE
         rendered = False
-        for engine in ("BLENDER_EEVEE", "BLENDER_WORKBENCH"):
+        for engine in _engines(engine_name):
             try:
                 render.engine = engine
                 bpy.ops.render.render(write_still=True)
@@ -270,6 +279,7 @@ def _render_preview(scene: Scene, collection: Collection, png: Path) -> bool:
         scene.camera, render.engine, render.resolution_x, render.resolution_y, render.filepath = old
         render.film_transparent = old_transparent
         render.image_settings.file_format = old_format
+        scene.display.shading.color_type = old_color
         for o, hide_render, hide_viewport in saved:
             o.hide_render, o.hide_viewport = hide_render, hide_viewport
         for obj in (camera, light):

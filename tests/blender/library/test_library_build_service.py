@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -155,3 +156,24 @@ def test_a_missing_blender_binary_fails_the_entries_not_the_job(lib_env: LibEnv)
     assert report.failed == (SOLO,) and report.worker_launches == 0
     entry = lib_env.index.get(SOLO)
     assert entry is not None and entry.status is EntryStatus.FAILED and "cannot start Blender" in entry.error
+
+
+def test_deferred_previews_are_rendered_after_the_build(lib_env: LibEnv) -> None:
+    service = LibraryBuildService(lib_env.settings, lib_env.index, cache_root=lib_env.cache_root, register_library=False)
+    report: BuildReport = run_blocking(service.ensure_built([SOLO]))
+    assert report.built == (SOLO,)
+    entry = lib_env.index.get(SOLO)
+    assert entry is not None and entry.status is EntryStatus.BUILT
+    png = cache_blend_path(lib_env.cache_root, SOLO).with_suffix(".png")
+    assert Path(entry.preview_path) == png  # recorded up front, rendered by the background worker
+    deadline = time.time() + 90
+    while not png.is_file() and time.time() < deadline:
+        time.sleep(0.2)
+    assert png.is_file()
+    time.sleep(1.0)  # the worker rewrites the blend after the png
+    with bpy.data.libraries.load(str(cache_blend_path(lib_env.cache_root, SOLO)), link=True, assets_only=True) as (
+        src,
+        dst,
+    ):
+        dst.collections = list(src.collections)
+    assert dst.collections[0].preview is not None

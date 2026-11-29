@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import bpy
@@ -110,3 +111,9 @@ def test_unreadable_cfg_raises_and_leaves_nothing_behind(lib_env: LibEnv) -> Non
     with pytest.raises(AnnoError):
         write_cache_blend(missing, lib_env.fs, out, lib_env.settings)
     assert not out.exists() and _counts() == before
+
+
+def test_workbench_preview_engine(lib_env: LibEnv) -> None:
+    settings = replace(lib_env.settings, preview_engine="WORKBENCH")
+    result = write_cache_blend(SOLO, lib_env.fs, cache_blend_path(lib_env.cache_root, SOLO), settings, previews=True)
+    assert result.preview_path is not None and result.preview_path.is_file()
