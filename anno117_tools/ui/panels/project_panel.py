@@ -47,6 +47,10 @@ class ANNO_PT_project(bpy.types.Panel):
                 row.label(text=f"{label}: {detail}", icon="CHECKMARK" if ok else "ERROR")
             draw_operator(layout, "anno.setup_game_folder", text="Set up", icon="PREFERENCES")
             layout.prop(context.scene.anno_project, "mod_root", text="Mod folder")
+            row = layout.row(align=True)
+            row.prop(context.scene.anno_project, "light_preview_mode", text="Lights")
+            if context.scene.anno_project.light_preview_mode == "TIME":
+                row.prop(context.scene.anno_project, "light_preview_t", text="t", slider=True)
         except Exception:
             log.exception("project panel failed to draw")
             layout.label(text="Project panel failed, see the log", icon="ERROR")

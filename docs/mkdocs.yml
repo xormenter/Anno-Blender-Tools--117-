@@ -8,6 +8,7 @@ nav:
   - Getting started: getting-started.md
   - Architecture: architecture.md
   - Contributing: contributing.md
+  - Versioning: versioning.md
   - Decisions:
       - ADR-0001: decisions/ADR-0001-architecture-baseline.md
   - Field reference: reference/index.md

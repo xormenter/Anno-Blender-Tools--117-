@@ -6,6 +6,7 @@ from typing import Any
 import bpy
 from bpy.props import EnumProperty, IntProperty, StringProperty
 
+from ...bridge.mapping.light_color import refresh_light
 from ...bridge.mapping.new_elements import default_value, has_default
 from ...bridge.properties.field_access import find_field, set_scalar, set_vector
 from ...core.schema.field_spec import FieldKind, FieldSpec
@@ -83,6 +84,7 @@ class ANNO_OT_add_field(bpy.types.Operator):
             else:
                 self.report({"WARNING"}, f"{spec.key} cannot be added here")
                 return {"CANCELLED"}
+            refresh_light(context.active_object, context.scene)
             return {"FINISHED"}
         except Exception:
             log.exception("add_field failed")
@@ -120,6 +122,7 @@ class ANNO_OT_remove_field(bpy.types.Operator):
             data.fields.remove(index)  # type: ignore[attr-defined]
             keys = [k for k in str(data.order).split(_ORDER_SEP) if k and k != self.key]  # type: ignore[attr-defined]
             data.order = _ORDER_SEP.join(keys)  # type: ignore[attr-defined]
+            refresh_light(context.active_object, context.scene)
             return {"FINISHED"}
         except Exception:
             log.exception("remove_field failed")
@@ -284,6 +287,7 @@ class ANNO_OT_toggle_vector_component(bpy.types.Operator):
                 self.report({"WARNING"}, f"Cannot toggle {self.key}[{self.index}]")
                 return {"CANCELLED"}
             found[1].vector_mask = int(found[1].vector_mask) ^ (1 << self.index)
+            refresh_light(context.active_object, context.scene)
             return {"FINISHED"}
         except Exception:
             log.exception("toggle_vector_component failed")

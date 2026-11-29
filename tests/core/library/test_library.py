@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import os
 import time
+import tomllib
 import uuid
 from pathlib import Path
 
 import pytest
 
 from anno117_tools.core.domain.data_path import DataPath
-from anno117_tools.core.library.cache_key import CONVERTER_VERSION, compute_cache_key
+from anno117_tools.core.library.cache_key import ADDON_VERSION, CONVERTER_VERSION, compute_cache_key, library_epoch
 from anno117_tools.core.library.catalogs import catalog_id_for, catalog_path_for, write_catalog_file
 from anno117_tools.core.library.dependency_scanner import scan_dependencies
 from anno117_tools.core.library.library_index import EntryStatus, LibraryIndex
@@ -183,6 +184,25 @@ def test_cache_key() -> None:
     assert a != compute_cache_key("h", {"x.dds": "1", "Y.rdm": "3"}, "1")
     assert a != compute_cache_key("h", {"x.dds": "1", "Y.rdm": "2"}, "2")
     assert compute_cache_key("h", {}) == compute_cache_key("h", {}, CONVERTER_VERSION)
+
+
+def test_library_epoch() -> None:
+    assert library_epoch("1.2") == library_epoch("1.2.1") == library_epoch("1.2.0") == "1.2"
+    assert library_epoch("1.2") != library_epoch("1.3")
+    assert library_epoch("2.123") != library_epoch("2.124")
+    assert library_epoch("1.9") != library_epoch("1.10")
+    for bad in ("1", "1.2.3.4", "1.x", "", "v1.2"):
+        with pytest.raises(ValueError):
+            library_epoch(bad)
+
+
+def test_addon_version_matches_manifest() -> None:
+    root = Path(__file__).resolve().parents[3]
+    manifest = tomllib.loads((root / "anno117_tools" / "blender_manifest.toml").read_text(encoding="utf-8"))
+    pyproject = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+    assert manifest["version"] == ADDON_VERSION
+    assert pyproject["project"]["version"] == ADDON_VERSION
+    assert library_epoch(ADDON_VERSION) == CONVERTER_VERSION
 
 
 def test_catalogs(tmp_path: Path) -> None:

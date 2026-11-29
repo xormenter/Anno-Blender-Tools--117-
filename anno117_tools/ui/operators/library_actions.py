@@ -6,11 +6,13 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import ClassVar
 
 import bpy
 from bpy.props import StringProperty
 
+from ...bridge import kinds
 from ...bridge.jobs.job import Job
 from ...bridge.jobs.job_runner import start_job
 from ...bridge.library.library_build_service import LibraryBuildService
@@ -19,6 +21,7 @@ from ...bridge.properties.library_ui_properties import refresh_results, session_
 from ...bridge.services.import_service import ImportService
 from ...bridge.services.settings_provider import get_settings
 from ...core.domain.data_path import DataPath
+from ...core.library.library_index import EntryStatus
 from .context_helpers import build_part, schema_registry, target_asset
 
 log = logging.getLogger(__name__)
@@ -67,8 +70,50 @@ class ANNO_OT_library_browse(bpy.types.Operator):
             return {"CANCELLED"}
 
 
+def _append_cached(context: bpy.types.Context, source: DataPath) -> bpy.types.Object | None:
+    """Append the cached collection of a BUILT entry as real (local) data; returns the ASSET root, None on failure."""
+    index = session_index(context)
+    entry = index.get(source) if index is not None else None
+    if entry is None or entry.status is not EntryStatus.BUILT or not Path(entry.blend_path).is_file():
+        return None
+    with bpy.data.libraries.load(entry.blend_path, link=False) as (data_from, data_to):
+        names = [n for n in data_from.collections if n == f"ANNO_{source.stem}"]
+        if not names:
+            return None
+        data_to.collections = names
+    collection = data_to.collections[0] if data_to.collections else None
+    if collection is None:
+        return None
+    if collection.asset_data is not None:
+        collection.asset_clear()  # the user's file should not list it as an asset
+    collection.use_fake_user = False
+    collection.anno.data_path = ""
+    context.scene.collection.children.link(collection)
+    roots = [o for o in collection.all_objects if o.anno.kind == kinds.ASSET and o.parent is None]
+    if not roots:
+        return None
+    for obj in context.selected_objects:
+        obj.select_set(False)
+    roots[0].select_set(True)
+    context.view_layer.objects.active = roots[0]
+    return roots[0]
+
+
+def _import_after_build(job: Job, context: bpy.types.Context, source: DataPath) -> None:
+    """Build finished: append the cached copy; fall back to the direct import when that is not possible."""
+    refresh_results(bpy.context)
+    try:
+        if job.error is None and not job.cancelled and _append_cached(bpy.context, source) is not None:
+            return
+    except Exception:
+        log.exception("appending the cached library entry %s failed", source)
+    if job.cancelled:
+        return
+    start_job(bpy.context, ImportService(bpy.context).import_job(source))
+
+
 class ANNO_OT_library_import(bpy.types.Operator):
-    """Import the selected library entry as an editable asset"""
+    """Import the selected library entry as an editable asset (builds the cached library copy first if needed)"""
 
     bl_idname = "anno.library_import"
     bl_label = "Import Editable"
@@ -80,8 +125,21 @@ class ANNO_OT_library_import(bpy.types.Operator):
             if source is None:
                 self.report({"ERROR"}, "Select a library entry first")
                 return {"CANCELLED"}
-            job = ImportService(context).import_job(source)
-            start_job(context, job)
+            index = session_index(context)
+            entry = index.get(source) if index is not None else None
+            if entry is not None and entry.status is EntryStatus.BUILT:
+                if _append_cached(context, source) is not None:
+                    return {"FINISHED"}
+            elif entry is not None:
+                service = _build_service(context)
+                if service is not None:
+                    start_job(
+                        context,
+                        service.ensure_built([source]),
+                        lambda job: _import_after_build(job, context, source),
+                    )
+                    return {"FINISHED"}
+            start_job(context, ImportService(context).import_job(source))
             return {"FINISHED"}
         except Exception:
             log.exception("library import failed")

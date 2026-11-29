@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import bpy
 from bpy.props import (
     BoolProperty,
@@ -17,6 +19,19 @@ from ...core.schema.field_spec import FieldKind
 from .field_access import MAX_VECTOR_COMPONENTS
 
 _KIND_ITEMS = tuple((kind.value, kind.value, "") for kind in FieldKind)
+log = logging.getLogger(__name__)
+
+
+def _on_value_edit(self: bpy.types.PropertyGroup, context: bpy.types.Context) -> None:
+    """A float/vector value changed: if it belongs to a LIGHT object (Diffuse or a ColorGraph key), recolour it."""
+    try:
+        owner = self.id_data
+        if isinstance(owner, bpy.types.Object) and owner.type == "LIGHT":
+            from ..mapping.light_color import refresh_light
+
+            refresh_light(owner, context.scene)
+    except Exception:
+        log.exception("light colour refresh after field edit failed")
 
 
 class AnnoFieldItem(bpy.types.PropertyGroup):
@@ -27,9 +42,9 @@ class AnnoFieldItem(bpy.types.PropertyGroup):
         "kind": EnumProperty(name="Kind", items=_KIND_ITEMS, default=FieldKind.STRING.value),
         "int_value": IntProperty(name="Int", default=0),
         "int_as_text": BoolProperty(name="Int As Text", default=False),
-        "float_value": FloatProperty(name="Float", default=0.0),
+        "float_value": FloatProperty(name="Float", default=0.0, update=_on_value_edit),
         "vector_value": FloatVectorProperty(
-            name="Vector", size=MAX_VECTOR_COMPONENTS, default=(0.0,) * MAX_VECTOR_COMPONENTS
+            name="Vector", size=MAX_VECTOR_COMPONENTS, default=(0.0,) * MAX_VECTOR_COMPONENTS, update=_on_value_edit
         ),
         "vector_mask": IntProperty(name="Vector Mask", default=0),
         "vector_len": IntProperty(name="Vector Length", default=0),

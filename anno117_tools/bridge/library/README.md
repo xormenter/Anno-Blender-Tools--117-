@@ -11,6 +11,6 @@ Cache blends of the game library, built by background Blender workers (PLAN 04 Â
 
 Layout: `<cache_dir>/<game_fingerprint>/cfg/<data_path>.blend` (+ `.png` preview), `blender_assets.cats.txt`, `jobs/` (temporary). Nothing is ever written into the game folder.
 
-## CONVERTER_VERSION bump rule
+## Library compatibility and the addon version
 
-Bump `core/library/cache_key.py: CONVERTER_VERSION` whenever a cache blend would come out different for the same game files: changes to mappers or mesh / material / image builders that the import uses, to the collection / asset layout (name, tags, catalog, preview), to how sub-files are linked, or to the schema version stored in elements. The index then marks every built entry STALE on open and the library rebuilds on demand. Pure UI, validation, export or logging changes do not bump it.
+`CONVERTER_VERSION` is derived from the addon version (`library_epoch(ADDON_VERSION)` in `core/library/cache_key.py`): the "MAJOR.MINOR" part. A MAJOR or MINOR bump marks every built entry STALE on open and the library rebuilds on demand; a PATCH bump (1.2 -> 1.2.1) never does. So: if a change makes a cache blend come out different for the same game files (mappers, mesh / material / image builders, collection / asset layout, sub-file linking, schema version in elements), bump MINOR in the same change. Pure UI, validation, export or logging changes only need a PATCH bump. Full rules and release steps: `docs/versioning.md`.

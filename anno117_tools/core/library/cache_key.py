@@ -7,7 +7,22 @@ from dataclasses import dataclass
 
 from ..infra.content_hash import hash_bytes
 
-CONVERTER_VERSION: str = "1"  # bumped by bridge tasks when the cache blend format changes
+# Must equal blender_manifest.toml and pyproject.toml (enforced by tests); see docs/versioning.md
+ADDON_VERSION: str = "0.1.0"
+
+
+def library_epoch(addon_version: str) -> str:
+    """The "MAJOR.MINOR" part of an addon version: library assets are only compatible within one epoch.
+
+    A patch component (1.2 -> 1.2.1, or "1.2.0" in the manifest) never changes the epoch.
+    """
+    parts = addon_version.split(".")
+    if len(parts) < 2 or len(parts) > 3 or not all(part.isdecimal() for part in parts):
+        raise ValueError(f"addon version must be MAJOR.MINOR[.PATCH], got {addon_version!r}")
+    return f"{int(parts[0])}.{int(parts[1])}"
+
+
+CONVERTER_VERSION: str = library_epoch(ADDON_VERSION)  # a change marks every built library entry stale
 
 
 @dataclass(frozen=True, slots=True)

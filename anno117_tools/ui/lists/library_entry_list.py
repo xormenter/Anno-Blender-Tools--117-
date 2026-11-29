@@ -36,7 +36,9 @@ class ANNO_UL_library_entries(bpy.types.UIList):
     ) -> None:
         """Draw ``<icon> name  tags  <status icon>``; folders show a folder icon."""
         if bool(item.is_folder):
-            layout.label(text=str(item.name), icon="FILE_FOLDER")
+            # Blender UILists cannot detect double clicks; a flat button makes one click open the folder.
+            op = layout.operator("anno.library_browse", text=str(item.name), icon="FILE_FOLDER", emboss=False)
+            op.folder = str(item.data_path)
             return
         row = layout.row(align=True)
         row.label(text=str(item.name), icon="FILE_BLEND")

@@ -13,8 +13,6 @@ from typing import Any
 import bpy
 import bpy.utils.previews  # submodule is not loaded by ``import bpy``
 
-from ...bridge.properties.library_ui_properties import session_index
-from ...core.domain.data_path import DataPath
 from .panel_helpers import draw_operator
 
 log = logging.getLogger(__name__)
@@ -43,21 +41,13 @@ def _preview_icon(item: Any) -> int:
 
 def _draw_breadcrumbs(layout: Any, folder: str) -> None:
     row = layout.row(align=True)
-    draw_operator(row, "anno.library_browse", text="Library", icon="HOME", folder="")
     parts = [p for p in folder.split("/") if p]
+    up = row.row(align=True)
+    up.enabled = bool(parts)
+    draw_operator(up, "anno.library_browse", text="", icon="SORT_DESC", folder="/".join(parts[:-1]))
+    draw_operator(row, "anno.library_browse", text="Library", icon="HOME", folder="")
     for i, part in enumerate(parts):
         draw_operator(row, "anno.library_browse", text=part, folder="/".join(parts[: i + 1]))
-
-
-def _used_by_count(context: Any, item: Any) -> int | None:
-    try:
-        index = session_index(context)
-        if index is None:
-            return None
-        return len(index.dependants(DataPath(str(item.data_path))))
-    except Exception:
-        log.exception("cannot count dependants of %s", item.data_path)
-        return None
 
 
 def _draw_details(layout: Any, item: Any, context: Any = None) -> None:
@@ -70,9 +60,6 @@ def _draw_details(layout: Any, item: Any, context: Any = None) -> None:
         layout.template_icon(icon_value=icon_id, scale=6.0)
     layout.label(text=str(item.data_path))
     layout.label(text=f"Status: {item.status or 'unknown'}")
-    used_by = _used_by_count(context, item) if context is not None else None
-    if used_by is not None:
-        layout.label(text=f"Used by: {used_by}")
     if str(item.tags):
         layout.label(text=f"Tags: {item.tags}")
     row = layout.row(align=True)
@@ -85,7 +72,7 @@ class ANNO_PT_library(bpy.types.Panel):
     bl_label = "Library"
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
-    bl_category = "Anno"
+    bl_category = "Anno Library"
     bl_order = 40
 
     def draw(self, context: Any) -> None:
