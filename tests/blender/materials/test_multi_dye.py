@@ -1,0 +1,76 @@
+"""Dye mask and multi-dye palette reach the preview group (regression: cDyeMask was typed STRING)."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from pathlib import Path
+
+import bpy
+import pytest
+
+from anno117_tools.bridge.mapping.build_context import BuildContext
+from anno117_tools.bridge.mapping.mapper_registry import MapperRegistry
+from anno117_tools.bridge.materials.material_builder import MaterialBuilder
+from anno117_tools.core.domain.element import Element, FieldValue
+from anno117_tools.core.infra.settings import Settings
+from anno117_tools.core.schema.schema_registry import SchemaRegistry
+from anno117_tools.core.textures.dds_writer import DxgiFormat, write_dds
+from anno117_tools.core.vfs.directory_source import DirectorySource
+from anno117_tools.core.vfs.layered_file_system import LayeredFileSystem
+
+PINK = (225, 140, 130, 255)
+BROWN = (140, 90, 50, 255)
+
+
+def _dds(path: Path, w: int, h: int, pixels: list[tuple[int, int, int, int]]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(write_dds([b"".join(bytes(p) for p in pixels)], w, h, DxgiFormat.R8G8B8A8_UNORM))
+
+
+@pytest.fixture
+def ctx(tmp_path: Path) -> Iterator[BuildContext]:
+    _dds(tmp_path / "data/t/diff_0.dds", 2, 2, [(128, 128, 128, 255)] * 4)
+    _dds(tmp_path / "data/t/norm_0.dds", 2, 2, [(128, 128, 255, 255)] * 4)
+    _dds(tmp_path / "data/t/mask_0.dds", 2, 2, [(255, 255, 255, 255)] * 4)
+    _dds(tmp_path / "data/t/pal_0.dds", 4, 2, [PINK] * 4 + [BROWN] * 4)
+    collection = bpy.data.collections.new("TDye")
+    bpy.context.scene.collection.children.link(collection)
+    build = BuildContext(
+        registry=SchemaRegistry.load_default(),
+        mappers=MapperRegistry([]),
+        fs=LayeredFileSystem([DirectorySource(tmp_path, "test")]),
+        settings=Settings(game_dir=tmp_path, cache_dir=tmp_path),
+        collection=collection,
+    )
+    yield build
+    build.remove_created()
+    for group in list(bpy.data.node_groups):
+        bpy.data.node_groups.remove(group)
+    bpy.data.collections.remove(collection)
+
+
+def _element() -> Element:
+    pairs = [
+        ("ConfigType", "MATERIAL"),
+        ("Name", "skin"),
+        ("ShaderID", 8),
+        ("cModelDiffTex", "data/t/diff.psd"),
+        ("cModelNormalTex", "data/t/norm.psd"),
+        ("DYE_MASK_ENABLED", 1),
+        ("cDyeMask", "data/t/mask.psd"),
+        ("MULTI_DYE_ENABLED", 1),
+        ("cMultiDyeColorVariationTex", "data/t/pal.psd"),
+        ("MULTI_DYE_CHANNEL_COUNT", 1),
+    ]
+    return Element(
+        spec="MATERIAL", uid="d1", fields=tuple(FieldValue(k, v) for k, v in pairs), order=tuple(k for k, _ in pairs)
+    )
+
+
+def test_palette_is_wired_and_tints(ctx: BuildContext) -> None:
+    mat = MaterialBuilder().build(_element(), ctx, None)
+    tree = mat.node_tree
+    grp = next(n for n in tree.nodes if n.bl_idname == "ShaderNodeGroup")
+    assert grp.inputs["Dye Mask"].is_linked
+    assert grp.inputs["Dye Color A"].is_linked
+    assert grp.inputs["Use Multi Dye"].default_value == 1.0

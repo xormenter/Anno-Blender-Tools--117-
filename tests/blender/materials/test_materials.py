@@ -169,7 +169,7 @@ def test_preview_group_once_per_family(ctx: BuildContext) -> None:
     builder.build(_element(), ctx, None)
     builder.build(_element(name="b"), ctx, None)
     names = [g.name for g in bpy.data.node_groups if g.name.startswith("AnnoPreview_")]
-    assert names == ["AnnoPreview_PBR_v1"]
+    assert names == ["AnnoPreview_PBR_v4"]
     factory = PreviewNodeGroupFactory()
     for family in PreviewFamily:
         assert factory.group_for(family) is factory.group_for(family)

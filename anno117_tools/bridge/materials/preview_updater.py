@@ -9,7 +9,13 @@ from typing import TYPE_CHECKING, Any
 import bpy
 from bpy.app.handlers import persistent
 
-from .preview_node_group_factory import PreviewNodeGroupFactory, PreviewState, apply_state, scene_state
+from .preview_node_group_factory import (
+    GROUP_VERSION,
+    PreviewNodeGroupFactory,
+    PreviewState,
+    apply_state,
+    scene_state,
+)
 
 if TYPE_CHECKING:
     from ...core.materials.shader_catalog import ShaderCatalog
@@ -23,7 +29,7 @@ _HANDLER_MARK = "_anno_preview_handler"
 
 
 def _field_signature(mat: bpy.types.Material) -> str:
-    parts: list[str] = []
+    parts: list[str] = [f"preview-v{GROUP_VERSION}"]  # shader changes rebuild trees built by older versions
     for f in mat.anno.element.fields:
         image = f.image
         parts.append(

@@ -57,6 +57,18 @@
       {"field": "Rotation", "kind": "VECTOR", "help": "Rotation quaternion (x, y, z, w)."},
       {"field": "Scale", "kind": "FLOAT", "help": "Uniform scale, multiplied with NonUniformScale."}
     ]},
+    "MATERIAL": {"entries": [
+      {"field": "cDyeMask", "kind": "PATH", "path_role": "texture"},
+      {"field": "cClothDyeMask", "kind": "PATH", "path_role": "texture"},
+      {"field": "cModelSplatDiffTexR", "kind": "PATH", "path_role": "texture"},
+      {"field": "cModelSplatDiffTexG", "kind": "PATH", "path_role": "texture"},
+      {"field": "cModelSplatDiffTexB", "kind": "PATH", "path_role": "texture"},
+      {"field": "cModelSplatDiffTexA", "kind": "PATH", "path_role": "texture"},
+      {"field": "cModelSplatNormalTexR", "kind": "PATH", "path_role": "texture"},
+      {"field": "cModelSplatNormalTexG", "kind": "PATH", "path_role": "texture"},
+      {"field": "cModelSplatNormalTexB", "kind": "PATH", "path_role": "texture"},
+      {"field": "cModelSplatNormalTexA", "kind": "PATH", "path_role": "texture"}
+    ]},
     "SEQUENCE_Track_TrackElement": {"entries": [
       {"field": "ModelID", "kind": "REF", "ref_list": "Models", "help": "Model the animation or sound plays on."},
       {"field": "ParticleID", "kind": "REF", "ref_list": "Particles", "help": "Particle effect started by this element."}
