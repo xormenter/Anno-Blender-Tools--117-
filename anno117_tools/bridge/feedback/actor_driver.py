@@ -208,9 +208,6 @@ def _add_clip(armature: Any, action: Any, begin: float, end: float, playback: fl
 
 
 # ------------------------------------------------------------------------------------------- per frame work
-# Unit clips face armature -Y (toe joints of resident units, in every clip; the rest pose faces +X). A dummy's front
-# is its local +X, so a unit actor turns +90 degrees to look where its dummy and its walk direction point.
-UNIT_FRONT_YAW = math.pi / 2
 
 
 def _entry(key: tuple[int, int], timeline: Any, made: dict[str, Any], hidden: bool) -> dict[str, Any]:
@@ -224,7 +221,6 @@ def _entry(key: tuple[int, int], timeline: Any, made: dict[str, Any], hidden: bo
         "starts": [s.start for s in segments],
         "hidden": hidden,
         "visible": None,
-        "front": UNIT_FRONT_YAW if made["src"] else 0.0,  # arrows point along +X already
     }
 
 
@@ -252,7 +248,7 @@ def _place(entry: dict[str, Any], seconds: float) -> None:
     holder = entry["holder"]
     holder.location = (x, z, y)  # file (x, y up, z) -> Blender (x, z, y), see core.geometry.coordinate_system
     # yaw is RotationY, which the dummy mapper also uses as the Blender Z rotation
-    holder.rotation_euler = (0.0, 0.0, yaw + entry["front"])
+    holder.rotation_euler = (0.0, 0.0, yaw)
     holder.scale = (seg.scale, seg.scale, seg.scale)
     visible = bool(seg.visible) and not entry["hidden"]
     if visible != entry["visible"]:

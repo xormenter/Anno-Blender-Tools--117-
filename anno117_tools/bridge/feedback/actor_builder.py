@@ -76,6 +76,18 @@ def _arrow(name: str, collection: Any) -> dict[str, Any]:
     return {"holder": holder, "parts": [holder], "src": {}}
 
 
+def _unit_matrix(obj: Any) -> Any:
+    """``obj``'s transform relative to its unit asset, composed from the parent chain: a linked collection that is not
+    in the scene is never evaluated, so its ``matrix_world`` is stale."""
+    matrix = obj.matrix_basis.copy()
+    while obj.parent is not None and str(obj.parent.anno.kind) != kinds.ASSET:
+        matrix = obj.parent.matrix_basis @ obj.matrix_parent_inverse @ matrix
+        obj = obj.parent
+    if obj.parent is not None:
+        matrix = obj.matrix_parent_inverse @ matrix
+    return matrix
+
+
 def _copy_unit(name: str, unit: Any, collection: Any) -> dict[str, Any] | None:
     sources = [o for o in unit.all_objects if o.type in ("ARMATURE", "MESH")]
     if not sources:
@@ -87,28 +99,24 @@ def _copy_unit(name: str, unit: Any, collection: Any) -> dict[str, Any] | None:
         copy[SOURCE_KEY] = src.name
         collection.objects.link(copy)
         copies[src] = copy
-    armatures = [o for o in sources if o.type == "ARMATURE"]
-    if armatures:
-        holder = copies[armatures[0]]
-    else:
-        holder = bpy.data.objects.new(name, None)
-        holder.empty_display_type = "PLAIN_AXES"
-        collection.objects.link(holder)
+    # The driver moves and turns only this empty; the unit's objects keep their cfg transform below it (a unit model
+    # is usually turned inside its cfg, e.g. +90 degrees about Z, and that turn decides where the unit looks).
+    holder = bpy.data.objects.new(name, None)
+    holder.empty_display_type = "PLAIN_AXES"
+    holder.empty_display_size = 0.1
+    collection.objects.link(holder)
     for src, copy in copies.items():
-        if copy is holder:
-            copy.parent = None
-            continue
         if src.parent in copies:
             copy.parent = copies[src.parent]
             copy.matrix_parent_inverse = src.matrix_parent_inverse.copy()
         else:
             copy.parent = holder
+            copy.matrix_parent_inverse.identity()
+            copy.matrix_basis = _unit_matrix(src)
         for modifier in getattr(copy, "modifiers", ()):
             if modifier.type == "ARMATURE" and modifier.object in copies:
                 modifier.object = copies[modifier.object]
-    parts = list(copies.values())
-    if holder not in parts:
-        parts.append(holder)
+    parts = [*copies.values(), holder]
     return {"holder": holder, "parts": parts, "src": {s.name: c for s, c in copies.items()}}
 
 

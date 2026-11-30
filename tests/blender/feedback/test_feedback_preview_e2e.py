@@ -38,8 +38,8 @@ def test_mini_institution_actors_walk_from_their_dummies(tmp_path: Path, monkeyp
         assert timeline.segments[0].origin in starts  # starts on a dummy, not at the origin
         assert any(s.step_kind == 0 for s in timeline.segments) or len(timeline.segments) > 3
 
-    # an actor standing on its start dummy looks where that dummy's front (+X) points (toes are a rough facing in
-    # some poses; a 90 degree error gives ~0)
+    # an actor standing on its start dummy looks where that dummy's front (+X) points. Facing from the rest-pose toes
+    # (no clip involved) through the unit's own cfg transform and the actor's yaw.
     bpy.context.scene.frame_set(2)
     bpy.context.scene.frame_set(1)
     by_pos = {d.position: d for d in dummies.values()}
@@ -47,14 +47,14 @@ def test_mini_institution_actors_walk_from_their_dummies(tmp_path: Path, monkeyp
         start = by_pos[timeline.segments[0].origin]
         dummy_obj = next(o for o in group.children_recursive if feedback_model._element_name(o) == start.name)
         front = (dummy_obj.matrix_world.to_3x3() @ Vector((1.0, 0.0, 0.0))).xy.normalized()
-        arm = next(
-            o
-            for o in bpy.data.objects
-            if o.type == "ARMATURE" and o.name.startswith(f"Actor {timeline.config_key}.{timeline.actor} ")
-        )
-        left = arm.pose.bones["l_toe_jnt"].head - arm.pose.bones["r_toe_jnt"].head  # armature space
-        facing = (Matrix.Rotation(arm.rotation_euler.z, 3, "Z") @ left.cross(Vector((0.0, 0.0, 1.0)))).xy.normalized()
-        assert facing.dot(front) > 0.5, (timeline.config_key, timeline.actor, tuple(facing), tuple(front))
+        prefix = f"Actor {timeline.config_key}.{timeline.actor}"
+        holder = bpy.data.objects[prefix]
+        arm = next(o for o in bpy.data.objects if o.type == "ARMATURE" and o.name.startswith(prefix + " "))
+        bones = arm.data.bones
+        left = bones["l_toe_jnt"].head_local - bones["r_toe_jnt"].head_local  # armature space, rest pose
+        to_world = Matrix.Rotation(holder.rotation_euler.z, 3, "Z") @ arm.matrix_basis.to_3x3()
+        facing = (to_world @ left.cross(Vector((0.0, 0.0, 1.0)))).xy.normalized()
+        assert facing.dot(front) > 0.99, (timeline.config_key, timeline.actor, tuple(facing), tuple(front))
 
     # one feedback track per actor (stacked tracks hold their last frame and freeze the unit), clips to the window end
     fps = bpy.context.scene.render.fps
