@@ -33,7 +33,7 @@ def test_build_25_vanilla_props(tmp_path: Path, corpus_sample) -> None:
     index = LibraryIndex(tmp_path / "index.sqlite")
     index.refresh(fs, sample)
     settings = Settings(game_dir=Path(GAME), cache_dir=tmp_path / "cache", worker_count=1)
-    service = LibraryBuildService(settings, index, previews=True, register_library=False)
+    service = LibraryBuildService(settings, index, previews=True, defer_previews=False, register_library=False)
 
     report: BuildReport = run_blocking(service.ensure_built(sample))
 

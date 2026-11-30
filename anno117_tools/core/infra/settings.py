@@ -13,3 +13,4 @@ class Settings:
     texconv_path: Path | None = None
     log_level: str = "INFO"
     build_previews: bool = True
+    preview_engine: str = "EEVEE"  # "EEVEE" or "WORKBENCH"

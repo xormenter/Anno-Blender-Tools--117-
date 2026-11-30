@@ -47,7 +47,9 @@ _ID_TYPES = (
     "actions",
 )
 
-__all__ = ["CacheResult", "cache_blend_path", "tags_for", "write_cache_blend"]
+_KEEP_PREFIXES = ("AnnoPreview_",)  # shared node groups survive between entries of one worker
+
+__all__ = ["CacheResult", "cache_blend_path", "make_project", "tags_for", "write_cache_blend"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,6 +112,12 @@ def tags_for(data_path: DataPath) -> tuple[str, ...]:
     return tuple(parts)
 
 
+def make_project(settings: Settings, fs: LayeredFileSystem) -> ProjectService:
+    """A graphics-only project; a worker builds one and passes it to every ``write_cache_blend`` (registry, mappers,
+    catalog are then loaded once)."""
+    return _GraphicsOnlyProject(bpy.context, settings, fs)
+
+
 def write_cache_blend(
     data_path: DataPath,
     fs: LayeredFileSystem,
@@ -119,6 +127,7 @@ def write_cache_blend(
     previews: bool = True,
     sub_files: SubFileProvider | None = None,
     tags: Sequence[str] | None = None,
+    project: ProjectService | None = None,
 ) -> CacheResult:
     """Import ``data_path`` (graphics only) and save it as ``out_path``; raises on failure.
 
@@ -137,7 +146,7 @@ def write_cache_blend(
     preview: Path | None = None
     tag_tuple = tuple(tags) if tags is not None else tags_for(data_path)
     try:
-        project = _GraphicsOnlyProject(context, settings, fs)
+        project = project or make_project(settings, fs)
         ImportService(context, project, ensure_library=False).import_now(data_path, collection=collection)
         issues.extend(_scene_issues(scene))
         issues.extend(_link_sub_files(collection, sub_files, data_path))
@@ -146,7 +155,7 @@ def write_cache_blend(
         out_path.parent.mkdir(parents=True, exist_ok=True)
         if previews:
             preview = out_path.with_suffix(".png")
-            if not _render_preview(scene, collection, preview):
+            if not _render_preview(scene, collection, preview, settings.preview_engine):
                 preview = None
                 msg = "Preview render failed"
                 issues.append(Issue(Severity.WARNING, "library.no_preview", msg, path=data_path.text))
@@ -176,7 +185,12 @@ def _snapshot() -> dict[str, set[int]]:
 
 def _remove_new(before: dict[str, set[int]]) -> None:
     """Remove every datablock that did not exist in ``before``."""
-    fresh = [i for name in _ID_TYPES for i in getattr(bpy.data, name) if i.as_pointer() not in before[name]]
+    fresh = [
+        i
+        for name in _ID_TYPES
+        for i in getattr(bpy.data, name)
+        if i.as_pointer() not in before[name] and not i.name.startswith(_KEEP_PREFIXES)
+    ]
     try:
         bpy.data.batch_remove(fresh)
     except Exception:
@@ -236,7 +250,14 @@ def _mark_asset(collection: Collection, data_path: DataPath, tags: tuple[str, ..
     collection.anno.data_path = data_path.text
 
 
-def _render_preview(scene: Scene, collection: Collection, png: Path) -> bool:
+def _engines(name: str) -> tuple[str, ...]:
+    """Render engines to try for the preview, in order (EEVEE falls back to Workbench)."""
+    if name.upper() == "WORKBENCH":
+        return ("BLENDER_WORKBENCH",)
+    return ("BLENDER_EEVEE", "BLENDER_WORKBENCH")
+
+
+def _render_preview(scene: Scene, collection: Collection, png: Path, engine_name: str = "EEVEE") -> bool:
     """Render the collection to ``png`` (128 px, EEVEE, Workbench fallback) and set it as the asset preview."""
     names = {o.name for o in collection.all_objects}
     foreign = [o for o in scene.objects if o.name not in names]
@@ -249,6 +270,7 @@ def _render_preview(scene: Scene, collection: Collection, png: Path) -> bool:
     old = (scene.camera, render.engine, render.resolution_x, render.resolution_y, render.filepath)
     old_transparent = render.film_transparent
     old_format = render.image_settings.file_format
+    old_color = scene.display.shading.color_type
     try:
         for o in foreign:
             o.hide_render = True
@@ -264,8 +286,9 @@ def _render_preview(scene: Scene, collection: Collection, png: Path) -> bool:
         render.film_transparent = True
         render.image_settings.file_format = "PNG"
         render.filepath = str(png)
+        scene.display.shading.color_type = "TEXTURE"  # Workbench only; harmless for EEVEE
         rendered = False
-        for engine in ("BLENDER_EEVEE", "BLENDER_WORKBENCH"):
+        for engine in _engines(engine_name):
             try:
                 render.engine = engine
                 bpy.ops.render.render(write_still=True)
@@ -282,6 +305,7 @@ def _render_preview(scene: Scene, collection: Collection, png: Path) -> bool:
         scene.camera, render.engine, render.resolution_x, render.resolution_y, render.filepath = old
         render.film_transparent = old_transparent
         render.image_settings.file_format = old_format
+        scene.display.shading.color_type = old_color
         for o, hide_render, hide_viewport in saved:
             o.hide_render, o.hide_viewport = hide_render, hide_viewport
         for obj in (camera, light):

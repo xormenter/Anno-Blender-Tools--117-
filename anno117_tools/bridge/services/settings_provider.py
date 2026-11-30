@@ -56,6 +56,7 @@ def _from_preferences(prefs: Any) -> Settings:
         texconv_path=_path_or_none(str(prefs.texconv_path)),
         log_level=str(prefs.log_level),
         build_previews=bool(prefs.build_previews),
+        preview_engine=str(prefs.preview_engine),
     )
 
 

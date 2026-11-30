@@ -52,8 +52,11 @@ def run_job(job_file: Path, started: float) -> int:
 
     game_dir = Path(job["game_dir"])
     cache_root = Path(job["cache_root"])
-    settings = settings_module.Settings(game_dir=game_dir, cache_dir=Path(job["cache_dir"]))
+    settings = settings_module.Settings(
+        game_dir=game_dir, cache_dir=Path(job["cache_dir"]), preview_engine=str(job.get("preview_engine", "EEVEE"))
+    )
     fs = fs_module.LayeredFileSystem([vfs_module.DirectorySource(game_dir, "game")])
+    project = writer.make_project(settings, fs)
     provider = provider_module.CacheSubFileProvider(cache_root)
     result_path = Path(job["result_path"])
     results: list[dict[str, Any]] = []
@@ -61,6 +64,8 @@ def run_job(job_file: Path, started: float) -> int:
     for entry in job["entries"]:
         data_path = data_path_module.DataPath.of(entry["data_path"])
         began = time.perf_counter()
+        if job.get("skip_existing_previews") and Path(entry["out_path"]).with_suffix(".png").is_file():
+            continue
         record: dict[str, Any] = {"data_path": entry["data_path"], "ok": False, "error": "", "issues": []}
         try:
             built = writer.write_cache_blend(
@@ -70,6 +75,7 @@ def run_job(job_file: Path, started: float) -> int:
                 settings,
                 previews=bool(job.get("previews", True)),
                 sub_files=provider,
+                project=project,
             )
             record.update(
                 ok=True,

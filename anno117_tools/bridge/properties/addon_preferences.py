@@ -20,6 +20,10 @@ _LOG_LEVEL_ITEMS = (
     ("WARNING", "Warning", ""),
     ("ERROR", "Error", ""),
 )
+_PREVIEW_ENGINE_ITEMS = (
+    ("EEVEE", "EEVEE", "Lit, closest to the final look"),
+    ("WORKBENCH", "Workbench", "About 40% faster, flatter look"),
+)
 _PROPERTY_NAMES = (
     "game_dir",
     "cache_dir",
@@ -28,6 +32,7 @@ _PROPERTY_NAMES = (
     "texconv_path",
     "log_level",
     "build_previews",
+    "preview_engine",
 )
 _PREFS_SUFFIX = ".bridge.properties"
 
@@ -48,6 +53,7 @@ class AnnoAddonPreferences(bpy.types.AddonPreferences):
         "texconv_path": StringProperty(name="texconv.exe", default="", subtype="FILE_PATH"),
         "log_level": EnumProperty(name="Log Level", items=_LOG_LEVEL_ITEMS, default="INFO"),
         "build_previews": BoolProperty(name="Render Library Previews", default=True),
+        "preview_engine": EnumProperty(name="Preview Renderer", items=_PREVIEW_ENGINE_ITEMS, default="EEVEE"),
     }
 
     def draw(self, context: bpy.types.Context) -> None:

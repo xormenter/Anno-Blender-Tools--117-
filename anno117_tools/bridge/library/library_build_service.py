@@ -34,9 +34,26 @@ log = logging.getLogger(__name__)
 MIN_BATCH = 25
 MAX_BATCH = 100
 CREATE_NO_WINDOW = 0x08000000
+BELOW_NORMAL_PRIORITY_CLASS = 0x00004000
+STALE_JOB_SECONDS = 24 * 3600
+PREVIEW_POLL_SECONDS = 2.0
 WORKER_SCRIPT = Path(__file__).with_name("worker_main.py")
 IDLE_SLEEP_SECONDS = 0.02
 _ALL = 10**9
+
+
+def _refresh_when_done(process: subprocess.Popen[bytes]) -> float | None:
+    """Timer: once the preview worker has exited, refresh the asset browsers and redraw so the previews show up."""
+    if process.poll() is None:
+        return PREVIEW_POLL_SECONDS
+    try:
+        bpy.ops.asset.library_refresh()
+    except Exception:
+        log.debug("asset library refresh failed", exc_info=True)
+    for window in bpy.context.window_manager.windows:
+        for area in window.screen.areas:
+            area.tag_redraw()
+    return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,12 +106,14 @@ class LibraryBuildService:
         *,
         cache_root: Path | None = None,
         previews: bool | None = None,
+        defer_previews: bool = True,
         register_library: bool = True,
         blender_binary: str | None = None,
     ) -> None:
         self.settings = settings
         self.index = index
         self.previews = settings.build_previews if previews is None else previews
+        self.defer_previews = defer_previews  # render previews in a low-priority pass after the build
         self.register_library = register_library
         self.blender_binary = blender_binary or bpy.app.binary_path
         self.cache_root = cache_root or settings.cache_dir / self._fingerprint()
@@ -201,6 +220,8 @@ class LibraryBuildService:
             state.kill_all()
             shutil.rmtree(jobs_dir, ignore_errors=True)
         self._publish_library()
+        if self.previews and self.defer_previews and built:
+            self._spawn_preview_worker(built)
         return BuildReport(
             tuple(built),
             tuple(failed),
@@ -210,6 +231,51 @@ class LibraryBuildService:
             startup_seconds,
             launches,
         )
+
+    def _spawn_preview_worker(self, paths: list[DataPath]) -> None:
+        """Start one detached low-priority worker that renders the previews of ``paths`` (not waited for).
+
+        It rewrites each cache blend with its embedded preview and writes the png the library panel shows.
+        """
+        try:
+            root = self.cache_root / "jobs"
+            self._remove_stale_jobs(root)
+            folder = root / f"previews-{uuid.uuid4().hex}"
+            folder.mkdir(parents=True, exist_ok=True)
+            job_file = folder / "job.json"
+            entries = [{"data_path": p.text, "out_path": str(cache_blend_path(self.cache_root, p))} for p in paths]
+            job: dict[str, Any] = {
+                "game_dir": str(self.settings.game_dir),
+                "cache_dir": str(self.settings.cache_dir),
+                "cache_root": str(self.cache_root),
+                "previews": True,
+                "preview_engine": self.settings.preview_engine,
+                "skip_existing_previews": True,
+                "result_path": str(folder / "result.json"),
+                "entries": entries,
+            }
+            job_file.write_text(json.dumps(job), encoding="utf-8")
+            command = [self.blender_binary, "-b", "--factory-startup", "--python-exit-code", "1"]
+            command += ["-P", str(WORKER_SCRIPT), "--", str(job_file)]
+            flags = (CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS) if os.name == "nt" else 0
+            with (folder / "worker.log").open("wb") as sink:
+                process = subprocess.Popen(command, stdout=sink, stderr=subprocess.STDOUT, creationflags=flags)
+            log.info("preview worker started for %d entries", len(paths))
+            if not bpy.app.background:
+                bpy.app.timers.register(lambda: _refresh_when_done(process), first_interval=PREVIEW_POLL_SECONDS)
+        except OSError:
+            log.exception("cannot start the preview worker")
+
+    @staticmethod
+    def _remove_stale_jobs(root: Path) -> None:
+        """Delete preview job folders of earlier sessions (a running worker is never that old)."""
+        limit = time.time() - STALE_JOB_SECONDS
+        for old in root.glob("previews-*"):
+            try:
+                if old.stat().st_mtime < limit:
+                    shutil.rmtree(old, ignore_errors=True)
+            except OSError:
+                continue
 
     def _plan(self, order: list[DataPath]) -> list[_Batch]:
         """Split the dependency-ordered entries into batches of at least ``MIN_BATCH``, one per worker at most."""
@@ -236,7 +302,8 @@ class LibraryBuildService:
             "game_dir": str(self.settings.game_dir),
             "cache_dir": str(self.settings.cache_dir),
             "cache_root": str(self.cache_root),
-            "previews": self.previews,
+            "previews": self.previews and not self.defer_previews,
+            "preview_engine": self.settings.preview_engine,
             "result_path": str(batch.result_file),
             "entries": entries,
         }
@@ -279,7 +346,11 @@ class LibraryBuildService:
         if record.get("ok"):
             try:
                 key = self._cache_key(path)
-                self.index.mark_built(path, key, str(record["blend_path"]), str(record.get("preview_path", "")))
+                blend = str(record["blend_path"])
+                preview = str(record.get("preview_path", ""))
+                if not preview and self.previews and self.defer_previews:
+                    preview = str(Path(blend).with_suffix(".png"))  # written later by the preview pass
+                self.index.mark_built(path, key, blend, preview)
             except Exception as exc:
                 log.exception("cannot record the build of %s", path)
                 self._fail(path, f"{type(exc).__name__}: {exc}", failed, issues)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import bpy
@@ -142,3 +143,9 @@ def test_strip_preview_state_clears_a_previewed_asset() -> None:
     assert not root.anno.asset.active_sequence_uid and tuple(root.delta_rotation_euler) == (0.0, 0.0, 0.0)
     bpy.data.objects.remove(root)
     bpy.data.collections.remove(collection)
+
+
+def test_workbench_preview_engine(lib_env: LibEnv) -> None:
+    settings = replace(lib_env.settings, preview_engine="WORKBENCH")
+    result = write_cache_blend(SOLO, lib_env.fs, cache_blend_path(lib_env.cache_root, SOLO), settings, previews=True)
+    assert result.preview_path is not None and result.preview_path.is_file()
