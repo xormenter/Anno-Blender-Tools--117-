@@ -8,15 +8,18 @@ from typing import Any
 
 import bpy
 
+from anno117_tools.bridge.feedback import feedback_editor as editor
+from anno117_tools.bridge.feedback import feedback_nodes as fp
+from anno117_tools.bridge.feedback.feedback_edit_state import edit_props
 from anno117_tools.bridge.properties.field_access import set_scalar
 from anno117_tools.bridge.validation.fixes.feedback_fixes import FIXES, next_free_name
 from anno117_tools.core.game_data.asset_index import AssetIndex
+from anno117_tools.core.game_data.asset_record import AssetRecord
 from anno117_tools.core.infra.text_escape import escape
 from anno117_tools.core.schema.field_spec import FieldKind
 from anno117_tools.core.validation.issue import Issue, Severity
-from anno117_tools.ui.panels import feedback_panel as fp
 from anno117_tools.ui.panels.catalog_access import catalogs
-from anno117_tools.ui.panels.feedback_panel import ANNO_PT_feedback
+from anno117_tools.ui.panels.feedback_panel import ANNO_PT_feedback, draw_feedback
 from anno117_tools.ui.panels.sequences_panel import (
     ANNO_PT_sequences,
     draw_sequences,
@@ -91,7 +94,7 @@ def test_helpers_summary_and_names() -> None:
 
 
 def test_labels() -> None:
-    index = AssetIndex({5: ("Worker", "Template")})
+    index = AssetIndex({5: AssetRecord(5, "Worker", "Template")})
     assert fp.guid_label(index, 5) == "Worker (GUID 5)"
     assert fp.guid_label(index, 6) == "unknown (GUID 6)"
     assert fp.guid_label(None, 6) == "GUID 6"
@@ -111,14 +114,13 @@ def test_find_feedback_group_via_asset() -> None:
     assert fp.find_feedback_group(None) is None
 
 
-def test_draw_feedback_lists_everything() -> None:
+def test_draw_feedback_shows_editor() -> None:
     group = feedback_object()
     layout = Stub()
-    fp.draw_feedback(layout, group, bpy.context)  # type: ignore[arg-type]
-    text = "\n".join(layout.texts())
-    assert "2 GUIDs · 3 steps · walks 3 dummies" in text
-    assert "GUID 52026" in text
-    assert "Walk" in text and "Type 77" in text
+    draw_feedback(layout, group, bpy.context)  # type: ignore[arg-type]
+    names = [name for name, _ in layout.calls]
+    assert "template_list" in names
+    assert any(kw.get("text") == "Actors" for _, kw in layout.calls)
 
 
 def test_panel_poll_and_draw_survive_errors() -> None:
@@ -175,3 +177,74 @@ def test_auto_number_fix() -> None:
     assert names == ["walk", "walk_1"]
     fix(bpy.context, Issue(Severity.ERROR, "x", "x", element_uid="missing"))
     fix(bpy.context, Issue(Severity.ERROR, "x", "x"))
+
+
+def editable_group() -> Any:
+    """A linked, active FEEDBACK_GROUP with one new config (one empty loop)."""
+    group = bpy.data.objects.new("fbe", None)
+    group.anno.kind = "FEEDBACK_GROUP"
+    bpy.context.scene.collection.objects.link(group)
+    bpy.context.view_layer.objects.active = group
+    editor.add_config(group)
+    return group
+
+
+def container_index(group: Any) -> int:
+    return next(i for i, s in enumerate(group.anno.element.sub_elements) if s.spec == "FC_ElementContainer")
+
+
+def test_operator_adds_step_after_selection() -> None:
+    group = editable_group()
+    container = container_index(group)
+    first = editor.add_step(group, None, 1, container=container)
+    editor.add_step(group, None, 2, container=container)
+    edit_props(group).step_index = first
+    assert bpy.ops.anno.feedback_step_add(kind="4") == {"FINISHED"}
+    subs = group.anno.element.sub_elements
+    new = int(edit_props(group).step_index)
+    assert new == first + 1
+    assert fp.node_int(fp.sub_nodes(subs)[new], "elementType") == 4
+    kinds = [fp.node_int(n, "elementType") for n in fp.sub_nodes(subs) if n.spec == "FC_Step"]
+    assert kinds == [1, 4, 2]
+
+
+def test_arm_percent_property_edits_one_arm() -> None:
+    group = editable_group()
+    branch = editor.add_step(group, None, 3, container=container_index(group))
+    arms = [i for i, s in enumerate(group.anno.element.sub_elements) if s.spec == "FC_BranchItem"]
+    props = edit_props(group)
+    props.step_index = arms[0]
+    assert props.arm_percent == 50
+    props.arm_percent = 30
+    stored = [
+        fp.node_int(n, "pair1") for n in fp.sub_nodes(group.anno.element.sub_elements) if n.spec == "FC_BranchItem"
+    ]
+    assert stored == [30, 100]
+    assert bpy.ops.anno.feedback_arm_add() == {"FINISHED"}
+    assert len([s for s in group.anno.element.sub_elements if s.spec == "FC_BranchItem"]) == 3
+    assert branch >= 0
+
+
+def test_eyedropper_execute_sets_dummy_field() -> None:
+    group = editable_group()
+    dummy = bpy.data.objects.new("seller_01", None)
+    dummy.anno.kind = "DUMMY"
+    dummy.parent = group
+    walk = editor.add_step(group, None, 0, container=container_index(group))
+    result = bpy.ops.anno.feedback_pick_dummy(sub_index=walk, key="TargetDummy", target=dummy.name)
+    assert result == {"FINISHED"}
+    item = group.anno.element.sub_elements[walk].fields["TargetDummy"]
+    assert item.ref_object == dummy
+    assert bpy.ops.anno.feedback_pick_dummy(sub_index=walk, key="TargetDummy", target="nothing") == {"CANCELLED"}
+
+
+def test_guid_add_and_remove_roundtrip() -> None:
+    from anno117_tools.bridge.feedback import feedback_field_edit as field_edit
+
+    group = editable_group()
+    config = next(i for i, s in enumerate(group.anno.element.sub_elements) if s.spec == "FC_FeedbackConfig")
+    field_edit.add_guid(group, config, 123)
+    field_edit.add_guid(group, config, 456, 2)
+    assert field_edit.read_guid_pairs(group, config) == [(123, -1), (456, 2)]
+    field_edit.remove_guid(group, config, 0)
+    assert field_edit.read_guid_pairs(group, config) == [(456, 2)]

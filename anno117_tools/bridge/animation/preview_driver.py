@@ -64,10 +64,13 @@ def _clear_tracks(armature: Any) -> None:
     armature.pose.bones.foreach_set("rotation_quaternion", [1.0, 0.0, 0.0, 0.0] * len(armature.pose.bones))
 
 
-def _add_strip(armature: Any, action: Any, start: float, playback: float, repeats: float, fps: float) -> None:
+def add_strip(
+    armature: Any, action: Any, start: float, playback: float, repeats: float, fps: float, track_name: str = TRACK
+) -> None:
+    """Put ``action`` on a track named ``track_name*`` of ``armature`` at ``start`` seconds (a new track on overlap)."""
     data = armature.animation_data or armature.animation_data_create()
     frame = FIRST_FRAME + start * fps
-    for track in [t for t in data.nla_tracks if t.name.startswith(TRACK)]:
+    for track in [t for t in data.nla_tracks if t.name.startswith(track_name)]:
         try:
             strip = track.strips.new(action.name, round(frame), action)
             break
@@ -75,13 +78,16 @@ def _add_strip(armature: Any, action: Any, start: float, playback: float, repeat
             continue
     else:
         track = data.nla_tracks.new()
-        track.name = TRACK
+        track.name = track_name
         strip = track.strips.new(action.name, round(frame), action)
     if len(action.slots):
         strip.action_slot = action.slots[0]
     strip.scale = max(playback, 1e-3)
     strip.repeat = max(repeats, 1.0)
     strip.extrapolation = "HOLD_FORWARD" if strip == track.strips[0] else "NOTHING"
+
+
+_add_strip = add_strip
 
 
 def _set_markers(scene: Any, plan: PlaybackPlan | None, fps: float) -> None:
@@ -163,6 +169,24 @@ def _update_effects(root: Any, plan: PlaybackPlan, seconds: float) -> None:
         show_hidden(obj)
 
 
+def _feedback_on(root: Any) -> bool:
+    props = getattr(root, "anno_feedback_preview", None)
+    return bool(props is not None and props.show)
+
+
+def _plan_seconds(root: Any, plan: PlaybackPlan, seconds: float) -> float:
+    """While the feedback preview runs, the sequence repeats inside its (longer) preview range (16 §4.3)."""
+    if plan.cycle > 0.0 and _feedback_on(root):
+        return seconds % plan.cycle
+    return seconds
+
+
+def _extra_cycles(root: Any, plan: PlaybackPlan) -> int:
+    if plan.cycle <= 0.0 or not _feedback_on(root):
+        return 0
+    return min(int(root.anno_feedback_preview.window_used // plan.cycle) + 1, 200)
+
+
 def current_seconds(scene: Any) -> float:
     return (scene.frame_current + scene.frame_subframe - FIRST_FRAME) / scene_fps(scene)
 
@@ -207,6 +231,8 @@ def _start(root: Any, uid: str, fs: Any, problems: list[str]) -> PlaybackPlan | 
             action = clip_action(model, position, fps) if model is not None else None
             if action is not None:
                 _add_strip(model, action, start, playback, repeats, fps)
+                for k in range(1, _extra_cycles(root, plan)):  # the sequence repeats in the feedback window
+                    _add_strip(model, action, start + k * plan.cycle, playback, repeats, fps)
         root.anno.asset.sequence_conditions = signed(plan.mask_at(seconds) | _inherited(root))
         _update_effects(root, plan, seconds)
     sequence = sequence_by_uid(root, uid)
@@ -332,8 +358,9 @@ def on_frame(scene: Any) -> None:
             plan = plan_of(root)
             if plan is None:
                 continue
-            mask = plan.mask_at(seconds) | _inherited(root)
-            _update_effects(root, plan, seconds)
+            local = _plan_seconds(root, plan, seconds)
+            mask = plan.mask_at(local) | _inherited(root)
+            _update_effects(root, plan, local)
             if mask != unsigned(root.anno.asset.sequence_conditions):
                 root.anno.asset.sequence_conditions = signed(mask)
                 apply_state(root, playback=True)

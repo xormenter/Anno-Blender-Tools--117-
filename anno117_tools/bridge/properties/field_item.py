@@ -16,6 +16,7 @@ from bpy.props import (
 )
 
 from ...core.schema.field_spec import FieldKind
+from .. import kinds
 from .field_access import MAX_VECTOR_COMPONENTS
 
 _KIND_ITEMS = tuple((kind.value, kind.value, "") for kind in FieldKind)
@@ -24,6 +25,7 @@ log = logging.getLogger(__name__)
 
 def _on_value_edit(self: bpy.types.PropertyGroup, context: bpy.types.Context) -> None:
     """A value changed: re-apply the condition state if it is a transformer field; recolour a LIGHT object."""
+    owner = self.id_data
     try:
         from ..mapping.condition_state import on_field_edit
 
@@ -32,6 +34,14 @@ def _on_value_edit(self: bpy.types.PropertyGroup, context: bpy.types.Context) ->
         log.exception("condition state refresh after field edit failed")
     try:
         owner = self.id_data
+        if isinstance(owner, bpy.types.Object) and str(owner.anno.kind) == kinds.FEEDBACK_GROUP:
+            from ..feedback.actor_driver import schedule_resim
+            from ..mapping.condition_state import asset_root
+
+            schedule_resim(asset_root(owner))
+    except Exception:
+        log.exception("feedback re-sim after field edit failed")
+    try:
         if isinstance(owner, bpy.types.Object) and owner.type == "LIGHT":
             from ..mapping.light_color import refresh_light
 

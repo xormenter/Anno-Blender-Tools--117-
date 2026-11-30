@@ -8,6 +8,8 @@ from typing import Any
 import bpy
 
 from ...bridge import kinds
+from ...bridge.feedback.dummy_usages import dummy_usages
+from ...bridge.feedback.feedback_nodes import find_feedback_group, sub_nodes
 from ...bridge.mapping.condition_state import VISIBILITY, active_of, conditions_of, winners
 from .asset_panel import draw_visible_in
 from .catalog_access import catalogs
@@ -56,6 +58,30 @@ def draw_lods(layout: Any, obj: Any) -> None:
     draw_operator(row, "anno.set_active_lod", text="Set active", icon="CHECKMARK")
 
 
+def draw_dummy_usages(layout: Any, obj: Any) -> None:
+    """ "Used by" rows of a dummy: every feedback step field naming it, each with a jump button."""
+    group = find_feedback_group(obj)
+    if group is None:
+        return
+    usages = dummy_usages(sub_nodes(group.anno.element.sub_elements), str(obj.name))
+    if not usages:
+        return
+    box = layout.box()
+    box.label(text="Used by")
+    for usage in usages:
+        row = box.row(align=True)
+        row.label(text=usage.label)
+        draw_operator(
+            row,
+            "anno.feedback_select_step",
+            text="",
+            icon="RESTRICT_SELECT_OFF",
+            config=usage.config,
+            loop=usage.loop,
+            step=usage.step,
+        )
+
+
 class ANNO_PT_element(bpy.types.Panel):
     bl_idname = "ANNO_PT_element"
     bl_label = "Element"
@@ -89,6 +115,8 @@ class ANNO_PT_element(bpy.types.Panel):
             draw_visible_in(layout, obj, catalogs(context).sequences)
             if kind in (kinds.MODEL, kinds.CLOTH):
                 draw_lods(layout, obj)
+            if kind == kinds.DUMMY:
+                draw_dummy_usages(layout, obj)
             if kind == kinds.FILE:
                 row = layout.row(align=True)
                 draw_operator(row, "anno.edit_subfile", text="Edit sub-file", icon="GREASEPENCIL")

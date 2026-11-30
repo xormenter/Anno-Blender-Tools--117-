@@ -8,6 +8,7 @@ from typing import Any
 import bpy
 
 from ..overlays.overlay_settings import TOGGLE_NAMES
+from .panel_helpers import find_asset_root
 
 log = logging.getLogger(__name__)
 
@@ -33,9 +34,30 @@ class ANNO_PT_overlays(bpy.types.Panel):
                 return
             for name in TOGGLE_NAMES:
                 layout.prop(settings, name)
+            _draw_feedback_toggle(self, context)
         except Exception:
             log.exception("overlay panel failed to draw")
             layout.label(text="Overlay panel failed, see the log", icon="ERROR")
+
+
+def _draw_feedback_toggle(self: Any, context: Any) -> None:
+    """Appended to the viewport overlay popover: the Show feedback toggle of the active asset."""
+    try:
+        root = find_asset_root(getattr(context, "active_object", None))
+        if root is not None:
+            self.layout.prop(root.anno_feedback_preview, "show", text="Show feedback")
+    except Exception:
+        log.exception("feedback overlay toggle failed to draw")
+
+
+def register_extra() -> None:
+    """Add Show feedback to the viewport overlay popover."""
+    bpy.types.VIEW3D_PT_overlay.append(_draw_feedback_toggle)
+
+
+def unregister_extra() -> None:
+    """Remove it again."""
+    bpy.types.VIEW3D_PT_overlay.remove(_draw_feedback_toggle)
 
 
 BPY_CLASSES = (ANNO_PT_overlays,)

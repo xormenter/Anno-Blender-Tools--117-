@@ -9,16 +9,18 @@ import bpy
 
 from ...bridge import kinds
 from ...bridge.animation.sequence_rows import model_clips
+from ...bridge.feedback.feedback_nodes import child_nodes, node_int, sequence_label, sub_nodes
+from ...bridge.feedback.sub_node import SubNode
 from ...bridge.properties.field_access import find_field
 from ...core.sequences.track_element import ANIMATION, TYPE_NAMES
 from .catalog_access import catalogs
-from .feedback_panel import MAX_LISTED, SubNode, child_nodes, node_int, sequence_label, sub_nodes
 from .field_drawer import draw_element
 from .panel_helpers import draw_operator, find_asset_root, panel_services
 
 log = logging.getLogger(__name__)
 
 REGISTER_PRIORITY = 50
+MAX_LISTED = 200
 
 
 def target_name(element: SubNode) -> str:

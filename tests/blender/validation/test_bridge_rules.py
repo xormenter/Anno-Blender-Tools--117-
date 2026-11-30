@@ -262,3 +262,43 @@ def test_missing_object_raises_clean_error(root: bpy.types.Object) -> None:
     assert fix is not None
     with pytest.raises(AnnoError):
         fix(bpy.context, Issue(Severity.WARNING, "x", "x", element_uid="nope", fix_id="mesh.limit_weights"))
+
+
+def test_feedback_sequence_not_on_unit(root: bpy.types.Object, monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from anno117_tools.bridge.validation import feedback_sequence_rule as rule
+    from anno117_tools.core.feedback.feedback_config import FeedbackConfig
+    from anno117_tools.core.feedback.feedback_loop import FeedbackLoop
+    from anno117_tools.core.feedback.step import BranchArm, Step
+
+    cfg = b"<Config><Sequences><Config><SequenceID>7</SequenceID></Config></Sequences></Config>"
+    reads: list[str] = []
+
+    class _Fs:
+        def read(self, path: object) -> bytes:
+            reads.append(str(path))
+            return cfg
+
+    steps = (
+        Step(0, {"WalkSequence": 7}),
+        Step(1, {"m_IdleSequenceID": 99}),
+        Step(4, {"WalkSequence": -1}),
+        Step(10, {"TurnSequence": -2147483000}),
+        Step(3, {}, (BranchArm(100, (Step(12, {"m_SequenceIds": (7, 8)}),)),)),
+    )
+    config = FeedbackConfig(-1, ((5, 0), (6, 0)), 1, "", 100, (), (FeedbackLoop("", True, False, steps),))
+    group = SimpleNamespace(anno=SimpleNamespace(element=SimpleNamespace(uid="g")))
+    resolver = SimpleNamespace(unit_cfgs=lambda _guid: ("data/unit.cfg",))
+    monkeypatch.setattr(rule, "find_feedback_group", lambda _o: group)
+    monkeypatch.setattr(rule, "read_configs", lambda _g: (config,))
+    monkeypatch.setattr(rule, "unit_resolver", lambda _c: resolver)
+    monkeypatch.setattr(ProjectService, "file_system", lambda _self: _Fs())
+    found = [i for i in run_bridge_rules(root, ProjectService(bpy.context)) if i.code == "fc.sequence_not_on_unit"]
+    assert sorted(i.message for i in found) == [
+        "Sequence -2147483000 is not a sequence of the config's unit(s).",
+        "Sequence 8 is not a sequence of the config's unit(s).",
+        "Sequence 99 is not a sequence of the config's unit(s).",
+    ]
+    assert all(i.severity == Severity.WARNING and i.element_uid == "g" for i in found)
+    assert reads == ["data/unit.cfg"]

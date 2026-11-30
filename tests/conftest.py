@@ -15,7 +15,7 @@ def pytest_configure(config: pytest.Config) -> None:
         return
     if Path(sys.prefix).resolve() != _VENV.resolve():
         raise pytest.UsageError(
-            f"Run tests with the project venv: .venv\Scripts\python -m pytest ... (running under {sys.prefix})"
+            rf"Run tests with the project venv: .venv\Scripts\python -m pytest ... (running under {sys.prefix})"
         )
 
 

@@ -5,7 +5,9 @@ from dataclasses import replace
 
 from anno117_tools.core.domain.asset_document import AssetDocument, FileType, ModelAsset
 from anno117_tools.core.domain.data_path import DataPath
-from anno117_tools.core.domain.element import Element
+from anno117_tools.core.domain.element import Element, RawFragment
+from anno117_tools.core.feedback import spline_data_codec as codec
+from anno117_tools.core.feedback.spline import FeedbackSpline
 from anno117_tools.core.validation.issue import Issue, Severity
 from anno117_tools.core.validation.rules.feedback import RULES as FEEDBACK_RULES
 from anno117_tools.core.validation.rules.guids import RULES as GUID_RULES
@@ -148,3 +150,43 @@ def test_unknown_guid_skipped_without_index() -> None:
 def test_validator_discovers_rules() -> None:
     issues: list[Issue] = Validator.discover().run(_guid_target(frozenset()))
     assert any(i.code == "fc.unknown_guid" for i in issues)
+
+
+def _branch(*thresholds: int) -> Element:
+    items = tuple(el("FC_BranchItem", f"b{i}", (fv("pair1", t),)) for i, t in enumerate(thresholds))
+    return el("FC_Step", "br", (fv("elementType", 3),), BranchList=items)
+
+
+def _branch_codes(*thresholds: int) -> list[Issue]:
+    from anno117_tools.core.validation.rules.feedback_branches import RULES as BRANCH_RULES
+
+    return list(BRANCH_RULES[0].check(fc_target(configs=(config((_branch(*thresholds),)),))))
+
+
+def test_branch_cumulative_is_fine() -> None:
+    assert _branch_codes(50, 100) == []
+
+
+def test_branch_not_cumulative_warns_with_values() -> None:
+    for values in ((50, 50), (60, 40, 100), (30, 60)):
+        found = _branch_codes(*values)
+        assert [(i.severity, i.code) for i in found] == [(Severity.WARNING, "fc.branch_not_cumulative")]
+        assert ", ".join(map(str, values)) in found[0].message
+
+
+def _spline_target(follow: str, spline_names: tuple[str, ...]) -> ValidationTarget:
+    splines = tuple(FeedbackSpline.from_control_points(n, [(0, 0, 0), (1, 0, 0)], 0.25) for n in spline_names)
+    node = codec.encode(splines, tuple(False for _ in splines))
+    t = fc_target(configs=(config((step(4, "f", SplineName=follow),)),))
+    assert t.asset.feedback is not None
+    root = replace(t.asset.feedback.root, raw=(RawFragment(node),))
+    asset = replace(t.asset, feedback=AssetDocument(FileType.FC, root))
+    return replace(t, asset=asset)
+
+
+def test_unknown_spline_is_error() -> None:
+    from anno117_tools.core.validation.rules.feedback_splines import RULES as SPLINE_RULES
+
+    assert list(SPLINE_RULES[0].check(_spline_target("a", ("a",)))) == []
+    found = list(SPLINE_RULES[0].check(_spline_target("zzz", ("a",))))
+    assert [(i.severity, i.code, i.element_uid) for i in found] == [(Severity.ERROR, "fc.unknown_spline", "f")]

@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 from ...core.errors import AnnoError
 from ...core.game_data.asset_index import AssetIndex
+from ...core.game_data.modops_overlay import ModOpsOverlay
 from ...core.infra.cache_directory import CacheDirectory
 from ...core.infra.settings import Settings
 from ...core.materials.shader_catalog import ShaderCatalog
@@ -99,9 +100,19 @@ class ProjectService:
         return self._asset_index
 
     def known_guids(self) -> frozenset[int] | None:
-        """GUIDs of the asset index for the validator, None without an index."""
+        """GUIDs of the asset index plus those of the mod folder's ModOps patches; None without an index."""
         index = self.asset_index()
-        return None if index is None else index.guids()
+        if index is None:
+            return None
+        mod = self.mod_root
+        if mod is None or not mod.is_dir():
+            return index.guids()
+        try:
+            overlay = ModOpsOverlay.read(mod, index.resolve)
+        except Exception:
+            log.exception("cannot read the ModOps overlay of %s", mod)
+            return index.guids()
+        return index.guids() | frozenset(overlay.records())
 
     def ensure_ready(self) -> list[Issue]:
         """Check the game folder (B5): ``data/`` is required, ``data/shaders/`` gives a warning."""

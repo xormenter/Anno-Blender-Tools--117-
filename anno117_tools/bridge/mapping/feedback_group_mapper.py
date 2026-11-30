@@ -11,6 +11,7 @@ import bpy
 from ...core.domain.element import Element, ElementRef, FieldValue, RawFragment
 from ...core.schema.field_spec import FieldKind
 from .. import kinds
+from .feedback_spline_mapper import build_splines, extract_splines
 
 if TYPE_CHECKING:
     from ...core.schema.schema_registry import SchemaRegistry
@@ -75,6 +76,7 @@ class FeedbackGroupMapper:
         ctx.link(obj)
         obj.parent = parent
         obj.anno.kind = self.kind
+        element = build_splines(element, obj, ctx)  # SplineData becomes curves; the blob is emptied
         ctx.store(element, obj.anno.element, skip_lists=self.object_lists)
         ctx.objects_by_uid[element.uid] = obj
         ctx.build_children(element, obj, self.object_lists)
@@ -83,6 +85,7 @@ class FeedbackGroupMapper:
     def extract(self, obj: bpy.types.Object, ctx: ExtractContext) -> Element:
         element = ctx.load(obj.anno.element)
         element = ctx.extract_children(obj, element, self.object_lists)
+        element = extract_splines(obj, element, ctx)
         dummies = [e for e in _walk(element) if e.spec in _DUMMY_SPECS]
         counter = _int_value(element, "IdCounter")
         found = [i for i in (_int_value(d, "Id") for d in dummies if d.spec == "FC_Dummy") if i is not None]

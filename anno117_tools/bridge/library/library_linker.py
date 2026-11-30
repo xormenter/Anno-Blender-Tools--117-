@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -98,22 +99,25 @@ class LibraryLinker:
             self._linked[data_path.key] = collection
         return collection
 
-    def start_queued_builds(self, context: Context) -> bool:
-        """Run one job for everything queued; its completion re-points the placeholders. True if a job started."""
+    def start_queued_builds(self, context: Context, then: Callable[[], None] | None = None) -> bool:
+        """Run one job for everything queued; its completion re-points the placeholders and then calls ``then``.
+        True if a job started."""
         if self.build_service is None or not self._queued:
             return False
         paths = list(self._queued.values())
         self._queued.clear()
-        start_job(context, self.build_service.ensure_built(paths), lambda job: self.after_build(job, paths))
+        start_job(context, self.build_service.ensure_built(paths), lambda job: self.after_build(job, paths, then))
         return True
 
-    def after_build(self, job: Job, paths: list[DataPath]) -> None:
-        """Completion callback of a build job: link the built entries and re-point their placeholders."""
+    def after_build(self, job: Job, paths: list[DataPath], then: Callable[[], None] | None = None) -> None:
+        """Completion callback of a build job: link the built entries, re-point their placeholders, call ``then``."""
         if job.error is not None or job.cancelled:
             log.warning("library build of %d sub-file(s) did not finish", len(paths))
             return
         for path in paths:
             self.repoint_placeholders(path)
+        if then is not None:
+            then()
 
     def repoint_placeholders(self, data_path: DataPath) -> int:
         """Give every FILE placeholder of ``data_path`` its instance now that the blend exists; returns the count."""

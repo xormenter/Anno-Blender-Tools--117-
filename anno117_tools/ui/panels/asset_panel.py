@@ -10,6 +10,7 @@ import bpy
 from ...bridge import kinds
 from ...bridge.animation.preview_driver import plan_of
 from ...bridge.animation.sequence_rows import asset_sequences
+from ...bridge.feedback.feedback_nodes import sequence_label
 from ...bridge.mapping.condition_state import (
     bit_setters,
     bit_users,
@@ -21,7 +22,6 @@ from ...bridge.mapping.condition_state import (
 )
 from ...core.game_data.condition_catalog import ConditionCatalog
 from .catalog_access import catalogs
-from .feedback_panel import sequence_label
 from .panel_helpers import active_element_object, draw_operator, find_asset_root, panel_services
 
 log = logging.getLogger(__name__)
