@@ -6,6 +6,8 @@ from typing import Any
 import bpy
 from bpy.props import EnumProperty, IntProperty, StringProperty
 
+from ...bridge.animation.sequence_rows import clip_name, model_clips
+from ...bridge.mapping.condition_state import asset_root
 from ...bridge.mapping.light_color import refresh_light
 from ...bridge.mapping.new_elements import default_value, has_default
 from ...bridge.properties.field_access import find_field, set_scalar, set_vector
@@ -19,6 +21,9 @@ _ORDER_SEP = "|"
 _SCALAR_KINDS = (FieldKind.INT, FieldKind.BOOL, FieldKind.FLOAT, FieldKind.STRING, FieldKind.PATH)
 _item_cache: list[tuple[str, str, str]] = []
 _enum_cache: list[tuple[str, str, str]] = []
+_sound_cache: list[tuple[str, str, str]] = []
+_animation_cache: list[tuple[str, str, str]] = []
+_sound_source: list[object] = [None]  # the catalog _sound_cache was built from
 
 
 def _element_data(context: bpy.types.Context) -> bpy.types.bpy_struct | None:
@@ -26,6 +31,13 @@ def _element_data(context: bpy.types.Context) -> bpy.types.bpy_struct | None:
     if obj is None or not obj.anno.element.spec:
         return None
     return obj.anno.element  # type: ignore[no-any-return]
+
+
+def _asset_element(context: bpy.types.Context) -> Any:
+    """Element data of the active object's asset root (the owner of the sequences)."""
+    obj = context.active_object
+    root = asset_root(obj) if obj is not None else None
+    return None if root is None else root.anno.element
 
 
 def _spec_fields(data: bpy.types.bpy_struct) -> tuple[FieldSpec, ...]:
@@ -241,6 +253,115 @@ class ANNO_OT_set_enum_field(bpy.types.Operator):
             return {"CANCELLED"}
 
 
+def _sound_items(_self: bpy.types.Operator, context: bpy.types.Context) -> list[tuple[str, str, str]]:
+    """Every sound of the game by name. Blender calls this repeatedly, so the list is built once per catalog."""
+    try:
+        from ..panels.catalog_access import catalogs
+
+        index = catalogs(context).audio
+        if index is not None:
+            if not _sound_cache or _sound_source[0] is not index:
+                found = index.search("", limit=len(index), template_filter="Audio")
+                _sound_cache[:] = [(str(g), f"{name}  ({g})", "") for g, name, _t in sorted(found, key=lambda r: r[1])]
+                _sound_source[0] = index
+            if _sound_cache:
+                return _sound_cache
+    except Exception:
+        log.exception("sound items failed")
+    _sound_source[0] = None
+    _sound_cache[:] = [("0", "(sound catalog not loaded)", "")]
+    return _sound_cache
+
+
+class ANNO_OT_pick_sound(bpy.types.Operator):
+    bl_idname = "anno.pick_sound"
+    bl_label = "Pick Sound"
+    bl_description = "Search the game's sounds by name and set the GUID of this sound element"
+    bl_options = {"REGISTER", "UNDO"}  # noqa: RUF012
+    bl_property = "sound"
+
+    sub_index: IntProperty(name="Sub Element", default=-1)
+    sound: EnumProperty(name="Sound", items=_sound_items)
+
+    @classmethod
+    def poll(cls, context: bpy.types.Context) -> bool:
+        return _asset_element(context) is not None
+
+    def invoke(self, context: bpy.types.Context, event: bpy.types.Event) -> set[str]:
+        context.window_manager.invoke_search_popup(self)
+        return {"RUNNING_MODAL"}
+
+    def execute(self, context: bpy.types.Context) -> set[str]:
+        try:
+            data = _asset_element(context)
+            if data is None or not 0 <= self.sub_index < len(data.sub_elements) or int(self.sound) <= 0:
+                self.report({"WARNING"}, "Cannot set the sound")
+                return {"CANCELLED"}
+            set_scalar(data.sub_elements[self.sub_index].fields, "GUID", FieldKind.INT, int(self.sound))
+            return {"FINISHED"}
+        except Exception:
+            log.exception("pick_sound failed")
+            self.report({"ERROR"}, "Could not set the sound (see log)")
+            return {"CANCELLED"}
+
+
+def _element_clips(context: bpy.types.Context, sub_index: int) -> list[tuple[str, float, int]]:
+    """Clips of the model that the track element ``sub_index`` targets with its ``ModelID``."""
+    data = _asset_element(context)
+    if data is None or not 0 <= sub_index < len(data.sub_elements):
+        return []
+    item = find_field(data.sub_elements[sub_index].fields, "ModelID")
+    model = None if item is None else item.ref_object
+    return [] if model is None else model_clips(model)
+
+
+def _animation_items(self: bpy.types.Operator, context: bpy.types.Context) -> list[tuple[str, str, str]]:
+    try:
+        clips = _element_clips(context, self.sub_index)  # type: ignore[attr-defined]
+        rows = [(str(i), f"{i}: {clip_name(clip[0])}", clip[0]) for i, clip in enumerate(clips)]
+    except Exception:
+        log.exception("animation items failed")
+        rows = []
+    _animation_cache[:] = rows or [("-1", "(the model has no animations)", "")]
+    return _animation_cache
+
+
+class ANNO_OT_pick_animation(bpy.types.Operator):
+    bl_idname = "anno.pick_animation"
+    bl_label = "Pick Animation"
+    bl_description = "Choose by name which animation of the target model this element plays (AnimationID)"
+    bl_options = {"REGISTER", "UNDO"}  # noqa: RUF012
+    bl_property = "animation"
+
+    sub_index: IntProperty(name="Sub Element", default=-1)
+    animation: EnumProperty(name="Animation", items=_animation_items)
+
+    @classmethod
+    def poll(cls, context: bpy.types.Context) -> bool:
+        return _asset_element(context) is not None
+
+    def invoke(self, context: bpy.types.Context, event: bpy.types.Event) -> set[str]:
+        if not _element_clips(context, self.sub_index):
+            self.report({"WARNING"}, "Set ModelID to a model with animations")
+            return {"CANCELLED"}
+        context.window_manager.invoke_search_popup(self)
+        return {"RUNNING_MODAL"}
+
+    def execute(self, context: bpy.types.Context) -> set[str]:
+        try:
+            clips = _element_clips(context, self.sub_index)
+            if not self.animation.isdigit() or int(self.animation) >= len(clips):
+                self.report({"WARNING"}, "Cannot set the animation")
+                return {"CANCELLED"}
+            fields = _asset_element(context).sub_elements[self.sub_index].fields
+            set_scalar(fields, "AnimationID", FieldKind.INT, int(self.animation))
+            return {"FINISHED"}
+        except Exception:
+            log.exception("pick_animation failed")
+            self.report({"ERROR"}, "Could not set the animation (see log)")
+            return {"CANCELLED"}
+
+
 class ANNO_OT_toggle_condition_bit(bpy.types.Operator):
     bl_idname = "anno.toggle_condition_bit"
     bl_label = "Toggle Condition Bit"
@@ -303,6 +424,8 @@ class ANNO_OT_toggle_vector_component(bpy.types.Operator):
 MENU_ITEMS: tuple[MenuItem, ...] = ()
 BPY_CLASSES = (
     ANNO_OT_add_field,
+    ANNO_OT_pick_animation,
+    ANNO_OT_pick_sound,
     ANNO_OT_remove_field,
     ANNO_OT_remove_raw_tag,
     ANNO_OT_set_enum_field,

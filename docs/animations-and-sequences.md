@@ -54,7 +54,7 @@ Edit fields directly in the panel:
 
 - Sequence: `SequenceID`, `Speed`, `Looped`, effect flags.
 - Element: `StartTime` and `EndTime` (ms). Then by type:
-  - Animation: `ModelID` (pick the model object) and `AnimationID` (number of the clip in that model's Animations list; the row shows the clip file).
+  - Animation: `ModelID` (pick the model object) and the animation button (search that model's clips by name; it sets `AnimationID`, the clip's number in the model's Animations list).
   - Effect: `ParticleID` (pick the particle object).
   - State: `Condition` (toggle the bits).
   - Sound: `GUID`.
@@ -70,7 +70,7 @@ You do not need to know Blender animation in depth. Minimum steps:
 3. Select the armature, enter **Pose Mode** (Ctrl+Tab).
 4. At frame 1: select a bone, move/rotate it, press **I** (insert keyframe). Move to another frame, change the pose, press **I** again. Repeat until the motion is done. Bone names and hierarchy must stay unchanged.
 5. Back in **Object Mode**, in the **Anno Preview** sidebar, **Animations** panel: click **Add as Anno animation**. The armature's active Action becomes a new clip, `anim/<model>_<action>.rdm`, and appears in the clip list.
-6. To use it in a sequence: add or open an **Animation** element, set `ModelID` to this model and `AnimationID` to the new clip's number.
+6. To use it in a sequence: add or open an **Animation** element, set `ModelID` to this model and pick the new clip with the animation button.
 
 The scene frame rate is not changed. Export samples at 15 keys per second.
 

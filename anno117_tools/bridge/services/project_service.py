@@ -27,6 +27,8 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 ASSETS_XML = ("data", "base", "config", "export", "assets.xml")
+# same asset format; holds the Wwise events (template "Audio") that sound track elements refer to
+AUDIO_XML = ("data", "base", "config", "export", "audio_generated.xml")
 
 
 class ProjectService:

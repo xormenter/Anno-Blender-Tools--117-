@@ -18,7 +18,7 @@ import bpy
 
 from ...bridge.catalog_status import CatalogPhase, CatalogStatus
 from ...bridge.error_log import redraw, report_error, short_message
-from ...bridge.services.project_service import ASSETS_XML, ProjectService
+from ...bridge.services.project_service import ASSETS_XML, AUDIO_XML, ProjectService
 from ...bridge.session_state import SessionState, get_session
 from ...bridge.timer_registry import add_timer
 from ...core.errors import MissingFileError
@@ -43,6 +43,7 @@ LABELS = {
     "sequences": "sequence catalog",
     "conditions": "condition catalog",
     "shaders": "shader catalog",
+    "audio": "sound catalog",
 }
 
 
@@ -55,6 +56,7 @@ class Catalogs:
     sequences: SequenceCatalog | None
     conditions: ConditionCatalog
     shaders: ShaderCatalog | None = None
+    audio: AssetIndex | None = None
 
 
 def new_executor() -> Executor:
@@ -79,6 +81,12 @@ def _tasks(game: Path, cache_dir: Path) -> dict[str, Callable[[], Any]]:
             raise MissingFileError("assets.xml not found", path=str(xml))
         return AssetIndex.load_or_build(xml, cache("asset_index.json"))
 
+    def audio() -> AssetIndex:
+        xml = game.joinpath(*AUDIO_XML)
+        if not xml.is_file():
+            raise MissingFileError("audio_generated.xml not found", path=str(xml))
+        return AssetIndex.load_or_build(xml, cache("audio_index.json"))
+
     def sequences() -> SequenceCatalog:
         return SequenceCatalog.load_or_build(game.joinpath(*DATASETS_XML), cache("sequence_catalog.json"))
 
@@ -94,7 +102,7 @@ def _tasks(game: Path, cache_dir: Path) -> dict[str, Callable[[], Any]]:
         stamp = f"{folder.stat().st_mtime_ns}"
         return ShaderCatalog.load_or_build(DirectorySource(game, "game"), cache("shader_catalog.json"), stamp)
 
-    return {"conditions": conditions, "sequences": sequences, "shaders": shaders, "assets": assets}
+    return {"conditions": conditions, "sequences": sequences, "shaders": shaders, "assets": assets, "audio": audio}
 
 
 def catalogs(context: Context) -> Catalogs:
@@ -108,6 +116,7 @@ def catalogs(context: Context) -> Catalogs:
         values.get("sequences"),
         values.get("conditions") or ConditionCatalog.fallback(),
         values.get("shaders"),
+        values.get("audio"),
     )
 
 

@@ -8,12 +8,12 @@ from typing import Any
 import bpy
 
 from ...bridge import kinds
-from ...bridge.animation.sequence_rows import model_clips
+from ...bridge.animation.sequence_rows import clip_name, model_clips
 from ...bridge.error_log import report_error
 from ...bridge.feedback.feedback_nodes import child_nodes, node_int, sequence_label, sub_nodes
 from ...bridge.feedback.sub_node import SubNode
 from ...bridge.properties.field_access import find_field
-from ...core.sequences.track_element import ANIMATION, TYPE_NAMES
+from ...core.sequences.track_element import ANIMATION, SOUND, TYPE_NAMES
 from .catalog_access import catalogs
 from .catalog_widgets import draw_catalogs
 from .field_drawer import draw_element
@@ -124,20 +124,31 @@ class ANNO_UL_sequences(bpy.types.UIList):
         return flags, []
 
 
-def clip_file(element: SubNode) -> str:
-    """The animation file an Animation element resolves to (its model's clip ``AnimationID``), or a note."""
+def clip_label(element: SubNode) -> str:
+    """``"n: name  (folder)"`` of the clip an Animation element plays (its model's clip ``AnimationID``), or a note."""
     item = find_field(element.data.fields, "ModelID")
     model = item.ref_object if item is not None else None
     if model is None:
-        return "no model"
+        return "Animation: set ModelID first"
     clips = model_clips(model)
     position = node_int(element, "AnimationID") or 0
     if 0 <= position < len(clips):
-        return clips[position][0] or "(no file)"
+        return f"{position}: {clip_name(clips[position][0])}"
     return f"{model.name}: no clip {position}"
 
 
-def _draw_track(box: Any, nodes: list[SubNode], track: SubNode, number: int, registry: Any) -> None:
+def sound_label(element: SubNode, audio: Any) -> str:
+    """Name of the sound a Sound element's ``GUID`` refers to, or a prompt / note when there is none."""
+    guid = node_int(element, "GUID")
+    if not guid:
+        return "Search Sound..."
+    name = None if audio is None else audio.name(guid)
+    if audio is None:
+        return f"Sound: {guid}"
+    return f"Sound: {name or f'unknown ({guid})'}"
+
+
+def _draw_track(box: Any, nodes: list[SubNode], track: SubNode, number: int, registry: Any, audio: Any) -> None:
     head = box.row(align=True)
     value = node_int(track, "TrackID")
     head.label(text=f"Track {value if value is not None else number}")
@@ -150,13 +161,19 @@ def _draw_track(box: Any, nodes: list[SubNode], track: SubNode, number: int, reg
         row.label(text=element_summary(element), icon="DOT")
         draw_operator(row, "anno.sequence_element_duplicate", text="", icon="DUPLICATE", index=element.index)
         draw_operator(row, "anno.sequence_element_remove", text="", icon="X", index=element.index)
+        hidden: frozenset[str] = frozenset()
         if node_int(element, "Type") == ANIMATION:
-            sub.label(text=f"Clip: {clip_file(element)}", icon="ACTION")
+            hidden = frozenset({"AnimationID"})  # picked by name instead of typed as a number
+            text = clip_label(element)
+            draw_operator(sub, "anno.pick_animation", text=text, icon="ACTION", sub_index=element.index)
+        elif node_int(element, "Type") == SOUND:
+            text = sound_label(element, audio)
+            draw_operator(sub, "anno.pick_sound", text=text, icon="VIEWZOOM", sub_index=element.index)
         draw_element(
             sub,
             element.data,
             registry.spec(element.spec),
-            hidden=frozenset(),
+            hidden=hidden,
             registry=registry,
             sub_index=element.index,
         )
@@ -194,8 +211,9 @@ def draw_sequences(layout: Any, root: Any, context: Any) -> None:
             sub_index=sequence.index,
         )
         draw_operator(layout, "anno.sequence_track_add", text="Add Track", icon="ADD", index=sequence.index)
+        audio = catalogs(context).audio
         for number, track in enumerate(child_nodes(nodes, sequence.index, "SEQUENCE_Track")[:MAX_LISTED]):
-            _draw_track(layout.box(), nodes, track, number, registry)
+            _draw_track(layout.box(), nodes, track, number, registry, audio)
     except Exception:
         log.exception("sequence %s failed to draw", sequence.data.uid)
         layout.label(text="Sequence cannot be drawn", icon="ERROR")
@@ -223,7 +241,7 @@ class ANNO_PT_sequences(bpy.types.Panel):
         """Draw the sequences of the asset."""
         layout = self.layout
         try:
-            draw_catalogs(layout, context, "sequences")
+            draw_catalogs(layout, context, "sequences", "audio")
             root = find_asset_root(context.active_object)
             if root is not None:
                 draw_sequences(layout, root, context)

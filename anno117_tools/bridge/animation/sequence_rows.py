@@ -87,3 +87,16 @@ def model_clips(model: Any) -> list[tuple[str, float, int]]:
             )
         )
     return clips
+
+
+def clip_name(file: str) -> str:
+    """``"work_push_loop_02  (lean/work)"``: the file stem, then its folder below ``animations``."""
+    parts = [p for p in file.replace("\\", "/").split("/") if p]
+    if not parts:
+        return "(no file)"
+    stem = parts[-1].rsplit(".", 1)[0]
+    folders = parts[:-1]
+    lowered = [p.lower() for p in folders]
+    start = lowered.index("animations") + 1 if "animations" in lowered else max(len(folders) - 2, 0)
+    folder = "/".join(folders[start:])
+    return f"{stem}  ({folder})" if folder else stem
