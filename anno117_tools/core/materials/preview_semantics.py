@@ -111,7 +111,7 @@ def preview_slots(shader: ShaderSchema) -> PreviewSlots:
         diffuse_color=has("cDiffuseColor"),
         normal_tex=has("cModelNormalTex"),
         alpha_tex=has("cAlphaTex"),
-        alpha_mode="CLIP" if family is PreviewFamily.DECAL else "OPAQUE",
+        alpha_mode="CLIP" if family in (PreviewFamily.DECAL, PreviewFamily.CUTOUT) else "OPAQUE",
     )
 
 

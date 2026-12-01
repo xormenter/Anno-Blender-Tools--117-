@@ -87,6 +87,8 @@ def _forced_reexport(cfg: Path, game: Path, rel: str, mod: Path) -> dict[str, An
         ]
         if not meshes:
             return row
+        # Forces a rewrite. Multi-mesh source rdms come back as one merged mesh (docs/known-issues.md): a written
+        # rdm differing from such a source is expected.
         vertex = meshes[0].data.vertices[0]
         original = vertex.co.copy()
         vertex.co.x += 0.5

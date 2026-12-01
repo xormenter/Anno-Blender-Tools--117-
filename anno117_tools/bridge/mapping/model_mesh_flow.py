@@ -16,7 +16,8 @@ from ...core.domain.element import Element, FieldValue
 from ...core.errors import ReadError
 from ...core.geometry.coordinate_system import positions_to_anno
 from ...core.geometry.mesh_arrays import MeshArrays, Submesh
-from ...core.geometry.rdm_mesh_reader import RdmContent, read_rdm_meshes
+from ...core.geometry.mesh_merge import merge_meshes
+from ...core.geometry.rdm_mesh_reader import RdmContent, RdmMesh, read_rdm_meshes
 from ...core.geometry.rdm_meta import RdmMeta
 from ...core.geometry.vertex_format import VertexFormat
 from ...core.geometry.vertex_format_rules import derive_vertex_format
@@ -121,11 +122,17 @@ def baseline_hash(mesh: bpy.types.Mesh) -> str:
         bpy.data.scenes.remove(scene)
 
 
+def _joined_mesh(content: RdmContent) -> RdmMesh | None:
+    """All meshes of ``content`` as one (the cfg's MODEL draws every one), or None when they cannot be joined."""
+    return merge_meshes(content.meshes)
+
+
 def get_rdm_mesh(path: DataPath, written: str, ctx: MeshLoadContext) -> bpy.types.Mesh | None:
     """The mesh of the rdm at ``path`` (one per file, cached in ``ctx.meshes``), or None with an issue.
 
-    ``written`` is the path text as the cfg wrote it (kept in ``mesh.anno.data_path``). A file with several
-    meshes builds the first one and records the WARNING ``mesh.multiple``.
+    ``written`` is the path text as the cfg wrote it (kept in ``mesh.anno.data_path``). The meshes of a file with
+    several (separate objects of the artist's scene sharing the file's materials) are joined into one; when they
+    cannot be joined, the first is built and the WARNING ``mesh.multiple`` recorded.
     """
     cached = ctx.meshes.get(path)
     if cached is not None:
@@ -134,14 +141,15 @@ def get_rdm_mesh(path: DataPath, written: str, ctx: MeshLoadContext) -> bpy.type
         content = read_content(path, ctx)
         if not content.meshes:
             raise ReadError("rdm has no mesh")
-        if len(content.meshes) > 1:
+        rdm = _joined_mesh(content)
+        if rdm is None:
             ctx.add_issue(
                 Severity.WARNING,
                 "mesh.multiple",
-                f"{path.text} holds {len(content.meshes)} meshes; only the first is imported",
+                f"{path.text} holds {len(content.meshes)} meshes that cannot be joined; only the first is imported",
                 path=path.text,
             )
-        rdm = content.meshes[0]
+            rdm = content.meshes[0]
         mesh = build_mesh(rdm.arrays, path.stem)
         ctx.track(mesh)
         mesh.anno.data_path = written
@@ -185,7 +193,7 @@ def _joint_names(content: RdmContent) -> list[str]:
 def _attach_skin(obj: bpy.types.Object, path: DataPath, ctx: BuildContext) -> None:
     try:
         content = read_content(path, ctx)
-        rdm = content.meshes[0]
+        rdm = _joined_mesh(content) or content.meshes[0]
         if rdm.skeleton_index is None or rdm.arrays.joint_indices is None:
             return
         obj.anno.model.skinned = True

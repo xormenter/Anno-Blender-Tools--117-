@@ -16,3 +16,16 @@
   `blender.crash.txt`. The corpus tool reports such a batch as ERROR "worker crashed".
 - Add-on `register()` takes about 0.3 s (0.6 s with a cold numpy import) against the 0.1 s budget: it imports
   all ~155 bridge/ui modules for class discovery. Fixing it needs a static module manifest instead of discovery.
+- Multi-mesh rdm files (about 4% of the corpus, e.g. `market_desk_11.rdm`, `residence_tier01_estate02_wall.rdm`)
+  are imported as ONE merged Blender mesh (`core/geometry/mesh_merge.py`). Their meshes are separate objects of the
+  artist's scene that share the file's material table, and the cfg's MODEL draws all of them, so one mesh with
+  per-face materials is the correct model. Consequences:
+  - Unedited meshes are not rewritten: export keeps the original rdm byte for byte.
+  - An edited (or force-rewritten) multi-mesh rdm is written as a single mesh: same geometry and materials, but
+    one mesh record instead of N, different mesh names and a different byte layout. A rdm round trip of such a file
+    is therefore NOT byte-identical and not field-equal at the mesh level; this is expected, not a regression. Treat
+    it as EQUIVALENT when vertex count, triangle count and per-material triangle sets match.
+  - Meshes that cannot be joined (different vertex formats, layouts or skeletons) keep the old behaviour: the first
+    mesh is imported with WARNING `mesh.multiple`. Only `wildlife/horses/rdm/pony_02.rdm` hit this in a
+    3000-file sample: its body is `P3f_...` and a stray `celtic_chariot_front_single` piece is `P4h_...`. No vanilla
+    cfg references that file (`pony_02.cfg` uses `pony_01.rdm`), so it looks like a leftover export.
