@@ -54,7 +54,8 @@ def _largest_view() -> Any:
 
 def follow_view() -> bool:
     """Move the view Empty onto the eye of the largest 3D viewport; True when it moved."""
-    if bpy.data.node_groups.get(GROUP_NAME) is None:
+    group = bpy.data.node_groups.get(GROUP_NAME)
+    if group is None:
         return False  # no particle previews in this file
     region = _largest_view()
     obj = bpy.data.objects.get(VIEW_NAME)
@@ -69,6 +70,7 @@ def follow_view() -> bool:
     ):
         return False
     obj.matrix_world = eye
+    group.update_tag()  # the live viewport does not re-run the modifiers for a moved Object Info target on its own
     return True
 
 
