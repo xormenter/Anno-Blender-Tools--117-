@@ -182,6 +182,17 @@ class STrack:
     keys: list[SKeyframe]
 
 
+# PATCH(anno117): PERF2 where a track's keys lie, for callers that decode them in bulk (read_rdm_key_blocks)
+@dataclass(frozen=True)
+class SKeyBlock:
+    """``count`` items of ``item_size`` bytes at ``offset`` of the file; each item is read as the first 0x20
+    bytes, zero-filled (rotation x y z w, position x y z, time: eight floats in the file's byte order)."""
+
+    offset: int
+    count: int
+    item_size: int
+
+
 @dataclass
 class SAnimation:
     name: str  # the model it moves (2070: the mesh name, ``..._lod0``)
@@ -388,13 +399,20 @@ def _keys(reader: _CReader, keys_ref: int) -> list[SKeyframe]:
     ]
 
 
-def _animation(reader: _CReader, record: bytes) -> SAnimation:
+def _key_block(reader: _CReader, keys_ref: int) -> SKeyBlock:
+    # PATCH(anno117): PERF2 the key block's place only; the same bounds check (and error) as _keys
+    count, size_bytes = reader.block(keys_ref)
+    return SKeyBlock(keys_ref if count else 0, count, size_bytes)
+
+
+# PATCH(anno117): PERF2 the key decoder is a parameter (_keys for read_rdm, _key_block for read_rdm_key_blocks)
+def _animation(reader: _CReader, record: bytes, keys=_keys) -> SAnimation:
     name_ref, tracks_ref, duration, rate = reader.words(record, 4)
     tracks = []
     for track_record in reader.records(tracks_ref, TRACK):
         joint_ref, keys_ref = reader.words(track_record, 2)
-        keys = _keys(reader, keys_ref)  # before the joint name, as the original read order (same error first)
-        tracks.append(STrack(reader.string(joint_ref), keys))
+        track_keys = keys(reader, keys_ref)  # before the joint name, as the original read order (same error first)
+        tracks.append(STrack(reader.string(joint_ref), track_keys))
     return SAnimation(reader.string(name_ref), duration, rate, tracks)
 
 
@@ -408,6 +426,16 @@ def _extra_stream(reader: _CReader, record: bytes) -> SExtraStream:
 
 def read_rdm(data: bytes) -> SRdmFile:
     """Every list of an ``.rdm`` (a mesh file, an animation file or both)."""
+    return _read(data, _keys)
+
+
+# PATCH(anno117): PERF2
+def read_rdm_key_blocks(data: bytes) -> SRdmFile:
+    """``read_rdm`` with each track's ``keys`` an ``SKeyBlock`` instead of a list (same checks, same errors)."""
+    return _read(data, _key_block)
+
+
+def _read(data: bytes, keys) -> SRdmFile:
     reader = _CReader(bytes(data))
     try:
         h1 = reader.records(reader.u32(0x10), HEADER1)
@@ -435,7 +463,7 @@ def read_rdm(data: bytes) -> SRdmFile:
             word8 = reader.words(material_record[0], 1, 8)[0] if material_record else NO_INDEX
             out.materials.append(SMaterial(name, texture, word8))
         out.skeletons = [_skeleton(reader, record) for record in reader.records(skel_ref, SKELETON)]
-        out.animations = [_animation(reader, record) for record in reader.records(anim_ref, ANIMATION)]
+        out.animations = [_animation(reader, record, keys) for record in reader.records(anim_ref, ANIMATION)]
         out.extra_streams = [_extra_stream(reader, record) for record in reader.records(extra_ref, EXTRA_STREAM)]
     except struct.error as error:
         raise CRdmReadError(f"truncated RDM file: {error}") from error
