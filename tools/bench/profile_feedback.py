@@ -84,9 +84,16 @@ def main() -> None:
     with_tool = [e for e in entries if e["toggles"] and any(m & 131072 for m in e["masks"])]
     print(f"[prof] mask bits used={bits:#x} actors with hammer state={len(with_tool)}")
     dyes = {o.get("anno_dye_variation") for o in meshes}
-    with_attr = [m for m in bpy.data.materials if m.node_tree and any(n.bl_idname == "ShaderNodeAttribute" for n in m.node_tree.nodes)]
+    with_attr = [
+        m
+        for m in bpy.data.materials
+        if m.node_tree and any(n.bl_idname == "ShaderNodeAttribute" for n in m.node_tree.nodes)
+    ]
     used = {s.material.name for o in meshes for s in o.material_slots if s.material}
-    print(f"[prof] distinct dye values={len(dyes)} materials with dye attribute={len(with_attr)} materials on actors={len(used)}")
+    print(
+        f"[prof] distinct dye values={len(dyes)} materials with dye attribute={len(with_attr)}"
+        f" materials on actors={len(used)}"
+    )
 
 
 main()
