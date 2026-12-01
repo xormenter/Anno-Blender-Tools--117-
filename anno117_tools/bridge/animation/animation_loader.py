@@ -47,6 +47,17 @@ def clip_action(model: Any, position: int, fps: float) -> Any:
     return cached_action(clips[position][0], model, fps)
 
 
+def read_clip(file: str, fs: Any) -> Any:
+    """The decoded animation of the rdm ``file``. Raises on a missing or empty file."""
+    path = next((p for p in model_path_candidates(file) if fs.exists(p)), None)
+    if path is None:
+        raise FileNotFoundError(f"animation not found: {file}")
+    decoded = read_rdm_animations_cached(fs.read(path))
+    if not decoded:
+        raise ValueError(f"{file} holds no animation")
+    return decoded[0]
+
+
 def load_clip(model: Any, position: int, fs: Any, fps: float) -> Any:
     """The Action of clip ``position`` of the armature ``model`` (built on first use). Raises on a missing file."""
     clips = model_clips(model)
@@ -58,13 +69,7 @@ def load_clip(model: Any, position: int, fs: Any, fps: float) -> Any:
     found = cached_action(file, model, fps)
     if found is not None:
         return found
-    path = next((p for p in model_path_candidates(file) if fs.exists(p)), None)
-    if path is None:
-        raise FileNotFoundError(f"animation not found: {file}")
-    decoded = read_rdm_animations_cached(fs.read(path))
-    if not decoded:
-        raise ValueError(f"{file} holds no animation")
-    clip = decoded[0]
+    clip = read_clip(file, fs)
     action, _keyed = build_action(clip, model, fps, f"anno:{PurePosixPath(file).stem}")
     action[KEY] = action_key(file, model, fps)
     action[FILE] = file

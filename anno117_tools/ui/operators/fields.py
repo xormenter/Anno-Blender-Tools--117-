@@ -6,12 +6,15 @@ from typing import Any
 import bpy
 from bpy.props import EnumProperty, IntProperty, StringProperty
 
+from ...bridge.animation.animation_loader import read_clip
 from ...bridge.animation.sequence_rows import clip_name, model_clips
 from ...bridge.mapping.condition_state import asset_root
 from ...bridge.mapping.light_color import refresh_light
 from ...bridge.mapping.new_elements import default_value, has_default
-from ...bridge.properties.field_access import find_field, set_scalar, set_vector
+from ...bridge.properties.field_access import find_field, get_scalar, set_scalar, set_vector
+from ...bridge.services.project_service import ProjectService
 from ...core.schema.field_spec import FieldKind, FieldSpec
+from ...core.sequences.track_element import field_int
 from ..menus.menu_item import MenuItem
 from .context_helpers import schema_registry
 
@@ -355,10 +358,85 @@ class ANNO_OT_pick_animation(bpy.types.Operator):
                 return {"CANCELLED"}
             fields = _asset_element(context).sub_elements[self.sub_index].fields
             set_scalar(fields, "AnimationID", FieldKind.INT, int(self.animation))
+            if not bpy.app.background:  # a dialog needs a window
+                _offer_end_time(context, self.sub_index)
             return {"FINISHED"}
         except Exception:
             log.exception("pick_animation failed")
             self.report({"ERROR"}, "Could not set the animation (see log)")
+            return {"CANCELLED"}
+
+
+def fitted_end_time(context: bpy.types.Context, sub_index: int) -> tuple[int, int] | None:
+    """(current EndTime, EndTime at which the element's clip plays exactly once), None when unknown."""
+    clips = _element_clips(context, sub_index)
+    if not clips:
+        return None
+    fields = _asset_element(context).sub_elements[sub_index].fields
+    values = {key: get_scalar(fields, key) for key in ("StartTime", "EndTime", "AnimationID")}
+    position = field_int(values, "AnimationID")
+    if not 0 <= position < len(clips):
+        return None
+    file, scale, _loops = clips[position]
+    try:
+        seconds = float(read_clip(file, ProjectService(context).file_system()).duration)
+    except Exception as exc:
+        log.warning("length of %s: %s", file, exc)
+        return None
+    if seconds <= 0:
+        return None
+    # the sequence's Speed scales element times and clip playback alike, so only the clip's Scale counts
+    return field_int(values, "EndTime"), field_int(values, "StartTime") + round(seconds * scale * 1000)
+
+
+def _offer_end_time(context: bpy.types.Context, sub_index: int) -> None:
+    """Ask whether EndTime should follow the picked clip; silent when it already does."""
+    try:
+        times = fitted_end_time(context, sub_index)
+        if times is not None and times[0] != times[1]:
+            bpy.ops.anno.fit_end_time("INVOKE_DEFAULT", sub_index=sub_index, end_time=times[1])
+    except Exception:
+        log.exception("end time question failed")
+
+
+class ANNO_OT_fit_end_time(bpy.types.Operator):
+    bl_idname = "anno.fit_end_time"
+    bl_label = "Set EndTime to Clip Length"
+    bl_description = "Set this element's EndTime so that its animation plays exactly once"
+    bl_options = {"REGISTER", "UNDO"}  # noqa: RUF012
+
+    sub_index: IntProperty(name="Sub Element", default=-1)
+    end_time: IntProperty(name="EndTime", default=0, min=0)
+
+    @classmethod
+    def poll(cls, context: bpy.types.Context) -> bool:
+        return _asset_element(context) is not None
+
+    def invoke(self, context: bpy.types.Context, event: bpy.types.Event) -> set[str]:
+        return set(
+            context.window_manager.invoke_props_dialog(
+                self, title="Set EndTime to the clip's length?", confirm_text="Set EndTime"
+            )
+        )
+
+    def draw(self, context: bpy.types.Context) -> None:
+        data = _asset_element(context)
+        if data is None or not 0 <= self.sub_index < len(data.sub_elements):
+            return
+        current = get_scalar(data.sub_elements[self.sub_index].fields, "EndTime", 0)
+        self.layout.label(text=f"EndTime: {current} -> {self.end_time} ms")
+
+    def execute(self, context: bpy.types.Context) -> set[str]:
+        try:
+            data = _asset_element(context)
+            if data is None or not 0 <= self.sub_index < len(data.sub_elements):
+                self.report({"WARNING"}, "Cannot set EndTime")
+                return {"CANCELLED"}
+            set_scalar(data.sub_elements[self.sub_index].fields, "EndTime", FieldKind.INT, self.end_time)
+            return {"FINISHED"}
+        except Exception:
+            log.exception("fit_end_time failed")
+            self.report({"ERROR"}, "Could not set EndTime (see log)")
             return {"CANCELLED"}
 
 
@@ -424,6 +502,7 @@ class ANNO_OT_toggle_vector_component(bpy.types.Operator):
 MENU_ITEMS: tuple[MenuItem, ...] = ()
 BPY_CLASSES = (
     ANNO_OT_add_field,
+    ANNO_OT_fit_end_time,
     ANNO_OT_pick_animation,
     ANNO_OT_pick_sound,
     ANNO_OT_remove_field,

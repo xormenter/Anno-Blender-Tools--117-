@@ -54,7 +54,7 @@ Edit fields directly in the panel:
 
 - Sequence: `SequenceID`, `Speed`, `Looped`, effect flags.
 - Element: `StartTime` and `EndTime` (ms). Then by type:
-  - Animation: `ModelID` (pick the model object) and the animation button (search that model's clips by name; it sets `AnimationID`, the clip's number in the model's Animations list).
+  - Animation: `ModelID` (pick the model object) and the animation button (search that model's clips by name; it sets `AnimationID`, the clip's number in the model's Animations list). After a pick, a popup offers to set `EndTime` so the clip plays exactly once; closing it keeps your `EndTime`.
   - Effect: `ParticleID` (pick the particle object).
   - State: `Condition` (toggle the bits).
   - Sound: `GUID`.

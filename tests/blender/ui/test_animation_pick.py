@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from types import SimpleNamespace
 
 import bpy
 import pytest
@@ -12,6 +13,7 @@ from anno117_tools.bridge.animation import sequence_editor as ed
 from anno117_tools.bridge.animation.sequence_rows import clip_name
 from anno117_tools.bridge.properties.field_access import set_scalar
 from anno117_tools.core.schema.field_spec import FieldKind
+from anno117_tools.ui.operators import fields as field_ops
 
 
 @pytest.fixture
@@ -38,7 +40,10 @@ def test_pick_without_a_model_is_cancelled(root: bpy.types.Object) -> None:
     assert root.anno.element.sub_elements[element].fields["AnimationID"].int_value == 0
 
 
-def test_pick_sets_the_animation_id(root: bpy.types.Object) -> None:
+def test_pick_sets_the_animation_id_and_end_time_fits_the_clip(
+    root: bpy.types.Object, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(field_ops, "read_clip", lambda _file, _fs: SimpleNamespace(duration=2.5))
     model = bpy.data.objects.new("pick_model", None)
     try:
         for file in ("data/x/animations/lean/idle.rdm", "data/x/animations/lean/work/push.rdm"):
@@ -51,5 +56,9 @@ def test_pick_sets_the_animation_id(root: bpy.types.Object) -> None:
         fields["ModelID"].ref_object = model
         assert bpy.ops.anno.pick_animation(sub_index=element, animation="1") == {"FINISHED"}
         assert fields["AnimationID"].int_value == 1
+        fields["StartTime"].int_value = 100
+        assert field_ops.fitted_end_time(bpy.context, element) == (fields["EndTime"].int_value, 2600)
+        assert bpy.ops.anno.fit_end_time(sub_index=element, end_time=2600) == {"FINISHED"}
+        assert fields["EndTime"].int_value == 2600
     finally:
         bpy.data.objects.remove(model)
