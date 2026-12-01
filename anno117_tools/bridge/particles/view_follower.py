@@ -42,14 +42,15 @@ def _link(obj: bpy.types.Object) -> None:
         scene.collection.objects.link(obj)
 
 
-def _largest_view() -> Any:
-    best, best_size = None, -1
+def _view_areas() -> list[Any]:
     window_manager = bpy.context.window_manager
-    for window in window_manager.windows if window_manager else ():
-        for area in window.screen.areas:
-            if area.type == "VIEW_3D" and area.width * area.height > best_size:
-                best, best_size = area.spaces.active.region_3d, area.width * area.height
-    return best
+    windows = window_manager.windows if window_manager else ()
+    return [area for window in windows for area in window.screen.areas if area.type == "VIEW_3D"]
+
+
+def _largest_view(areas: list[Any]) -> Any:
+    largest = max(areas, key=lambda area: area.width * area.height, default=None)
+    return None if largest is None else largest.spaces.active.region_3d
 
 
 def follow_view() -> bool:
@@ -57,7 +58,8 @@ def follow_view() -> bool:
     group = bpy.data.node_groups.get(GROUP_NAME)
     if group is None:
         return False  # no particle previews in this file
-    region = _largest_view()
+    areas = _view_areas()
+    region = _largest_view(areas)
     obj = bpy.data.objects.get(VIEW_NAME)
     if region is None or obj is None:
         return False
@@ -70,7 +72,8 @@ def follow_view() -> bool:
     ):
         return False
     obj.matrix_world = eye
-    group.update_tag()  # the live viewport does not re-run the modifiers for a moved Object Info target on its own
+    for area in areas:  # a timer's change is evaluated but not drawn until something else redraws the view
+        area.tag_redraw()
     return True
 
 
