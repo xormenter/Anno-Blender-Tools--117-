@@ -10,13 +10,14 @@ import bpy
 
 from ...bridge.feedback.feedback_edit_state import select_step
 from ...bridge.feedback.feedback_nodes import find_feedback_group
+from ...bridge.session_state import get_session
 from ...core.feedback.lane_block import LaneBlock
 from ..overlays.feedback_lanes import lane_state, row_y
 
 log = logging.getLogger(__name__)
 
 REGISTER_PRIORITY = 62
-_NAMESPACE_KEY = "anno_feedback_lanes_keymap"
+_NAME = "feedback_lane_click"
 
 
 def hit_block(blocks: tuple[LaneBlock, ...], region: Any, x: float, y: float) -> LaneBlock | None:
@@ -32,6 +33,7 @@ def hit_block(blocks: tuple[LaneBlock, ...], region: Any, x: float, y: float) ->
 class ANNO_OT_feedback_lane_click(bpy.types.Operator):
     bl_idname = "anno.feedback_lane_click"
     bl_label = "Select Feedback Step"
+    bl_description = "Select the feedback step of the clicked lane block and jump to its start"
     bl_options = {"INTERNAL"}  # noqa: RUF012
 
     def invoke(self, context: bpy.types.Context, event: bpy.types.Event) -> set[str]:
@@ -62,17 +64,11 @@ def register_extra() -> None:
         return
     keymap = keyconfig.keymaps.new("Dopesheet", space_type="DOPESHEET_EDITOR", region_type="WINDOW")
     item = keymap.keymap_items.new(ANNO_OT_feedback_lane_click.bl_idname, "LEFTMOUSE", "PRESS")
-    bpy.app.driver_namespace[_NAMESPACE_KEY] = (keymap, item)
+    get_session().keymaps[_NAME] = (keymap, item)
 
 
 def unregister_extra() -> None:
-    found = bpy.app.driver_namespace.pop(_NAMESPACE_KEY, None)
-    if found is not None:
-        keymap, item = found
-        try:
-            keymap.keymap_items.remove(item)
-        except Exception:
-            log.exception("removing the feedback lane keymap item failed")
+    get_session().remove_keymap(_NAME)
 
 
 BPY_CLASSES = (ANNO_OT_feedback_lane_click,)

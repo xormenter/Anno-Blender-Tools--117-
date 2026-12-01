@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
 import bpy
@@ -11,6 +11,7 @@ import bpy
 from ...bridge import kinds
 from ...bridge.mapping.mapper_registry import MapperRegistry
 from ...bridge.services.project_service import ProjectService
+from ...bridge.session_state import get_session
 from ...core.game_data.condition_catalog import ConditionCatalog
 from ...core.materials.shader_catalog import ShaderCatalog
 from ...core.schema.schema_registry import SchemaRegistry
@@ -20,7 +21,6 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-SERVICES_KEY = "anno117_panel_services"
 _UNSIGNED_MASK = 0xFFFFFFFF
 
 
@@ -36,31 +36,20 @@ class PanelServices:
 
 
 def panel_services(context: Context) -> PanelServices:
-    """Return the panel services of the session.
+    """Return the panel services of the session. Never blocks: catalogs still loading are the fallbacks.
 
-    They are cached in ``bpy.app.driver_namespace`` (Blender's per-session dictionary), not in module state,
-    and rebuilt when the configured game folder changes. Building them never raises.
+    Registry and mappers are cached in ``SessionState`` and rebuilt when the configured game folder changes.
     """
-    project = ProjectService(context)
-    game = str(project.game_dir or "")
-    namespace = bpy.app.driver_namespace
-    cached = namespace.get(SERVICES_KEY)
-    if isinstance(cached, PanelServices) and cached.game_dir == game:
-        return cached
-    conditions = ConditionCatalog.fallback()
-    if project.game_dir is not None:
-        try:
-            conditions = ConditionCatalog.build(project.game_dir)
-        except Exception:
-            log.exception("condition catalog of %s failed", game)
-    catalog: ShaderCatalog | None = None
-    try:
-        catalog = project.catalog()
-    except Exception:
-        log.exception("shader catalog of %s failed", game)
-    services = PanelServices(game, project.registry(), project.mappers(), conditions, catalog)
-    namespace[SERVICES_KEY] = services
-    return services
+    from .catalog_access import catalogs  # local: catalog_widgets imports this module
+
+    loaded = catalogs(context)
+    session = get_session()
+    cached = session.panel_services
+    if not isinstance(cached, PanelServices) or cached.game_dir != loaded.game_dir:
+        project = ProjectService(context)
+        cached = PanelServices(loaded.game_dir, project.registry(), project.mappers(), loaded.conditions, None)
+        session.panel_services = cached
+    return replace(cached, conditions=loaded.conditions, catalog=loaded.shaders)
 
 
 def active_element_object(context: Context) -> Object | None:

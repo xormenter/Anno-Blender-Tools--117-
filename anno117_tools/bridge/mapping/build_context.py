@@ -11,6 +11,7 @@ import bpy
 
 from ...core.domain.data_path import DataPath
 from ...core.validation.issue import Issue, Severity
+from ..error_log import report_error
 from . import children as _children
 from .element_store import store_element
 from .unique_namer import UniqueNamer
@@ -135,7 +136,7 @@ class BuildContext:
             try:
                 item = ref.id_data.path_resolve(ref.path)
             except Exception:
-                log.exception("cannot resolve pending reference path %s", ref.path)
+                report_error(f"cannot resolve pending reference path {ref.path}", logger=log)
                 continue
             target = self.objects_by_uid.get(ref.target_uid)
             if target is not None:

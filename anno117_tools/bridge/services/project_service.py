@@ -17,6 +17,7 @@ from ...core.schema.schema_registry import SchemaRegistry
 from ...core.validation.issue import Issue, Severity
 from ...core.vfs.directory_source import DirectorySource
 from ...core.vfs.layered_file_system import LayeredFileSystem
+from ..error_log import report_error
 from ..mapping.mapper_registry import MapperRegistry
 from .settings_provider import get_settings
 
@@ -96,7 +97,7 @@ class ProjectService:
         try:
             self._asset_index = AssetIndex.load_or_build(xml, cache)
         except AnnoError:
-            log.exception("cannot load the asset index from %s", xml)
+            report_error(f"cannot load the asset index from {xml}", logger=log)
         return self._asset_index
 
     def known_guids(self) -> frozenset[int] | None:
@@ -110,7 +111,7 @@ class ProjectService:
         try:
             overlay = ModOpsOverlay.read(mod, index.resolve)
         except Exception:
-            log.exception("cannot read the ModOps overlay of %s", mod)
+            report_error(f"cannot read the ModOps overlay of {mod}", logger=log)
             return index.guids()
         return index.guids() | frozenset(overlay.records())
 

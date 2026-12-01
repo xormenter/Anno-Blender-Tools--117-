@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 import bpy
 
+from ...bridge.error_log import report_error
 from ...bridge.feedback.feedback_edit_state import (
     DUMMY_KEYS,
     SEQUENCE_KEYS,
@@ -39,6 +40,7 @@ from ...bridge.properties.field_access import find_field
 from ...core.feedback import feedback_templates as tpl
 from ...core.feedback import step as step_kinds
 from .catalog_access import catalogs
+from .catalog_widgets import draw_catalogs
 from .field_drawer import draw_element
 from .panel_helpers import draw_operator, panel_services
 
@@ -357,11 +359,12 @@ class ANNO_PT_feedback(bpy.types.Panel):
         """Draw the editor of the asset's feedback group."""
         layout = self.layout
         try:
+            draw_catalogs(layout, context, "assets", "sequences")
             group = find_feedback_group(context.active_object)
             if group is not None:
                 draw_feedback(layout, group, context)
         except Exception:
-            log.exception("feedback panel failed to draw")
+            report_error("feedback panel failed to draw", once=True, logger=log)
             layout.label(text="Feedback panel failed, see the log", icon="ERROR")
 
 

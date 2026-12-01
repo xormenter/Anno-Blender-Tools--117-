@@ -11,6 +11,7 @@ import bpy
 from ...bridge.animation.animation_loader import DURATION, clip_action, scene_fps
 from ...bridge.animation.preview_driver import has_preview
 from ...bridge.animation.sequence_rows import model_clips
+from ...bridge.error_log import report_error
 from .panel_helpers import draw_operator, find_asset_root
 
 log = logging.getLogger(__name__)
@@ -83,7 +84,7 @@ class ANNO_PT_animations(bpy.types.Panel):
             if has_preview(model):
                 draw_operator(row, "anno.stop_clip", text="Bind pose", icon="ARMATURE_DATA", object_name=model.name)
         except Exception:
-            log.exception("animations panel failed to draw")
+            report_error("animations panel failed to draw", once=True, logger=log)
             layout.label(text="Animations panel failed, see the log", icon="ERROR")
 
 

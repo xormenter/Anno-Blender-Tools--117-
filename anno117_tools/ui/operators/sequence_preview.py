@@ -12,8 +12,10 @@ from ...bridge import kinds
 from ...bridge.animation.animation_loader import MISSING, load_clip, scene_fps
 from ...bridge.animation.preview_driver import play_clip, start_sequence, stop_clip, stop_sequence
 from ...bridge.animation.sequence_rows import asset_sequences, model_clips
+from ...bridge.error_log import report_error
 from ...bridge.mapping.condition_state import asset_root
 from ...bridge.services.project_service import ProjectService
+from ...bridge.session_state import get_session
 
 log = logging.getLogger(__name__)
 
@@ -63,11 +65,8 @@ class ANNO_OT_show_sequence(bpy.types.Operator):
             return {"CANCELLED"}
 
 
-_ITEMS_KEY = "anno117_sequence_items"
-
-
 def _sequence_items(_self: Any, context: Any) -> list[tuple[str, str, str]]:
-    """Search items of the active asset's sequences; kept in the driver namespace (Blender needs the strings)."""
+    """Search items of the active asset's sequences; kept in the session state (Blender needs the strings)."""
     items = [("", "None (static)", "No sequence")]
     try:
         from ..panels.asset_panel import sequence_choice_label
@@ -78,8 +77,8 @@ def _sequence_items(_self: Any, context: Any) -> list[tuple[str, str, str]]:
             catalog = catalogs(context).sequences
             items += [(s.uid, sequence_choice_label(catalog, s), "") for s in asset_sequences(root)]
     except Exception:
-        log.exception("sequence items failed")
-    bpy.app.driver_namespace[_ITEMS_KEY] = items
+        report_error("sequence items failed", once=True, logger=log)
+    get_session().sequence_items = items
     return items
 
 

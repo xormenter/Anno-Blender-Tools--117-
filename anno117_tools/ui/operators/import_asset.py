@@ -6,6 +6,7 @@ from pathlib import Path
 import bpy
 from bpy.props import BoolProperty, StringProperty
 
+from ...bridge.error_log import report_error
 from ...bridge.jobs.job import Job
 from ...bridge.jobs.job_runner import start_job
 from ...bridge.services.import_service import ImportService
@@ -22,7 +23,7 @@ def _selected(job: Job) -> None:
         try:
             select_only(bpy.context, root)
         except Exception:
-            log.exception("could not select the imported asset")
+            report_error("could not select the imported asset", logger=log)
 
 
 class ANNO_OT_import_asset(bpy.types.Operator):
@@ -51,7 +52,7 @@ class ANNO_OT_import_asset(bpy.types.Operator):
             context.window_manager.fileselect_add(self)
             return {"RUNNING_MODAL"}
         except Exception:
-            log.exception("import invoke failed")
+            report_error("import invoke failed", logger=log)
             self.report({"ERROR"}, "Could not start the import (see log)")
             return {"CANCELLED"}
 
@@ -81,7 +82,7 @@ class ANNO_OT_import_asset(bpy.types.Operator):
                 )
             return {"FINISHED"}
         except Exception:
-            log.exception("import of %s failed", self.filepath)
+            report_error(f"import of {self.filepath} failed", logger=log)
             self.report({"ERROR"}, "Import failed (see log)")
             return {"CANCELLED"}
 

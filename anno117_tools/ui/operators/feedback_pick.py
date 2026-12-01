@@ -9,6 +9,7 @@ import bpy
 from bpy.props import BoolProperty, EnumProperty, IntProperty, StringProperty
 
 from ...bridge import kinds
+from ...bridge.error_log import report_error
 from ...bridge.feedback import feedback_field_edit as field_edit
 from ...bridge.feedback.actor_sequences import actor_sequence_ids
 from ...bridge.feedback.feedback_edit_state import (
@@ -20,6 +21,7 @@ from ...bridge.feedback.feedback_edit_state import (
 )
 from ...bridge.feedback.feedback_nodes import sequence_label, sub_nodes
 from ...bridge.feedback.feedback_services import mod_records
+from ...bridge.session_state import get_session
 from ...core.game_data.sequence_catalog import SequenceId
 from ..panels.catalog_access import catalogs
 from .feedback_edit import feedback_group, resimulate
@@ -29,13 +31,11 @@ log = logging.getLogger(__name__)
 _NONE = ("", "None", "Clear the field")
 _PICK_RADIUS = 40.0
 _MAX_GUIDS = 4000
-_KEEP = "anno117_feedback_pick_items"
 
 
 def _keep(slot: str, items: list[tuple[str, str, str]]) -> list[tuple[str, str, str]]:
     """Keep the returned item list referenced (Blender reads the strings later; a dropped list crashes it)."""
-    store = bpy.app.driver_namespace.setdefault(_KEEP, {})
-    store[slot] = items
+    get_session().pick_items[slot] = items
     return items
 
 
@@ -47,7 +47,7 @@ def _dummy_items(self: Any, context: Any) -> list[tuple[str, str, str]]:
             found = dummy_group_objects(group) if self.use_groups else dummy_objects(group)
             items += [(str(o.name), element_name(o), "") for o in found]
     except Exception:
-        log.exception("dummy items failed")
+        report_error("dummy items failed", once=True, logger=log)
     return _keep("dummy", items)
 
 
@@ -62,7 +62,7 @@ def _sequence_items(self: Any, context: Any) -> list[tuple[str, str, str]]:
             ids = [SequenceId.compose(action, 0, 0).value for action, _name in catalog.actions()]
         items += [(str(i), sequence_label(catalog, i), "") for i in ids or []]
     except Exception:
-        log.exception("sequence items failed")
+        report_error("sequence items failed", once=True, logger=log)
     return _keep("sequence", items)
 
 
@@ -73,7 +73,7 @@ def _spline_items(self: Any, context: Any) -> list[tuple[str, str, str]]:
         if group is not None:
             items += [(str(o.name), str(o.name), "") for o in feedback_objects(group, kinds.FEEDBACK_SPLINE)]
     except Exception:
-        log.exception("spline items failed")
+        report_error("spline items failed", once=True, logger=log)
     return _keep("spline", items)
 
 
@@ -92,7 +92,7 @@ def _guid_items(self: Any, context: Any) -> list[tuple[str, str, str]]:
                     found.pop(guid, None)
             items = [(str(g), f"{n}  ({g})", t) for g, (n, t) in sorted(found.items())]
     except Exception:
-        log.exception("guid items failed")
+        report_error("guid items failed", once=True, logger=log)
     return _keep("guid", items or [("0", "No assets with unit variations", "")])
 
 

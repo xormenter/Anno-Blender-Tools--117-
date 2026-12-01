@@ -10,6 +10,7 @@ import bpy
 from ...core.domain.data_path import DataPath
 from ...core.validation.issue import Severity
 from ...core.vfs.path_resolver import texture_candidates
+from ..error_log import report_error
 
 if TYPE_CHECKING:
     from ..mapping.build_context import BuildContext
@@ -58,7 +59,7 @@ class ImageLoader:
             try:
                 image = bpy.data.images.load(str(real), check_existing=True)
             except RuntimeError:
-                log.exception("cannot load texture %s (%s)", candidate, real)
+                report_error(f"cannot load texture {candidate} ({real})", logger=log)
                 continue
             self._configure(image, text, role)
             self.ctx.images[key] = image

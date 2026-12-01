@@ -11,6 +11,7 @@ import pytest
 from anno117_tools.bridge import kinds
 from anno117_tools.bridge.handlers import duplicate_handler
 from anno117_tools.bridge.handlers.duplicate_handler import DuplicateWatcher
+from anno117_tools.bridge.session_state import get_session
 
 
 def make_part(name: str, uid: str, kind: str = kinds.MODEL) -> Any:
@@ -114,11 +115,14 @@ def test_unseen_duplicates_use_name_suffix_after_load(cleanup: None) -> None:
 def test_register_extra_is_idempotent() -> None:
     duplicate_handler.register_extra()
     duplicate_handler.register_extra()
-    handlers = bpy.app.handlers.depsgraph_update_post
-    assert sum(1 for h in handlers if getattr(h, "_anno_duplicate_handler", False)) == 1
+    name = duplicate_handler.__name__
+    loads = bpy.app.handlers.load_post
+    assert name in get_session().subscribers
+    assert sum(1 for h in loads if getattr(h, "_anno_duplicate_handler", False)) == 1
     duplicate_handler.unregister_extra()
-    assert not any(getattr(h, "_anno_duplicate_handler", False) for h in handlers)
-    assert not any(getattr(h, "_anno_duplicate_handler", False) for h in bpy.app.handlers.load_post)
+    assert name not in get_session().subscribers
+    assert not any(getattr(h, "_anno_duplicate_handler", False) for h in loads)
+    duplicate_handler.register_extra()
 
 
 def test_same_count_copy_is_detected(cleanup: None) -> None:

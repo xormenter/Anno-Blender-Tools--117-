@@ -33,6 +33,7 @@ _PROPERTY_NAMES = (
     "log_level",
     "build_previews",
     "preview_engine",
+    "debug_timing",
 )
 _PREFS_SUFFIX = ".bridge.properties"
 
@@ -54,6 +55,7 @@ class AnnoAddonPreferences(bpy.types.AddonPreferences):
         "log_level": EnumProperty(name="Log Level", items=_LOG_LEVEL_ITEMS, default="INFO"),
         "build_previews": BoolProperty(name="Render Library Previews", default=True),
         "preview_engine": EnumProperty(name="Preview Renderer", items=_PREVIEW_ENGINE_ITEMS, default="EEVEE"),
+        "debug_timing": BoolProperty(name="Debug: Time Update Handlers", default=False),
     }
 
     def draw(self, context: bpy.types.Context) -> None:

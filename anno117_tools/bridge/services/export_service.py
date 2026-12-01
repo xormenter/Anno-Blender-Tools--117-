@@ -20,6 +20,7 @@ from ...core.validation.issue import Issue, Severity
 from ...core.validation.validation_target import ValidationTarget
 from ...core.validation.validator import Validator
 from ...core.vfs.path_resolver import is_inside
+from ..error_log import report_error
 from ..jobs.job import CancelToken, Job, JobGenerator, PhaseTimings, Progress
 from ..jobs.job_runner import run_blocking
 from ..mapping.asset_mapper import AssetMapper
@@ -244,4 +245,4 @@ def _notify(item: PlannedFile) -> None:
     try:
         item.on_written()
     except Exception:
-        log.exception("post-write update of %s failed", item.data_path)
+        report_error(f"post-write update of {item.data_path} failed", logger=log)

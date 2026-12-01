@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from xml.etree import ElementTree
@@ -57,6 +58,35 @@ class SequenceId:
         if unsigned >= 2**31:
             unsigned -= 2**32
         return SequenceId(unsigned)
+
+
+IDLE_INFO = 110  # SequenceInfo "Idle" (datasets.xml)
+
+
+def closest_sequence(wanted: int, available: Iterable[int]) -> int | None:
+    """The sequence a unit plays when asked for ``wanted``: the exact id; else one with the same info and variant;
+    else the same info; else an Idle. Among several, the nearest action wins. None when nothing fits.
+
+    (guess) The game's fallback is unknown; feedback asks units for sequences they lack (a cow for Building / Idle
+    while the cow has only Combat / Audience Idle), and without a fallback those units froze.
+    """
+    ids = list(available)
+    if wanted in ids:
+        return wanted
+    if wanted == NO_SEQUENCE or not ids:
+        return None
+    want = SequenceId(wanted)
+    parts = [(i, SequenceId(i)) for i in ids if i != NO_SEQUENCE]
+    rules: tuple[Callable[[SequenceId], bool], ...] = (
+        lambda s: s.info == want.info and s.variant == want.variant,
+        lambda s: s.info == want.info,
+        lambda s: s.info == IDLE_INFO,
+    )
+    for fits in rules:
+        found = [(abs(s.action - want.action), i) for i, s in parts if fits(s)]
+        if found:
+            return min(found)[1]
+    return None
 
 
 class SequenceCatalog:

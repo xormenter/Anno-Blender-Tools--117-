@@ -10,6 +10,7 @@ from pathlib import Path
 import bpy
 
 from ...core.domain.data_path import DataPath
+from ..error_log import report_error
 from ..services.settings_provider import get_settings
 from .library_linker import LibraryLinker, open_library, show_placeholder
 
@@ -66,7 +67,7 @@ def relink_libraries(cache_root: Path) -> RelinkReport:
             report.relinked.append(data_path.text)
             _restore_instances(library)
         except Exception:
-            log.exception("cannot relink %s to %s", library.filepath, target)
+            report_error(f"cannot relink {library.filepath} to {target}", logger=log)
             report.missing.append(data_path)
     return report
 
@@ -100,7 +101,7 @@ def _on_load_post(*_args: object) -> None:
         finally:
             index.close()
     except Exception:
-        log.exception("library relink after load failed")
+        report_error("library relink after load failed", logger=log)
 
 
 def register_extra() -> None:

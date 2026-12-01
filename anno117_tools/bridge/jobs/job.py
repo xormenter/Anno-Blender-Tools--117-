@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ...core.errors import AnnoError
+from ..error_log import report_error
 
 log = logging.getLogger(__name__)
 
@@ -21,6 +22,8 @@ class Progress:
     phase: str
     fraction: float = 0.0
     message: str = ""
+    done_count: int = 0  # items finished successfully
+    total: int = 0  # items to do; 0 when the job does not count
 
 
 class JobCancelledError(AnnoError):
@@ -83,8 +86,10 @@ class Job:
         name: str,
         factory: Callable[[CancelToken], JobGenerator],
         cleanup: Callable[[], None] | None = None,
+        group: str = "",
     ) -> None:
         self.name = name
+        self.group = group  # jobs of one feature, e.g. "library"
         self.token = CancelToken()
         self.result: Any = None
         self.error: Exception | None = None
@@ -109,7 +114,7 @@ class Job:
             self.result = stop.value
             self._finish()
         except Exception as exc:
-            log.exception("job %s failed", self.name)
+            report_error(f"job {self.name} failed", logger=log)
             self.error = exc
             self._finish()
             self._run_cleanup()
@@ -125,7 +130,7 @@ class Job:
             try:
                 self._gen.close()
             except Exception:
-                log.exception("job %s raised while closing", self.name)
+                report_error(f"job {self.name} raised while closing", logger=log)
         self._finish()
         self._run_cleanup()
 
@@ -139,4 +144,4 @@ class Job:
         try:
             self._cleanup()
         except Exception:
-            log.exception("cleanup of job %s failed", self.name)
+            report_error(f"cleanup of job {self.name} failed", logger=log)

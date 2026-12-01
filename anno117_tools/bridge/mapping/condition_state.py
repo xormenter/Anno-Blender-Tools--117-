@@ -25,6 +25,7 @@ from ...core.schema.field_spec import FieldKind
 from .. import kinds
 from ..animation.sequence_rows import asset_sequences
 from ..properties.field_access import find_field, get_scalar, get_vector, set_scalar, set_vector
+from ..session_state import get_session
 from .bone_link import bone_name_for_hash, joint_parented, set_joint_local
 from .transform_binding import SWAY_KEY, orientation_matches, sway_free_basis, sway_free_world
 
@@ -37,8 +38,6 @@ VISIBILITY = "VISIBILITY_TRANSFORM"
 BONELINK = "BONELINK_TRANSFORM"
 COLOR = "COLOR_TRANSFORM"
 ANIMATION = "ANIMATION_TRANSFORM"
-_GUARD_KEY = "anno117_condition_guard"
-PREVIEW_KEY = "anno117_sequence_applying"  # set while the sequence preview changes the scene
 REALIZED_KEY = "anno117_realized"  # custom property of the ASSET root of a sub-file made real under a FILE
 _DEFAULTS = Transform()
 _WATCHED_FIELDS = frozenset({"Conditions", "Position", "Rotation", "Scale", "NonUniformScale", "BoneHash", "ModelID"})
@@ -164,24 +163,20 @@ class FieldEditGuard:
     """While open, field writes do not re-apply the condition state (re-entry, bulk stores); nests."""
 
     def __enter__(self) -> None:
-        namespace = bpy.app.driver_namespace
-        namespace[_GUARD_KEY] = int(namespace.get(_GUARD_KEY, 0)) + 1
+        get_session().condition_guard += 1
 
     def __exit__(self, *_exc: object) -> None:
-        namespace = bpy.app.driver_namespace
-        depth = int(namespace.get(_GUARD_KEY, 0)) - 1
-        if depth > 0:
-            namespace[_GUARD_KEY] = depth
-        else:
-            namespace.pop(_GUARD_KEY, None)
+        session = get_session()
+        session.condition_guard = max(session.condition_guard - 1, 0)
 
 
 def guarded() -> bool:
-    return bool(bpy.app.driver_namespace.get(_GUARD_KEY))
+    return get_session().condition_guard > 0
 
 
 def preview_applying() -> bool:
-    return bool(bpy.app.driver_namespace.get(PREVIEW_KEY))
+    """True while the sequence preview changes the scene."""
+    return get_session().preview_applying
 
 
 def animation_driven(obj: Any) -> bool:

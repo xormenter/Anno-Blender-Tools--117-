@@ -9,11 +9,13 @@ import bpy
 
 from ...bridge import kinds
 from ...bridge.animation.sequence_rows import model_clips
+from ...bridge.error_log import report_error
 from ...bridge.feedback.feedback_nodes import child_nodes, node_int, sequence_label, sub_nodes
 from ...bridge.feedback.sub_node import SubNode
 from ...bridge.properties.field_access import find_field
 from ...core.sequences.track_element import ANIMATION, TYPE_NAMES
 from .catalog_access import catalogs
+from .catalog_widgets import draw_catalogs
 from .field_drawer import draw_element
 from .panel_helpers import draw_operator, find_asset_root, panel_services
 
@@ -99,7 +101,7 @@ class ANNO_UL_sequences(bpy.types.UIList):
                 uid="" if shown else str(item.uid),
             )
         except Exception:
-            log.exception("sequence row failed to draw")
+            report_error("sequence row failed to draw", once=True, logger=log)
             layout.label(text="Sequence cannot be drawn", icon="ERROR")
 
     def filter_items(self, context: Any, data: Any, propname: str) -> tuple[list[int], list[int]]:
@@ -118,7 +120,7 @@ class ANNO_UL_sequences(bpy.types.UIList):
                 ):
                     flags[node.index] = self.bitflag_filter_item
         except Exception:
-            log.exception("sequence list filter failed")
+            report_error("sequence list filter failed", once=True, logger=log)
         return flags, []
 
 
@@ -221,11 +223,12 @@ class ANNO_PT_sequences(bpy.types.Panel):
         """Draw the sequences of the asset."""
         layout = self.layout
         try:
+            draw_catalogs(layout, context, "sequences")
             root = find_asset_root(context.active_object)
             if root is not None:
                 draw_sequences(layout, root, context)
         except Exception:
-            log.exception("sequences panel failed to draw")
+            report_error("sequences panel failed to draw", once=True, logger=log)
             layout.label(text="Sequences panel failed, see the log", icon="ERROR")
 
 

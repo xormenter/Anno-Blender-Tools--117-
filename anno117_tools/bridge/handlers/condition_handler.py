@@ -8,13 +8,13 @@ transform for this state" button gives the state its own ORIENTATION first.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Iterable
 from typing import Any
 
 import bpy
-from bpy.app.handlers import persistent
 
 from .. import kinds
+from ..error_log import report_error
 from ..mapping.condition_state import (
     animation_driven,
     guarded,
@@ -22,11 +22,11 @@ from ..mapping.condition_state import (
     preview_applying,
     sync_from_object,
 )
+from .dispatcher import Buckets, subscribe, unsubscribe
 
 log = logging.getLogger(__name__)
 
 REGISTER_PRIORITY = 60
-_MARK = "_anno_condition_handler"
 
 
 def playing() -> bool:
@@ -45,28 +45,27 @@ def on_moved(obj: Any) -> None:
     sync_from_object(obj)
 
 
-def _make_depsgraph_handler() -> Callable[..., None]:
-    @persistent  # type: ignore[untyped-decorator]
-    def anno_condition_depsgraph(_scene: Any, depsgraph: Any) -> None:
-        if guarded() or playing():
-            return
-        for update in depsgraph.updates:
-            try:
-                if update.is_updated_transform and isinstance(update.id, bpy.types.Object):
-                    on_moved(update.id.original)
-            except Exception:
-                log.exception("condition write-back failed")
+def on_updates(object_updates: Iterable[Any]) -> None:
+    """Write the transforms of the moved objects back."""
+    if guarded() or playing():
+        return
+    for update in object_updates:
+        try:
+            if update.is_updated_transform:
+                on_moved(update.id.original)
+        except Exception:
+            report_error("condition write-back failed", once=True, logger=log)
 
-    setattr(anno_condition_depsgraph, _MARK, True)
-    return anno_condition_depsgraph
+
+def _dispatched(buckets: Buckets) -> None:
+    on_updates(buckets.get(bpy.types.Object, ()))
 
 
 def register_extra() -> None:
-    unregister_extra()
-    bpy.app.handlers.depsgraph_update_post.append(_make_depsgraph_handler())
+    """Subscribe to the update dispatcher."""
+    subscribe(__name__, (bpy.types.Object,), _dispatched)
 
 
 def unregister_extra() -> None:
-    handlers = bpy.app.handlers.depsgraph_update_post
-    for handler in [h for h in handlers if getattr(h, _MARK, False)]:
-        handlers.remove(handler)
+    """Remove the subscription."""
+    unsubscribe(__name__)

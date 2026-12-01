@@ -51,6 +51,18 @@ class AnnoFeedbackPreviewProperties(bpy.types.PropertyGroup):
         default=True,
         update=_resim,
     )  # type: ignore[valid-type]
+    show_props: BoolProperty(
+        name="Props",
+        description="Tools and goods the units carry. Off plays faster with many units",
+        default=True,
+        update=_resim,
+    )  # type: ignore[valid-type]
+    show_waiting: BoolProperty(
+        name="Show Waiting Units",
+        description="Show units at their spot before the game lets them appear, so the preview starts full",
+        default=True,
+        update=_resim,
+    )  # type: ignore[valid-type]
     unit_lod: EnumProperty(
         name="Unit Detail",
         description="Mesh detail (LOD) of the preview units",

@@ -7,6 +7,7 @@ from typing import Any
 
 import bpy
 
+from ...bridge.error_log import report_error
 from .panel_helpers import find_asset_root
 
 log = logging.getLogger(__name__)
@@ -32,7 +33,7 @@ class ANNO_PT_feedback_timeline(bpy.types.Panel):
             layout.prop(props, "show_lanes", text="Show lanes")
             layout.prop(props, "lanes_config_filter", text="Config (-1 = all)")
         except Exception:
-            log.exception("feedback timeline popover failed to draw")
+            report_error("feedback timeline popover failed to draw", once=True, logger=log)
             layout.label(text="Feedback popover failed, see the log", icon="ERROR")
 
 
@@ -40,7 +41,7 @@ def _draw_header(self: Any, _context: Any) -> None:
     try:
         self.layout.popover("ANNO_PT_feedback_timeline", text="Feedback")
     except Exception:
-        log.exception("feedback timeline header failed to draw")
+        report_error("feedback timeline header failed to draw", once=True, logger=log)
 
 
 def register_extra() -> None:

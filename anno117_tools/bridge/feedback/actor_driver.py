@@ -1,7 +1,8 @@
 """Drive the feedback actors: NLA clips, frame handler, preview range, debounced re-sim (16 §3.5, §4).
 
 Per frame the handler is O(actors): a binary search into the actor's cached start array, one location / rotation /
-scale write and the visibility. No ``bpy.ops``. The state lives in ``bpy.app.driver_namespace``.
+scale write and the visibility. No ``bpy.ops``. The state lives in ``SessionState``,
+keyed by the asset root's uid.
 """
 
 from __future__ import annotations
@@ -10,7 +11,7 @@ import logging
 import math
 import random
 from bisect import bisect_right
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Any
 
 import bpy
@@ -18,44 +19,48 @@ from bpy.app.handlers import persistent
 
 from ...core.feedback.sim_result import SimResult
 from ...core.game_data.condition_catalog import ConditionCatalog
+from ...core.game_data.sequence_catalog import closest_sequence
 from ...core.sequences.playback_plan import PlaybackPlan
 from .. import kinds
 from ..animation import preview_driver
 from ..animation.animation_loader import DURATION, clip_action, load_clip, scene_fps
 from ..animation.preview_driver import FIRST_FRAME, plan_of
 from ..animation.sequence_rows import asset_sequences, model_clips
+from ..error_log import report_error
+from ..handlers.dispatcher import Buckets, subscribe, unsubscribe
 from ..mapping.condition_state import unsigned
+from ..session_state import get_session
 from ..timer_registry import add_timer, cancel_timers
 from . import actor_builder
 from .feedback_model import read_configs
 from .feedback_nodes import find_feedback_group
 from .feedback_services import cached_result, clear_cache, simulate
+from .object_uid import ensure_uid, find_by_uid, get_uid
 
 log = logging.getLogger(__name__)
 
 REGISTER_PRIORITY = 62
 TRACK = "anno_feedback"
 DEBOUNCE = 0.15
-_STATE_KEY = "anno117_feedback_driver"
 _MARK = "_anno_feedback_handler"
 _KINDS = frozenset({kinds.DUMMY, kinds.DUMMY_GROUP, kinds.FEEDBACK_GROUP, kinds.FEEDBACK_SPLINE})
 
 
 def _states() -> dict[str, dict[str, Any]]:
-    namespace = bpy.app.driver_namespace
-    states = namespace.get(_STATE_KEY)
-    if not isinstance(states, dict):
-        states = {}
-        namespace[_STATE_KEY] = states
-    return states  # type: ignore[no-any-return]
+    return get_session().feedback_states
 
 
-def _state(root_name: str) -> dict[str, Any]:
-    return _states().setdefault(root_name, {"entries": [], "shown": False, "pending": False, "result": None})  # type: ignore[no-any-return]
+def _state(uid: str) -> dict[str, Any]:
+    return _states().setdefault(uid, {"entries": [], "shown": False, "pending": False, "result": None})
 
 
-def _root(name: str) -> Any:
-    root = bpy.data.objects.get(name)
+def state_of(root: Any) -> dict[str, Any]:
+    """The driver state of an asset root (assigns the root its uid; not for draw callbacks)."""
+    return _state(ensure_uid(root))
+
+
+def _root(uid: str) -> Any:
+    root = find_by_uid(uid)
     return root if root is not None and str(root.anno.kind) == kinds.ASSET else None
 
 
@@ -194,6 +199,12 @@ def _unit_sequences(context: Any, cache: _StripCache, cfg: str) -> dict[int, Any
     return found
 
 
+def _sequence(sequences: dict[int, Any], sequence_id: int) -> Any:
+    """The unit's sequence for ``sequence_id``, falling back like the sim does (``closest_sequence``)."""
+    found = closest_sequence(sequence_id, sequences)
+    return None if found is None else sequences[found]
+
+
 def _build_strips(context: Any, timeline: Any, made: dict[str, Any], cache: _StripCache) -> None:
     _clear_strips(made)
     if not made["src"]:
@@ -207,7 +218,7 @@ def _build_strips(context: Any, timeline: Any, made: dict[str, Any], cache: _Str
         if sid < 0:
             continue
         if (cfg, sid) not in cache.plans:
-            sequence = _unit_sequences(context, cache, cfg).get(sid)
+            sequence = _sequence(_unit_sequences(context, cache, cfg), sid)
             cache.plans[cfg, sid] = PlaybackPlan.build(sequence, info, names.name) if sequence is not None else None
         plan = cache.plans[cfg, sid]
         if plan is None:
@@ -274,7 +285,7 @@ def _segment_masks(context: Any, cache: _StripCache, timeline: Any) -> list[int]
     sequences = _unit_sequences(context, cache, timeline.unit_cfg) if timeline.unit_cfg else {}
     masks = []
     for segment in timeline.segments:
-        sequence = sequences.get(segment.sequence_id) if segment.sequence_id >= 0 else None
+        sequence = _sequence(sequences, segment.sequence_id) if segment.sequence_id >= 0 else None
         masks.append(unsigned(sequence.state_mask()) if sequence is not None else 0)
     return masks
 
@@ -291,11 +302,31 @@ def _toggles(parts: list[Any]) -> list[tuple[Any, list[int], tuple[float, ...]]]
     return found
 
 
+def _tracks(parts: list[Any]) -> list[Any]:
+    found = []
+    for part in parts:
+        data = part.animation_data if part.type == "ARMATURE" else None
+        if data is not None:
+            found += [t for t in data.nla_tracks if t.name == TRACK]
+    return found
+
+
 def _entry(
-    key: tuple[int, int], timeline: Any, made: dict[str, Any], hidden: bool, masks: list[int] | None = None
+    key: tuple[int, int],
+    timeline: Any,
+    made: dict[str, Any],
+    hidden: bool,
+    masks: list[int] | None = None,
+    waiting: bool = True,
 ) -> dict[str, Any]:
     segments = timeline.segments
+    first = next((i for i, s in enumerate(segments) if s.visible), len(segments))
     return {
+        "tracks": _tracks(made["parts"]),
+        "animated": None,
+        # Until its first Show the actor waits at the spot where it will appear; ``waiting`` shows it there.
+        # Otherwise a freshly started preview is empty (the forum: no unit at frame 1, most only after ~20 s).
+        "shown_until": first if waiting else 0,
         "toggles": _toggles(made["parts"]),
         "masks": masks if masks is not None else [0] * len(segments),
         "mask": None,
@@ -334,7 +365,7 @@ def _place(entry: dict[str, Any], seconds: float) -> None:
     holder = entry["holder"]
     # A segment where the actor is gone (inside a building) shrinks its holder to zero: toggling hide_viewport makes
     # Blender rebuild the whole depsgraph (~100 ms with a forum full of actors, every time any actor comes or goes).
-    shown = bool(seg.visible)
+    shown = bool(seg.visible) or i < entry["shown_until"]
     scale = seg.scale if shown else 0.0
     pose = (x, z, y, yaw, scale)  # file (x, y up, z) -> Blender (x, z, y), see core.geometry.coordinate_system
     if pose != entry.get("pose"):  # an idle actor writes nothing: every write re-evaluates its unit
@@ -343,6 +374,11 @@ def _place(entry: dict[str, Any], seconds: float) -> None:
         # yaw is RotationY, which the dummy mapper also uses as the Blender Z rotation
         holder.rotation_euler = (0.0, 0.0, yaw)
         holder.scale = (scale, scale, scale)
+        animated = shown and not entry["hidden"]
+        if animated != entry["animated"]:  # a shrunk actor still evaluates its pose every frame: mute its clips
+            entry["animated"] = animated
+            for track in entry["tracks"]:
+                track.mute = not animated
     toggles = entry["toggles"]
     if toggles:
         mask = entry["masks"][i]
@@ -361,11 +397,13 @@ def _place(entry: dict[str, Any], seconds: float) -> None:
 def update(scene: Any) -> None:
     """Frame handler body: place every actor of every shown asset at the current time."""
     seconds = (scene.frame_current + scene.frame_subframe - FIRST_FRAME) / scene_fps(scene)
-    for name, state in list(_states().items()):
+    states = _states()
+    for uid, state in list(states.items()):
         if not state["shown"]:
             continue
-        root = _root(name)
-        if root is None:
+        root = _root(uid)
+        if root is None:  # the asset is gone: forget it, or every frame would rescan all objects for its uid
+            del states[uid]
             continue
         try:
             for entry in state["entries"]:
@@ -374,46 +412,55 @@ def update(scene: Any) -> None:
             state["entries"] = []
             schedule_resim(root)
         except Exception:
-            log.exception("feedback actors of %s failed at %.2f s", name, seconds)
+            log.exception("feedback actors of %s failed at %.2f s", root.name, seconds)
 
 
 # ------------------------------------------------------------------------------------------------ apply
-def _units_ready(name: str) -> None:
+def _units_ready(uid: str) -> None:
     """The unit library finished building: re-apply so the arrows become units."""
-    root = bpy.data.objects.get(name)
-    result = _state(name)["result"]
+    root = _root(uid)
+    result = _state(uid)["result"]
     if root is not None and result is not None and bool(root.anno_feedback_preview.show):
         try:
             apply(root, result)
         except Exception:
-            log.exception("feedback actors of %s could not be rebuilt after the unit build", name)
+            report_error(f"feedback actors of {root.name} could not be rebuilt after the unit build", logger=log)
 
 
 def apply(root: Any, result: SimResult) -> None:
     """Rebuild the actors (when the actor set changed), their NLA strips and the range; place them now."""
     context = bpy.context
     scene = context.scene
-    state = _state(root.name)
+    state = state_of(root)
     props = root.anno_feedback_preview
     lod = str(props.unit_lod)
-    actors = actor_builder.find(root, result, lod) or actor_builder.build(
-        context, root, result, lambda name=root.name: _units_ready(name), lod=lod
+    uid = ensure_uid(root)
+    cache = _StripCache(_file_system(context), scene_fps(scene))
+    masks: dict[tuple[int, int], list[int]] = {}
+    for timeline in result.timelines:
+        key = (timeline.config_key, timeline.actor)
+        try:
+            masks[key] = _segment_masks(context, cache, timeline)
+        except Exception:
+            report_error(f"states of feedback actor {key} failed", logger=log)
+    used = {key: frozenset(found) for key, found in masks.items()}
+    with_props = bool(props.show_props)
+    actors = actor_builder.find(root, result, lod, with_props, used) or actor_builder.build(
+        context, root, result, lambda: _units_ready(uid), lod=lod, props=with_props, masks=used
     )
     hidden = {int(h.config_key) for h in props.hidden if h.hidden}
-    cache = _StripCache(_file_system(context), scene_fps(scene))
+    waiting = bool(props.show_waiting)
     entries = []
     for timeline in result.timelines:
         key = (timeline.config_key, timeline.actor)
         made = actors[key]
-        masks = None
         try:
             _build_strips(context, timeline, made, cache)
-            masks = _segment_masks(context, cache, timeline)
             if not props.animate:
                 _freeze(made)
         except Exception:
-            log.exception("clips of feedback actor %s failed", key)
-        entries.append(_entry(key, timeline, made, timeline.config_key in hidden, masks))
+            report_error(f"clips of feedback actor {key} failed", logger=log)
+        entries.append(_entry(key, timeline, made, timeline.config_key in hidden, masks.get(key), waiting))
     state["entries"] = entries
     state["result"] = result
     state["shown"] = True
@@ -431,7 +478,7 @@ def _loop_choice(props: Any, group: Any) -> dict[int, int] | None:
 
 
 def resimulate_now(context: Any, root: Any) -> None:
-    state = _state(root.name)
+    state = state_of(root)
     state["pending"] = False
     props = root.anno_feedback_preview
     window = None if props.window_auto else float(props.window_seconds)
@@ -450,7 +497,7 @@ def _refresh_sequence(context: Any, root: Any) -> None:
     uid = str(root.anno.asset.active_sequence_uid)
     if uid:
         preview_driver.start_sequence(root, uid, _file_system(context))
-        result = _state(root.name)["result"]
+        result = state_of(root)["result"]
         if result is not None:
             _sync_range(root, context.scene, _window_seconds(root, result))
 
@@ -460,7 +507,7 @@ def show(context: Any, root: Any, on: bool) -> None:
     props = root.anno_feedback_preview
     if bool(props.show) != on:
         props.show = on
-    state = _state(root.name)
+    state = state_of(root)
     if on:
         if not state["shown"]:
             resimulate_now(context, root)
@@ -479,7 +526,7 @@ def reroll(context: Any, root: Any) -> None:
 def extend(context: Any, root: Any) -> None:
     """Add another round to the window (switches to a custom window)."""
     props = root.anno_feedback_preview
-    result = _state(root.name)["result"] or cached_result(root)
+    result = state_of(root)["result"] or cached_result(root)
     rounds = [t.round_ends[0] for t in (result.timelines if result else ()) if t.round_ends]
     base = result.window if result else float(props.window_seconds)
     props.window_auto = False
@@ -489,7 +536,7 @@ def extend(context: Any, root: Any) -> None:
 
 def fit_range(context: Any, root: Any) -> None:
     props = root.anno_feedback_preview
-    result = _state(root.name)["result"]
+    result = state_of(root)["result"]
     props.range_synced = True
     props.range_last_start = props.range_last_end = 0
     if result is not None and props.show:
@@ -498,7 +545,7 @@ def fit_range(context: Any, root: Any) -> None:
 
 def clear(context: Any, root: Any) -> None:
     """Remove every actor, strip and cache of ``root`` and restore the range."""
-    state = _state(root.name)
+    state = state_of(root)
     state["shown"] = False
     state["entries"] = []
     state["result"] = None
@@ -514,15 +561,15 @@ def schedule_resim(root: Any) -> None:
     """Debounce a re-sim of ``root`` (only when its preview is on)."""
     if root is None or not root.anno_feedback_preview.show:
         return
-    state = _state(root.name)
+    state = state_of(root)
     if state["pending"]:
         return
     state["pending"] = True
-    name = root.name
+    uid = ensure_uid(root)
 
     def run() -> None:
-        target = _root(name)
-        st = _state(name)
+        target = _root(uid)
+        st = _state(uid)
         if target is None or not st["pending"]:
             st["pending"] = False
             return
@@ -530,7 +577,7 @@ def schedule_resim(root: Any) -> None:
             if target.anno_feedback_preview.show:
                 resimulate_now(bpy.context, target)
         except Exception:
-            log.exception("feedback re-sim of %s failed", name)
+            log.exception("feedback re-sim of %s failed", target.name)
         finally:
             st["pending"] = False
 
@@ -539,32 +586,33 @@ def schedule_resim(root: Any) -> None:
 
 def schedule_show(root: Any) -> None:
     """The ``show`` property changed: bring the preview in line with it from a timer."""
-    name = root.name
+    uid = ensure_uid(root)
 
     def run() -> None:
-        target = _root(name)
+        target = _root(uid)
         if target is None:
             return
         try:
             show(bpy.context, target, bool(target.anno_feedback_preview.show))
         except Exception:
-            log.exception("feedback preview toggle of %s failed", name)
+            log.exception("feedback preview toggle of %s failed", target.name)
 
     add_timer(__name__, run)
 
 
 def schedule_visibility(root: Any) -> None:
     """A config's eye changed: refresh the hidden flags and the frame from a timer."""
-    name = root.name
+    uid = ensure_uid(root)
 
     def run() -> None:
-        target = _root(name)
+        target = _root(uid)
         if target is None:
             return
         hidden = {int(h.config_key) for h in target.anno_feedback_preview.hidden if h.hidden}
-        for entry in _state(name)["entries"]:
+        for entry in _state(uid)["entries"]:
             entry["hidden"] = entry["config"] in hidden
             entry["visible"] = None
+            entry["animated"] = None
             entry["pose"] = None
             entry["mask"] = None
         scenes = target.users_scene
@@ -584,33 +632,27 @@ def _owner_of(obj: Any) -> Any:
     return None
 
 
-def on_depsgraph(depsgraph: Any) -> None:
+def on_updates(object_updates: Iterable[Any], curve_updates: Iterable[Any]) -> None:
     """Only edits of this asset's dummies / spline curves / feedback groups schedule a re-sim."""
-    shown = {n for n, s in _states().items() if s["shown"]}
+    shown = {uid for uid, s in _states().items() if s["shown"]}
     if not shown:
         return
     roots: set[str] = set()
-    owners: list[Any] = []
-    curves: set[Any] = set()
-    for change in depsgraph.updates:
-        data = change.id
-        if isinstance(data, bpy.types.Curve):
-            curves.add(data.original)
-        elif isinstance(data, bpy.types.Object) and str(data.original.anno.kind) in _KINDS:
-            owners.append(data.original)
+    curves = {change.id.original for change in curve_updates}
+    owners = [c.id.original for c in object_updates if str(c.id.original.anno.kind) in _KINDS]
     if curves:  # one scan for all changed curves instead of one per curve
         owners += [o for o in bpy.data.objects if o.data in curves and str(o.anno.kind) == kinds.FEEDBACK_SPLINE]
     for owner in owners:
         root = _owner_of(owner)
-        if root is not None and root.name in shown:
-            roots.add(root.name)
-    for name in roots:
-        schedule_resim(_root(name))
+        if root is not None and get_uid(root) in shown:
+            roots.add(get_uid(root))
+    for uid in roots:
+        schedule_resim(_root(uid))
 
 
 def on_load(*_args: Any) -> None:
     """After a .blend load: drop the caches and rebuild the shown previews (actors are rebuilt from the data)."""
-    bpy.app.driver_namespace.pop(_STATE_KEY, None)
+    _states().clear()
     for root in bpy.data.objects:
         if str(root.anno.kind) == kinds.ASSET and root.anno_feedback_preview.show:
             schedule_resim(root)
@@ -632,23 +674,20 @@ def _on_frame(scene: Any, *_args: Any) -> None:
     update(scene)
 
 
-def _on_depsgraph_handler(_scene: Any, depsgraph: Any) -> None:
-    on_depsgraph(depsgraph)
+def _dispatched(buckets: Buckets) -> None:
+    on_updates(buckets.get(bpy.types.Object, ()), buckets.get(bpy.types.Curve, ()))
 
 
 def register_extra() -> None:
     unregister_extra()
     bpy.app.handlers.frame_change_post.append(_make(_on_frame, "frame"))
     bpy.app.handlers.load_post.append(_make(on_load, "load"))
-    bpy.app.handlers.depsgraph_update_post.append(_make(_on_depsgraph_handler, "depsgraph"))
+    subscribe(__name__, (bpy.types.Object, bpy.types.Curve), _dispatched)
 
 
 def unregister_extra() -> None:
+    unsubscribe(__name__)
     cancel_timers(__name__)
-    for handlers in (
-        bpy.app.handlers.frame_change_post,
-        bpy.app.handlers.load_post,
-        bpy.app.handlers.depsgraph_update_post,
-    ):
+    for handlers in (bpy.app.handlers.frame_change_post, bpy.app.handlers.load_post):
         for handler in [h for h in handlers if getattr(h, _MARK, False)]:
             handlers.remove(handler)

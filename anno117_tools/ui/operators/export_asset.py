@@ -7,6 +7,7 @@ from pathlib import Path
 import bpy
 from bpy.props import BoolProperty, StringProperty
 
+from ...bridge.error_log import report_error
 from ...bridge.jobs.job import CancelToken, Job, Progress
 from ...bridge.jobs.job_runner import start_job
 from ...bridge.services.export_service import ExportReport, ExportService
@@ -63,7 +64,7 @@ class ANNO_OT_export_asset(bpy.types.Operator):
                 return {"CANCELLED"} if job.error is not None else {"FINISHED"}
             return {"FINISHED"}
         except Exception:
-            log.exception("export failed")
+            report_error("export failed", logger=log)
             self.report({"ERROR"}, "Export failed (see log)")
             return {"CANCELLED"}
 
@@ -120,7 +121,7 @@ class ANNO_OT_export_asset_as(bpy.types.Operator):
                 return {"CANCELLED"} if job.error is not None else {"FINISHED"}
             return {"FINISHED"}
         except Exception:
-            log.exception("export as failed")
+            report_error("export as failed", logger=log)
             self.report({"ERROR"}, "Export failed (see log)")
             return {"CANCELLED"}
 
@@ -174,7 +175,7 @@ class ANNO_OT_export_all(bpy.types.Operator):
                 self.report({"WARNING" if failed else "INFO"}, f"Exported {done} asset(s), {failed} blocked")
             return {"FINISHED"}
         except Exception:
-            log.exception("export all failed")
+            report_error("export all failed", logger=log)
             self.report({"ERROR"}, "Export failed (see log)")
             return {"CANCELLED"}
 

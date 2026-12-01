@@ -13,6 +13,8 @@ from typing import Any
 import bpy
 import bpy.utils.previews  # submodule is not loaded by ``import bpy``
 
+from ...bridge.error_log import report_error
+from ...bridge.library.active_builds import build_progress, library_workers
 from .panel_helpers import draw_operator
 
 log = logging.getLogger(__name__)
@@ -67,6 +69,18 @@ def _draw_details(layout: Any, item: Any, context: Any = None) -> None:
     draw_operator(row, "anno.library_add_subfile", text="Add as sub-file", icon="ADD")
 
 
+def _draw_build_progress(layout: Any) -> None:
+    """``n/m built`` with a progress bar and Cancel while the library works in the background."""
+    if not library_workers():
+        return
+    built, total, finished = build_progress()
+    if total:
+        layout.progress(factor=finished / total, text=f"{built}/{total} built")
+    else:
+        layout.label(text="Library build running (previews)", icon="SORTTIME")
+    draw_operator(layout, "anno117.cancel_library_build", text="Cancel", icon="CANCEL")
+
+
 class ANNO_PT_library(bpy.types.Panel):
     bl_idname = "ANNO_PT_library"
     bl_label = "Library"
@@ -81,7 +95,7 @@ class ANNO_PT_library(bpy.types.Panel):
         try:
             self._draw(context, layout)
         except Exception:
-            log.exception("library panel failed to draw")
+            report_error("library panel failed to draw", once=True, logger=log)
             layout.label(text="Library panel failed, see the log", icon="ERROR")
 
     def _draw(self, context: Any, layout: Any) -> None:
@@ -103,6 +117,7 @@ class ANNO_PT_library(bpy.types.Panel):
             if 0 <= active < len(props.results):
                 _draw_details(layout, props.results[active], context)
         layout.separator()
+        _draw_build_progress(layout)
         row = layout.row(align=True)
         draw_operator(row, "anno.library_build_folder", text="Build folder", icon="FILE_REFRESH")
         draw_operator(row, "anno.library_build_all", text="Build all", icon="WORLD")

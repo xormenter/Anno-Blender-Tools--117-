@@ -7,10 +7,12 @@ from typing import Any
 
 import bpy
 
+from ...bridge.error_log import report_error
 from ...bridge.materials.preview_updater import refresh_material
 from ...bridge.properties.field_access import find_field
 from ...core.materials.material_schema import ShaderSchema
 from ...core.schema.field_spec import FieldKind
+from .catalog_widgets import draw_catalogs
 from .field_drawer import draw_field_item
 from .panel_helpers import panel_services
 
@@ -93,6 +95,7 @@ class ANNO_PT_material(bpy.types.Panel):
         layout = self.layout
         mat = context.material
         try:
+            draw_catalogs(layout, context, "shaders")
             services = panel_services(context)
             fields = mat.anno.element.fields
             for key in _HEADER_KEYS:
@@ -119,7 +122,7 @@ class ANNO_PT_material(bpy.types.Panel):
                     for name in unused:
                         _draw_param(body, fields, name, None, services)
         except Exception:
-            log.exception("material panel failed to draw")
+            report_error("material panel failed to draw", once=True, logger=log)
             layout.label(text="Material panel failed, see the log", icon="ERROR")
 
 

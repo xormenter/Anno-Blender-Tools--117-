@@ -7,6 +7,7 @@ import re
 from xml.etree import ElementTree
 
 from ..errors import ReadError
+from ..game_data.sequence_catalog import closest_sequence
 from .unit_sequence import UnitSequence
 
 log = logging.getLogger(__name__)
@@ -14,6 +15,13 @@ log = logging.getLogger(__name__)
 _ANIMATION_TYPE = 0
 # Game cfgs contain tags such as <Common [Substance]>; keep only the leading name.
 _ODD_TAG = re.compile(rb"<(/?)([A-Za-z_][\w.\-]*)[^\w.\-<>/][^<>/]*>")
+# Some game cfgs hold binary junk in a <Name> (worker_lean_m_01.cfg): control characters are never valid XML.
+_CONTROL = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f]")
+
+
+def _cleaned(data: bytes) -> bytes:
+    text = data.decode("utf-8", errors="replace")
+    return _ODD_TAG.sub(_simple_tag, _CONTROL.sub("", text).encode("utf-8"))
 
 
 def _simple_tag(match: re.Match[bytes]) -> bytes:
@@ -53,7 +61,7 @@ class UnitSequences:
             root = ElementTree.fromstring(data)
         except ElementTree.ParseError:
             try:
-                root = ElementTree.fromstring(_ODD_TAG.sub(_simple_tag, data))
+                root = ElementTree.fromstring(_cleaned(data))
             except ElementTree.ParseError as exc:
                 raise ReadError(f"unit cfg is not valid XML: {exc}", path=source or None) from exc
         models = [
@@ -87,3 +95,8 @@ class UnitSequences:
 
     def get(self, sequence_id: int) -> UnitSequence | None:
         return self._by_id.get(sequence_id)
+
+    def resolve(self, sequence_id: int) -> UnitSequence | None:
+        """The sequence the unit plays for ``sequence_id`` (exact or its closest fallback, see ``closest_sequence``)."""
+        found = closest_sequence(sequence_id, self._by_id)
+        return None if found is None else self._by_id[found]

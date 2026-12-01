@@ -8,6 +8,7 @@ from typing import Any
 import bpy
 
 from ...bridge import kinds
+from ...bridge.error_log import report_error
 from ...bridge.feedback.feedback_services import cached_result
 from .panel_helpers import draw_operator, find_asset_root
 
@@ -49,6 +50,9 @@ def draw_feedback_preview(layout: Any, root: Any) -> None:
     row = col.row(align=True)
     row.prop(props, "animate")
     row.prop(props, "unit_lod", text="")
+    row = col.row(align=True)
+    row.prop(props, "show_props")
+    row.prop(props, "show_waiting", text="Waiting Units")
     col.prop(props, "roll_create_chance")
     col.prop(props, "show_lanes", text="Show lanes in timeline")
     draw_operator(layout, "anno.feedback_preview_clear", text="Clear Feedback Preview", icon="TRASH")
@@ -79,7 +83,7 @@ class ANNO_PT_feedback_preview(bpy.types.Panel):
             if root is not None:
                 draw_feedback_preview(self.layout, root)
         except Exception:
-            log.exception("feedback preview panel failed to draw")
+            report_error("feedback preview panel failed to draw", once=True, logger=log)
             self.layout.label(text="Feedback preview failed, see the log", icon="ERROR")
 
 

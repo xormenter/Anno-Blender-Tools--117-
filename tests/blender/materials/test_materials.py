@@ -18,6 +18,7 @@ from anno117_tools.bridge.materials.material_builder import MaterialBuilder
 from anno117_tools.bridge.materials.preview_node_group_factory import PreviewNodeGroupFactory, PreviewState, group_name
 from anno117_tools.bridge.materials.preview_updater import PreviewUpdater, refresh_material
 from anno117_tools.bridge.properties.field_access import find_field
+from anno117_tools.bridge.session_state import get_session
 from anno117_tools.core.domain.data_path import DataPath
 from anno117_tools.core.domain.element import Element, FieldValue
 from anno117_tools.core.infra.settings import Settings
@@ -221,16 +222,13 @@ def test_field_change_rebuilds_tree(ctx: BuildContext) -> None:
     assert sum(1 for n in mat.node_tree.nodes if n.bl_idname == "ShaderNodeTexImage") == 2
 
 
-def _marked() -> list[object]:
-    return [h for h in bpy.app.handlers.depsgraph_update_post if getattr(h, "_anno_preview_handler", False)]
-
-
 def test_handler_register_unregister() -> None:
     preview_updater.register_extra()
     preview_updater.register_extra()
-    assert len(_marked()) == 1
+    assert preview_updater.__name__ in get_session().subscribers
     preview_updater.unregister_extra()
-    assert not _marked()
+    assert preview_updater.__name__ not in get_session().subscribers
+    preview_updater.register_extra()
 
 
 def test_preview_failure_is_isolated(ctx: BuildContext, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -10,13 +10,19 @@ from typing import Any
 import bpy
 from bpy.app.handlers import persistent
 
+from .. import kinds
+from ..error_log import report_error
+from ..feedback.object_uid import assign_new_uid, ensure_uid, get_uid
 from ..services.copy_service import assign_fresh_uids, remap_refs
+from ..session_state import get_session
+from .dispatcher import Buckets, subscribe, unsubscribe
 
 log = logging.getLogger(__name__)
 
 REGISTER_PRIORITY = 60
 _MARK = "_anno_duplicate_handler"
 _SUFFIX = re.compile(r"\.(\d+)$")
+_UID_KINDS = frozenset({kinds.ASSET, kinds.FEEDBACK_GROUP})
 
 
 class DuplicateWatcher:
@@ -44,6 +50,7 @@ class DuplicateWatcher:
             return 0
         self.count = len(objects)
         self.names = {o.name for o in objects}
+        _repair_object_uids(objects)
         groups: dict[str, list[Any]] = {}
         for obj in objects:
             if obj.anno.kind == "NONE":
@@ -85,24 +92,39 @@ class DuplicateWatcher:
         return min(group, key=_sort_key)
 
 
+def _repair_object_uids(objects: Iterable[Any]) -> None:
+    """Every asset root and feedback group has its own ``anno_uid``: new ones get one, duplicates a fresh one."""
+    groups: dict[str, list[Any]] = {}
+    for obj in objects:
+        if str(obj.anno.kind) not in _UID_KINDS or obj.library is not None:
+            continue
+        if get_uid(obj):
+            groups.setdefault(get_uid(obj), []).append(obj)
+        else:
+            ensure_uid(obj)
+    names = get_session().uid_names
+    for uid, group in groups.items():
+        if len(group) > 1:
+            keeper = next((o for o in group if o.name == names.get(uid)), None) or min(group, key=_sort_key)
+            for obj in group:
+                if obj is not keeper:
+                    assign_new_uid(obj)
+            names[uid] = keeper.name
+        else:
+            names[uid] = group[0].name
+
+
 def _sort_key(obj: Any) -> tuple[int, str]:
     match = _SUFFIX.search(obj.name)
     return (int(match.group(1)) if match else -1, obj.name)
 
 
-def _make_depsgraph_handler(watcher: DuplicateWatcher) -> Callable[..., None]:
-    @persistent  # type: ignore[untyped-decorator]
-    def anno_duplicate_depsgraph(_scene: Any = None, depsgraph: Any = None) -> None:
-        try:
-            names: list[str] = []
-            if depsgraph is not None:
-                names = [u.id.original.name for u in depsgraph.updates if isinstance(u.id, bpy.types.Object)]
-            watcher.check(updated_names=names)
-        except Exception:
-            log.exception("duplicate uid check failed")
-
-    setattr(anno_duplicate_depsgraph, _MARK, True)
-    return anno_duplicate_depsgraph
+def on_updates(watcher: DuplicateWatcher, object_updates: Iterable[Any]) -> None:
+    """Repair duplicates after updates; ``object_updates`` may be empty (objects added or removed)."""
+    try:
+        watcher.check(updated_names=[u.id.original.name for u in object_updates])
+    except Exception:
+        report_error("duplicate uid check failed", once=True, logger=log)
 
 
 def _make_load_handler(watcher: DuplicateWatcher) -> Callable[..., None]:
@@ -112,22 +134,27 @@ def _make_load_handler(watcher: DuplicateWatcher) -> Callable[..., None]:
             watcher.reset()
             watcher.check(force=True)
         except Exception:
-            log.exception("duplicate uid scan after load failed")
+            report_error("duplicate uid scan after load failed", logger=log)
 
     setattr(anno_duplicate_load, _MARK, True)
     return anno_duplicate_load
 
 
 def register_extra() -> None:
-    """Install the depsgraph and load_post handlers (one watcher lives in their closures)."""
+    """Subscribe to the dispatcher and install the load_post handler (one watcher serves both)."""
     unregister_extra()
     watcher = DuplicateWatcher()
-    bpy.app.handlers.depsgraph_update_post.append(_make_depsgraph_handler(watcher))
+
+    def dispatched(buckets: Buckets) -> None:
+        on_updates(watcher, buckets.get(bpy.types.Object, ()))
+
+    subscribe(__name__, (bpy.types.Object, bpy.types.Scene, bpy.types.Collection), dispatched)
     bpy.app.handlers.load_post.append(_make_load_handler(watcher))
 
 
 def unregister_extra() -> None:
-    """Remove the handlers installed by :func:`register_extra`."""
-    for handlers in (bpy.app.handlers.depsgraph_update_post, bpy.app.handlers.load_post):
-        for handler in [h for h in handlers if getattr(h, _MARK, False)]:
-            handlers.remove(handler)
+    """Remove what :func:`register_extra` installed."""
+    unsubscribe(__name__)
+    handlers = bpy.app.handlers.load_post
+    for handler in [h for h in handlers if getattr(h, _MARK, False)]:
+        handlers.remove(handler)

@@ -10,6 +10,8 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import bpy
+
 from ...core.infra.settings import Settings
 
 if TYPE_CHECKING:
@@ -31,6 +33,12 @@ def get_settings(context: Context | None = None) -> Settings:
     if prefs is not None:
         return _from_preferences(prefs)
     return _from_environment()
+
+
+def debug_timing() -> bool:
+    """Whether the preference to time the update handlers is on (False when the add-on is not enabled)."""
+    prefs = _addon_preferences(bpy.context)
+    return bool(getattr(prefs, "debug_timing", False))
 
 
 def _addon_preferences(context: Context | None) -> Any:

@@ -1,6 +1,6 @@
 """Feedback lanes in the Timeline (Dope Sheet in Timeline mode): one row per actor below the summary (16 §8.4).
 
-Drawn with ``gpu`` in the dope sheet WINDOW region; the draw handle is kept in ``bpy.app.driver_namespace``.
+Drawn with ``gpu`` in the dope sheet WINDOW region; the draw handle is kept in ``SessionState``.
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ from ...bridge.animation.preview_driver import FIRST_FRAME
 from ...bridge.feedback.feedback_edit_state import active_config
 from ...bridge.feedback.feedback_nodes import find_feedback_group, sub_nodes
 from ...bridge.feedback.feedback_services import cached_result
+from ...bridge.session_state import get_session
 from ...core.feedback.lane_block import LaneBlock
 from ...core.feedback.lane_layout import TICK_COLOR, kind_color, lane_blocks, round_ticks
 from ...core.feedback.sim_result import SimResult
@@ -28,7 +29,7 @@ ROW_HEIGHT = 20
 ROW_GAP = 2
 LABEL_SIZE = 11
 LABEL_PAD = 4
-_NAMESPACE_KEY = "anno_feedback_lanes_overlay"
+_NAME = "feedback_lanes"
 
 
 def lane_context(context: Any) -> tuple[Any, SimResult] | None:
@@ -136,19 +137,12 @@ def draw_lanes() -> None:
 def register_extra() -> None:
     """Install the draw handler (replacing an earlier one)."""
     unregister_extra()
-    bpy.app.driver_namespace[_NAMESPACE_KEY] = bpy.types.SpaceDopeSheetEditor.draw_handler_add(
-        draw_lanes, (), "WINDOW", "POST_PIXEL"
-    )
+    get_session().set_draw_handler(_NAME, bpy.types.SpaceDopeSheetEditor, draw_lanes, "POST_PIXEL")
 
 
 def unregister_extra() -> None:
     """Remove the draw handler (safe when none is installed)."""
-    handle = bpy.app.driver_namespace.pop(_NAMESPACE_KEY, None)
-    if handle is not None:
-        try:
-            bpy.types.SpaceDopeSheetEditor.draw_handler_remove(handle, "WINDOW")
-        except Exception:
-            log.exception("removing the feedback lanes draw handler failed")
+    get_session().remove_draw_handler(_NAME)
 
 
 BPY_CLASSES: tuple[type, ...] = ()
