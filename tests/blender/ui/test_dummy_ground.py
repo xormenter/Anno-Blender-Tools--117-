@@ -9,6 +9,7 @@ from service_fixtures import Env
 
 from anno117_tools.bridge import kinds
 from anno117_tools.bridge.properties.field_access import get_scalar, set_scalar
+from anno117_tools.bridge.session_state import get_session
 from anno117_tools.core.schema.field_spec import FieldKind
 from anno117_tools.ui.operators.context_helpers import select_only
 from anno117_tools.ui.overlays import dummy_orientation_overlay as overlay
@@ -66,12 +67,12 @@ def test_marker_segments_point_along_front() -> None:
 
 
 def test_overlay_handler_register_twice() -> None:
-    before = bpy.app.driver_namespace.get("anno_dummy_orientation_overlay")
+    before = get_session().draw_handles.get(overlay._NAME)
     overlay.register_extra()
     overlay.register_extra()
-    assert bpy.app.driver_namespace.get("anno_dummy_orientation_overlay") is not None
+    assert overlay._NAME in get_session().draw_handles
     overlay.unregister_extra()
-    assert "anno_dummy_orientation_overlay" not in bpy.app.driver_namespace
+    assert overlay._NAME not in get_session().draw_handles
     overlay.unregister_extra()
     if before is not None:
         overlay.register_extra()

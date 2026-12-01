@@ -7,6 +7,7 @@ from typing import Any
 
 import bpy
 
+from ...bridge.error_log import report_error
 from ..overlays.overlay_settings import TOGGLE_NAMES
 from .panel_helpers import find_asset_root
 
@@ -36,7 +37,7 @@ class ANNO_PT_overlays(bpy.types.Panel):
                 layout.prop(settings, name)
             _draw_feedback_toggle(self, context)
         except Exception:
-            log.exception("overlay panel failed to draw")
+            report_error("overlay panel failed to draw", once=True, logger=log)
             layout.label(text="Overlay panel failed, see the log", icon="ERROR")
 
 
@@ -47,7 +48,7 @@ def _draw_feedback_toggle(self: Any, context: Any) -> None:
         if root is not None:
             self.layout.prop(root.anno_feedback_preview, "show", text="Show feedback")
     except Exception:
-        log.exception("feedback overlay toggle failed to draw")
+        report_error("feedback overlay toggle failed to draw", once=True, logger=log)
 
 
 def register_extra() -> None:

@@ -10,6 +10,7 @@ from bpy.props import BoolProperty, StringProperty
 
 from ...bridge import kinds
 from ...bridge.animation.preview_driver import start_sequence
+from ...bridge.error_log import report_error
 from ...bridge.jobs.job import Job
 from ...bridge.jobs.job_runner import start_job
 from ...bridge.library.library_linker import file_data_path, show_placeholder
@@ -70,7 +71,7 @@ def _import_editable(
                 retarget_file(file_obj, new_path)
             select_only(bpy.context, root)
         except Exception:
-            log.exception("could not finish editing sub-file %s", source)
+            report_error(f"could not finish editing sub-file {source}", logger=log)
 
     job = ImportService(context).import_job(source)
     start_job(context, job, done)
@@ -100,7 +101,7 @@ class ANNO_OT_edit_subfile(bpy.types.Operator):
                 return {"CANCELLED"}
             return _import_editable(self, context, source, None, obj)
         except Exception:
-            log.exception("edit sub-file failed")
+            report_error("edit sub-file failed", logger=log)
             self.report({"ERROR"}, "Could not edit the sub-file (see log)")
             return {"CANCELLED"}
 
@@ -141,7 +142,7 @@ class ANNO_OT_edit_subfile_copy(bpy.types.Operator):
                 return {"CANCELLED"}
             return _import_editable(self, context, source, target, obj)
         except Exception:
-            log.exception("edit sub-file as copy failed")
+            report_error("edit sub-file as copy failed", logger=log)
             self.report({"ERROR"}, "Could not copy the sub-file (see log)")
             return {"CANCELLED"}
 
@@ -216,7 +217,7 @@ def _realize(
         try:
             created = _realize_one(context, file_obj)
         except Exception:
-            log.exception("could not make %s real", file_obj.name)
+            report_error(f"could not make {file_obj.name} real", logger=log)
             operator.report({"WARNING"}, f"Could not make {file_obj.name} real (see log)")
             continue
         if recursive and depth < _MAX_REALIZE_DEPTH:
@@ -247,7 +248,7 @@ class ANNO_OT_make_real(bpy.types.Operator):
             _realize(self, context, [(obj, 0)], bool(getattr(self, "recursive", False)))
             return {"FINISHED"}
         except Exception:
-            log.exception("make real failed")
+            report_error("make real failed", logger=log)
             self.report({"ERROR"}, "Could not make the instance real (see log)")
             return {"CANCELLED"}
 
@@ -272,7 +273,7 @@ class ANNO_OT_make_all_real(bpy.types.Operator):
             _realize(self, context, [(f, 0) for f in _instanced_files(root)], True)
             return {"FINISHED"}
         except Exception:
-            log.exception("make all real failed")
+            report_error("make all real failed", logger=log)
             self.report({"ERROR"}, "Could not make the instances real (see log)")
             return {"CANCELLED"}
 
@@ -303,7 +304,7 @@ class ANNO_OT_select_asset_root(bpy.types.Operator):
             select_only(context, root)
             return {"FINISHED"}
         except Exception:
-            log.exception("select asset root failed")
+            report_error("select asset root failed", logger=log)
             self.report({"ERROR"}, "Could not select the asset root (see log)")
             return {"CANCELLED"}
 

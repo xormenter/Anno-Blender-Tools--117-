@@ -8,9 +8,9 @@ from typing import Any
 
 import bpy
 
-from ...bridge.session_state import get_session
 from ...bridge.feedback.feedback_edit_state import select_step
 from ...bridge.feedback.feedback_nodes import find_feedback_group
+from ...bridge.session_state import get_session
 from ...core.feedback.lane_block import LaneBlock
 from ..overlays.feedback_lanes import lane_state, row_y
 
@@ -33,6 +33,7 @@ def hit_block(blocks: tuple[LaneBlock, ...], region: Any, x: float, y: float) ->
 class ANNO_OT_feedback_lane_click(bpy.types.Operator):
     bl_idname = "anno.feedback_lane_click"
     bl_label = "Select Feedback Step"
+    bl_description = "Select the feedback step of the clicked lane block and jump to its start"
     bl_options = {"INTERNAL"}  # noqa: RUF012
 
     def invoke(self, context: bpy.types.Context, event: bpy.types.Event) -> set[str]:

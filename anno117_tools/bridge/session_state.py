@@ -100,9 +100,13 @@ class SessionState:
         except Exception:
             log.exception("removing the %s keymap item failed", name)
 
-    def add_error(self, context: str, message: str) -> None:
-        """Append to the ring buffer of recent errors."""
+    def add_error(self, context: str, message: str) -> bool:
+        """Append to the ring buffer of recent errors; a repeated error moves to the end. True when it is new."""
+        repeated = [e for e in self.errors if (e.context, e.message) == (context, message)]
+        for entry in repeated:
+            self.errors.remove(entry)
         self.errors.append(ErrorEntry(time.time(), context, message))
+        return not repeated
 
     def stop_workers(self, timeout: float = JOIN_TIMEOUT) -> None:
         """Cancel every worker, then wait for each (at most ``timeout`` seconds each)."""

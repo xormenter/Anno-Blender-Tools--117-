@@ -8,11 +8,13 @@ from typing import Any
 import bpy
 
 from ...bridge import kinds
+from ...bridge.error_log import report_error
 from ...bridge.feedback.dummy_usages import dummy_usages
 from ...bridge.feedback.feedback_nodes import find_feedback_group, sub_nodes
 from ...bridge.mapping.condition_state import VISIBILITY, active_of, conditions_of, winners
 from .asset_panel import draw_visible_in
 from .catalog_access import catalogs
+from .catalog_widgets import draw_catalogs
 from .field_drawer import draw_element, draw_sub_elements
 from .panel_helpers import active_element_object, draw_condition_match, draw_operator, panel_services
 
@@ -102,6 +104,7 @@ class ANNO_PT_element(bpy.types.Panel):
         if obj is None:
             return
         try:
+            draw_catalogs(layout, context, "sequences", "conditions")
             services = panel_services(context)
             data = obj.anno.element
             kind = str(obj.anno.kind)
@@ -133,7 +136,7 @@ class ANNO_PT_element(bpy.types.Panel):
                 dedicated=frozenset({"SEQUENCE"}),
             )
         except Exception:
-            log.exception("element panel failed to draw")
+            report_error("element panel failed to draw", once=True, logger=log)
             layout.label(text="Element panel failed, see the log", icon="ERROR")
 
 

@@ -16,6 +16,7 @@ from typing import Any
 import bpy
 
 from ...core.domain.data_path import DataPath
+from ...core.errors import AnnoError
 from ...core.infra.content_hash import hash_bytes
 from ...core.infra.settings import Settings
 from ...core.library.cache_key import compute_cache_key
@@ -25,7 +26,10 @@ from ...core.validation.issue import Issue, Severity
 from ...core.vfs.directory_source import DirectorySource
 from ...core.vfs.layered_file_system import LayeredFileSystem
 from ...core.vfs.path_resolver import model_path_candidates, texture_candidates
+from ..error_log import report_error
 from ..jobs.job import CancelToken, Job, JobGenerator, Progress
+from ..jobs.process_worker import ProcessWorker
+from ..session_state import get_session
 from ..timer_registry import add_timer
 from .asset_library_registration import register_asset_library, write_library_catalogs
 from .library_linker import cache_blend_path
@@ -38,15 +42,23 @@ CREATE_NO_WINDOW = 0x08000000
 BELOW_NORMAL_PRIORITY_CLASS = 0x00004000
 STALE_JOB_SECONDS = 24 * 3600
 PREVIEW_POLL_SECONDS = 2.0
+GROUP = "library"
+PREVIEW_WORKER = "library:previews"
 WORKER_SCRIPT = Path(__file__).with_name("worker_main.py")
 IDLE_SLEEP_SECONDS = 0.02
 _ALL = 10**9
 
 
-def _refresh_when_done(process: subprocess.Popen[bytes]) -> float | None:
+def _refresh_when_done(worker: ProcessWorker) -> float | None:
     """Timer: once the preview worker has exited, refresh the asset browsers and redraw so the previews show up."""
-    if process.poll() is None:
+    if worker.active:
         return PREVIEW_POLL_SECONDS
+    workers = get_session().workers
+    for name in [n for n, w in workers.items() if w is worker]:
+        del workers[name]
+    code = worker.process.returncode
+    if code and not worker.cancelled:
+        report_error("the preview worker failed", AnnoError(f"exit code {code}"), logger=log)
     try:
         bpy.ops.asset.library_refresh()
     except Exception:
@@ -142,28 +154,27 @@ class LibraryBuildService:
     # ------------------------------------------------------------------ public jobs
     def ensure_built(self, data_paths: list[DataPath]) -> Job:
         """Build the unbuilt / stale entries among ``data_paths`` and their sub-cfgs, dependencies first."""
-        return Job("Build library entries", lambda token: self._run(token, list(data_paths)), self._noop)
+        return self._job("Build library entries", list(data_paths))
 
     def build_folder(self, folder: DataPath) -> Job:
         """Eager build of every cfg below ``folder`` (04 §3.5)."""
         paths = [e.data_path for e in self.index.search("", limit=_ALL, folder=folder)]
-        return Job(f"Build {folder.text}", lambda token: self._run(token, paths), self._noop)
+        return self._job(f"Build {folder.text}", paths)
 
     def build_all(self) -> Job:
         """Build the whole library (resumable: built entries are skipped)."""
         paths = [e.data_path for e in self.index.search("", limit=_ALL)]
-        return Job("Build entire library", lambda token: self._run(token, paths), self._noop)
+        return self._job("Build entire library", paths)
 
-    @staticmethod
-    def _noop() -> None:
-        return None
+    def _job(self, name: str, paths: list[DataPath]) -> Job:
+        return Job(name, lambda token: self._run(token, paths), group=GROUP)
 
     # ------------------------------------------------------------------ the job
     def _run(self, token: CancelToken, requested: list[DataPath]) -> JobGenerator:
         started = time.perf_counter()
         order = self.index.entries_to_build(requested)
         total = len(order)
-        yield Progress("plan", 0.0, f"{total} entries")
+        yield Progress("plan", 0.0, f"{total} entries", 0, total)
         if total == 0:
             return BuildReport()
         batches = self._plan(order)
@@ -191,7 +202,7 @@ class LibraryBuildService:
                     try:
                         self._launch(batch, jobs_dir)
                     except OSError as exc:
-                        log.exception("cannot start a worker (%s)", self.blender_binary)
+                        report_error(f"cannot start a worker ({self.blender_binary})", logger=log)
                         self._fail_unfinished(batch, f"cannot start Blender: {exc}", failed, issues)
                         done_chunks.add(batch.index)
                         continue
@@ -214,7 +225,7 @@ class LibraryBuildService:
                         done_chunks.add(batch.index)
                         busy = True
                 done = len(built) + len(failed)
-                yield Progress("build", done / total, f"{done}/{total}")
+                yield Progress("build", done / total, f"{done}/{total}", len(built), total)
                 if not busy:
                     time.sleep(IDLE_SLEEP_SECONDS)
         finally:
@@ -262,10 +273,15 @@ class LibraryBuildService:
             with (folder / "worker.log").open("wb") as sink:
                 process = subprocess.Popen(command, stdout=sink, stderr=subprocess.STDOUT, creationflags=flags)
             log.info("preview worker started for %d entries", len(paths))
+            worker = ProcessWorker(process)
+            workers = get_session().workers
+            previous = workers.get(PREVIEW_WORKER)
+            name = PREVIEW_WORKER if previous is None or not previous.active else f"{PREVIEW_WORKER}:{process.pid}"
+            workers[name] = worker
             if not bpy.app.background:
-                add_timer(__name__, lambda: _refresh_when_done(process), PREVIEW_POLL_SECONDS)
+                add_timer(__name__, lambda: _refresh_when_done(worker), PREVIEW_POLL_SECONDS)
         except OSError:
-            log.exception("cannot start the preview worker")
+            report_error("cannot start the preview worker", logger=log)
 
     @staticmethod
     def _remove_stale_jobs(root: Path) -> None:
@@ -364,6 +380,7 @@ class LibraryBuildService:
 
     def _fail(self, path: DataPath, error: str, failed: list[DataPath], issues: list[Issue]) -> None:
         self.index.mark_failed(path, error)
+        report_error(f"library build of {path} failed", AnnoError(error), logger=log)
         failed.append(path)
         issues.append(Issue(Severity.ERROR, "library.build_failed", f"{path.text}: {error}", path=path.text))
 
@@ -404,7 +421,7 @@ class LibraryBuildService:
             if self.register_library:
                 register_asset_library(self.cache_root)
         except Exception:
-            log.exception("could not publish the asset library at %s", self.cache_root)
+            report_error(f"could not publish the asset library at {self.cache_root}", logger=log)
 
 
 # The unpacked game folder has no exe: data/rda_hashes.json (checksums of the game's rda archives) changes with

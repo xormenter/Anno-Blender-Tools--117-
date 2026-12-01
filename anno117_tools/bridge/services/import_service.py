@@ -24,6 +24,7 @@ from ...core.validation.issue import Issue, Severity
 from ...core.vfs.directory_source import DirectorySource
 from ...core.vfs.layered_file_system import LayeredFileSystem
 from ...core.vfs.path_resolver import lod_paths, model_path_candidates, relative_data_path
+from ..error_log import report_error
 from ..jobs.job import CancelToken, Job, JobGenerator, PhaseTimings, Progress
 from ..jobs.job_runner import run_blocking
 from ..jobs.worker_pool import WorkerPool
@@ -95,7 +96,7 @@ class ImportService:
         try:
             root = yield from self._phases(st, timings)
         except Exception as exc:
-            log.exception("import of %s failed", st.cfg_file)
+            report_error(f"import of {st.cfg_file} failed", logger=log)
             failure = Issue(Severity.ERROR, "import.failed", str(exc), path=str(st.cfg_file))
             self.project.store_issues([*st.issues, failure])
             raise
@@ -227,7 +228,7 @@ class ImportService:
             if job.error is not None:
                 raise job.error
         except Exception as exc:
-            log.exception("library build for the sub-files of %s failed", st.cfg_file)
+            report_error(f"library build for the sub-files of {st.cfg_file} failed", logger=log)
             st.issues.append(Issue(Severity.WARNING, "library.build_failed", str(exc), path=str(st.cfg_file)))
 
     def _prefetch(self, st: _ImportState, paths: list[DataPath], fs: LayeredFileSystem) -> Any:
@@ -240,7 +241,7 @@ class ImportService:
             try:
                 prefetched[path] = yield from self._wait(future, "prefetch", fraction)
             except Exception as exc:
-                log.exception("cannot read model %s", path)
+                report_error(f"cannot read model {path}", logger=log)
                 st.issues.append(Issue(Severity.ERROR, "import.model_unreadable", f"{path}: {exc}", path=path.text))
         return prefetched
 

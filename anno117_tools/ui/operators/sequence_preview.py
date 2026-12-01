@@ -8,13 +8,14 @@ from typing import Any
 import bpy
 from bpy.props import BoolProperty, EnumProperty, IntProperty, StringProperty
 
-from ...bridge.session_state import get_session
 from ...bridge import kinds
 from ...bridge.animation.animation_loader import MISSING, load_clip, scene_fps
 from ...bridge.animation.preview_driver import play_clip, start_sequence, stop_clip, stop_sequence
 from ...bridge.animation.sequence_rows import asset_sequences, model_clips
+from ...bridge.error_log import report_error
 from ...bridge.mapping.condition_state import asset_root
 from ...bridge.services.project_service import ProjectService
+from ...bridge.session_state import get_session
 
 log = logging.getLogger(__name__)
 
@@ -76,7 +77,7 @@ def _sequence_items(_self: Any, context: Any) -> list[tuple[str, str, str]]:
             catalog = catalogs(context).sequences
             items += [(s.uid, sequence_choice_label(catalog, s), "") for s in asset_sequences(root)]
     except Exception:
-        log.exception("sequence items failed")
+        report_error("sequence items failed", once=True, logger=log)
     get_session().sequence_items = items
     return items
 

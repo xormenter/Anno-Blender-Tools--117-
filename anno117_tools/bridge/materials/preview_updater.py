@@ -8,8 +8,9 @@ from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any
 
 import bpy
-from bpy.app.handlers import persistent
 
+from ..error_log import report_error
+from ..handlers.dispatcher import Buckets, subscribe, unsubscribe
 from .preview_node_group_factory import (
     GROUP_VERSION,
     PreviewNodeGroupFactory,
@@ -26,7 +27,6 @@ log = logging.getLogger(__name__)
 HASH_KEY = "_anno_preview_hash"
 REGISTER_PRIORITY = 60
 BPY_CLASSES: tuple[type, ...] = ()
-_HANDLER_MARK = "_anno_preview_handler"
 
 
 def _field_signature(mat: bpy.types.Material) -> str:
@@ -85,33 +85,28 @@ def refresh_material(mat: bpy.types.Material, catalog: ShaderCatalog | None = No
     PreviewUpdater(catalog).refresh(mat)
 
 
-def _make_handler(updater: PreviewUpdater) -> Any:
-    @persistent  # type: ignore[untyped-decorator]
-    def anno_preview_depsgraph(scene: object, depsgraph: Any = None) -> None:
-        try:
-            screen = getattr(bpy.context, "screen", None)
-            if screen is not None and screen.is_animation_playing:
-                return
-            candidates = None
-            if depsgraph is not None:
-                # Only touched materials can have a new field hash; a preview-state change still checks all.
-                candidates = {u.id.original for u in depsgraph.updates if isinstance(u.id, bpy.types.Material)}
-            updater.refresh_changed(candidates)
-        except Exception:
-            log.exception("preview depsgraph handler failed")
-
-    setattr(anno_preview_depsgraph, _HANDLER_MARK, True)
-    return anno_preview_depsgraph
+def on_updates(updater: PreviewUpdater, material_updates: Iterable[Any]) -> None:
+    """Refresh the touched materials; a changed preview state refreshes all of them."""
+    try:
+        screen = getattr(bpy.context, "screen", None)
+        if screen is not None and screen.is_animation_playing:
+            return
+        # Only touched materials can have a new field hash; a preview-state change still checks all.
+        updater.refresh_changed({u.id.original for u in material_updates})
+    except Exception:
+        report_error("preview update failed", once=True, logger=log)
 
 
 def register_extra() -> None:
-    """Install the depsgraph handler (one PreviewUpdater lives in the handler's closure)."""
-    unregister_extra()
-    bpy.app.handlers.depsgraph_update_post.append(_make_handler(PreviewUpdater()))
+    """Subscribe to the update dispatcher (one PreviewUpdater lives in the subscription's closure)."""
+    updater = PreviewUpdater()
+
+    def dispatched(buckets: Buckets) -> None:
+        on_updates(updater, buckets.get(bpy.types.Material, ()))
+
+    subscribe(__name__, (bpy.types.Material, bpy.types.Scene, bpy.types.Object), dispatched)
 
 
 def unregister_extra() -> None:
-    """Remove the handler installed by :func:`register_extra`."""
-    handlers = bpy.app.handlers.depsgraph_update_post
-    for handler in [h for h in handlers if getattr(h, _HANDLER_MARK, False)]:
-        handlers.remove(handler)
+    """Remove the subscription."""
+    unsubscribe(__name__)

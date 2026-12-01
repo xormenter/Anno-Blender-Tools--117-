@@ -25,6 +25,7 @@ from ...core.schema.field_spec import FieldKind
 from .. import kinds
 from ..animation.sequence_rows import asset_sequences
 from ..properties.field_access import find_field, get_scalar, get_vector, set_scalar, set_vector
+from ..session_state import get_session
 from .bone_link import bone_name_for_hash, joint_parented, set_joint_local
 from .transform_binding import SWAY_KEY, orientation_matches, sway_free_basis, sway_free_world
 

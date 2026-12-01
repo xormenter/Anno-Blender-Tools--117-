@@ -21,6 +21,7 @@ from ...core.geometry.coordinate_system import positions_to_anno
 from ...core.infra.text_escape import unescape, unescape_text
 from ...core.schema.field_spec import FieldKind
 from .. import kinds
+from ..error_log import report_error
 from ..mapping.part_mapper import asset_root_of
 from ..properties.field_access import find_field
 from .feedback_nodes import SubNode, child_nodes, config_guids, node_int, node_text, sub_nodes
@@ -148,7 +149,7 @@ def read_configs(group: Object) -> tuple[FeedbackConfig, ...]:
         try:
             configs.append(_read_config(node, nodes))
         except Exception:
-            log.exception("feedback config %d of %s cannot be read", node.index, group.name)
+            report_error(f"feedback config {node.index} of {group.name} cannot be read", logger=log)
     return tuple(configs)
 
 
@@ -182,7 +183,7 @@ def read_dummies(group: Object) -> dict[str, DummyPose]:
             position = _file_point(local, (0.0, 0.0, 0.0))
             found[name] = DummyPose(name, owner, position, float(local.to_euler("XYZ").z))
         except Exception:
-            log.exception("dummy %s of %s cannot be read", obj.name, group.name)
+            report_error(f"dummy {obj.name} of {group.name} cannot be read", logger=log)
     return found
 
 
@@ -204,7 +205,7 @@ def read_splines(group: Object) -> dict[str, tuple[Vec3, ...]]:
             built = FeedbackSpline.from_control_points(obj.name, points, closed=bool(spline.use_cyclic_u))
             found[obj.name] = built.approximation_points
         except Exception:
-            log.exception("spline %s of %s cannot be read", obj.name, group.name)
+            report_error(f"spline {obj.name} of {group.name} cannot be read", logger=log)
     return found
 
 

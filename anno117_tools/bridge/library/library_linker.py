@@ -14,6 +14,7 @@ from ...core.infra.settings import Settings
 from ...core.infra.text_escape import unescape_text
 from ...core.library.library_index import EntryStatus, LibraryIndex
 from .. import kinds
+from ..error_log import report_error
 from ..jobs.job import Job
 from ..jobs.job_runner import start_job
 
@@ -157,7 +158,7 @@ class LibraryLinker:
             with bpy.data.libraries.load(str(blend), link=True, assets_only=True) as (src, dst):
                 dst.collections = list(src.collections)[:1]
         except Exception:
-            log.exception("cannot link sub-file %s from %s", data_path, blend)
+            report_error(f"cannot link sub-file {data_path} from {blend}", logger=log)
             return None
         linked = [c for c in dst.collections if c is not None]
         return linked[0] if linked else None

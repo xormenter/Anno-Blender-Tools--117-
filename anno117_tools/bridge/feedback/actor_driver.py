@@ -11,7 +11,7 @@ import logging
 import math
 import random
 from bisect import bisect_right
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Any
 
 import bpy
@@ -25,14 +25,16 @@ from ..animation import preview_driver
 from ..animation.animation_loader import DURATION, clip_action, load_clip, scene_fps
 from ..animation.preview_driver import FIRST_FRAME, plan_of
 from ..animation.sequence_rows import asset_sequences, model_clips
+from ..error_log import report_error
+from ..handlers.dispatcher import Buckets, subscribe, unsubscribe
 from ..mapping.condition_state import unsigned
 from ..session_state import get_session
 from ..timer_registry import add_timer, cancel_timers
 from . import actor_builder
 from .feedback_model import read_configs
 from .feedback_nodes import find_feedback_group
-from .object_uid import ensure_uid, find_by_uid, get_uid
 from .feedback_services import cached_result, clear_cache, simulate
+from .object_uid import ensure_uid, find_by_uid, get_uid
 
 log = logging.getLogger(__name__)
 
@@ -388,7 +390,7 @@ def _units_ready(uid: str) -> None:
         try:
             apply(root, result)
         except Exception:
-            log.exception("feedback actors of %s could not be rebuilt after the unit build", root.name)
+            report_error(f"feedback actors of {root.name} could not be rebuilt after the unit build", logger=log)
 
 
 def apply(root: Any, result: SimResult) -> None:
@@ -398,8 +400,9 @@ def apply(root: Any, result: SimResult) -> None:
     state = state_of(root)
     props = root.anno_feedback_preview
     lod = str(props.unit_lod)
+    uid = ensure_uid(root)
     actors = actor_builder.find(root, result, lod) or actor_builder.build(
-        context, root, result, lambda uid=ensure_uid(root): _units_ready(uid), lod=lod
+        context, root, result, lambda: _units_ready(uid), lod=lod
     )
     hidden = {int(h.config_key) for h in props.hidden if h.hidden}
     cache = _StripCache(_file_system(context), scene_fps(scene))
@@ -414,7 +417,7 @@ def apply(root: Any, result: SimResult) -> None:
             if not props.animate:
                 _freeze(made)
         except Exception:
-            log.exception("clips of feedback actor %s failed", key)
+            report_error(f"clips of feedback actor {key} failed", logger=log)
         entries.append(_entry(key, timeline, made, timeline.config_key in hidden, masks))
     state["entries"] = entries
     state["result"] = result
@@ -586,20 +589,14 @@ def _owner_of(obj: Any) -> Any:
     return None
 
 
-def on_depsgraph(depsgraph: Any) -> None:
+def on_updates(object_updates: Iterable[Any], curve_updates: Iterable[Any]) -> None:
     """Only edits of this asset's dummies / spline curves / feedback groups schedule a re-sim."""
     shown = {uid for uid, s in _states().items() if s["shown"]}
     if not shown:
         return
     roots: set[str] = set()
-    owners: list[Any] = []
-    curves: set[Any] = set()
-    for change in depsgraph.updates:
-        data = change.id
-        if isinstance(data, bpy.types.Curve):
-            curves.add(data.original)
-        elif isinstance(data, bpy.types.Object) and str(data.original.anno.kind) in _KINDS:
-            owners.append(data.original)
+    curves = {change.id.original for change in curve_updates}
+    owners = [c.id.original for c in object_updates if str(c.id.original.anno.kind) in _KINDS]
     if curves:  # one scan for all changed curves instead of one per curve
         owners += [o for o in bpy.data.objects if o.data in curves and str(o.anno.kind) == kinds.FEEDBACK_SPLINE]
     for owner in owners:
@@ -634,23 +631,20 @@ def _on_frame(scene: Any, *_args: Any) -> None:
     update(scene)
 
 
-def _on_depsgraph_handler(_scene: Any, depsgraph: Any) -> None:
-    on_depsgraph(depsgraph)
+def _dispatched(buckets: Buckets) -> None:
+    on_updates(buckets.get(bpy.types.Object, ()), buckets.get(bpy.types.Curve, ()))
 
 
 def register_extra() -> None:
     unregister_extra()
     bpy.app.handlers.frame_change_post.append(_make(_on_frame, "frame"))
     bpy.app.handlers.load_post.append(_make(on_load, "load"))
-    bpy.app.handlers.depsgraph_update_post.append(_make(_on_depsgraph_handler, "depsgraph"))
+    subscribe(__name__, (bpy.types.Object, bpy.types.Curve), _dispatched)
 
 
 def unregister_extra() -> None:
+    unsubscribe(__name__)
     cancel_timers(__name__)
-    for handlers in (
-        bpy.app.handlers.frame_change_post,
-        bpy.app.handlers.load_post,
-        bpy.app.handlers.depsgraph_update_post,
-    ):
+    for handlers in (bpy.app.handlers.frame_change_post, bpy.app.handlers.load_post):
         for handler in [h for h in handlers if getattr(h, _MARK, False)]:
             handlers.remove(handler)

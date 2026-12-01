@@ -7,7 +7,7 @@ from typing import Any
 
 import bpy
 
-from ...bridge.session_state import get_session
+from ...bridge.error_log import report_error, short_message
 from ...bridge.feedback import feedback_editor
 from ...bridge.feedback.feedback_edit_state import (
     TIME_KEYS,
@@ -29,6 +29,7 @@ from ...bridge.feedback.feedback_nodes import (
     sub_nodes,
 )
 from ...bridge.feedback.sub_node import SubNode
+from ...bridge.session_state import get_session
 from ..panels.catalog_access import catalogs
 from ..panels.panel_helpers import find_asset_root
 
@@ -144,9 +145,9 @@ class ANNO_UL_feedback_configs(bpy.types.UIList):
                     "anno.feedback_config_eye", text="", icon="HIDE_ON" if hidden else "HIDE_OFF", emboss=False
                 )
                 eye.config = index
-        except Exception:
-            log.exception("feedback config row failed to draw")
-            layout.label(text="Config cannot be drawn", icon="ERROR")
+        except Exception as exc:
+            report_error("feedback config row failed to draw", once=True, logger=log)
+            layout.label(text=f"Config {index}: {short_message(exc)}", icon="ERROR")
 
     def filter_items(self, context: Any, data: Any, propname: str) -> tuple[list[int], list[int]]:
         """Keep the configs only."""
@@ -157,7 +158,7 @@ class ANNO_UL_feedback_configs(bpy.types.UIList):
             for index in numbers:
                 flags[index] = self.bitflag_filter_item
         except Exception:
-            log.exception("feedback config list filter failed")
+            report_error("feedback config list filter failed", once=True, logger=log)
         return flags, []
 
 
@@ -186,9 +187,9 @@ class ANNO_UL_feedback_steps(bpy.types.UIList):
                 row.label(text=f"{feedback_editor.arm_percent(data.id_data, index)} %", icon="DOT")
             else:
                 row.label(text=step_summary(node, catalogs(context).sequences), icon=step_icon(node))
-        except Exception:
-            log.exception("feedback step row failed to draw")
-            layout.label(text="Step cannot be drawn", icon="ERROR")
+        except Exception as exc:
+            report_error("feedback step row failed to draw", once=True, logger=log)
+            layout.label(text=f"Step {index}: {short_message(exc)}", icon="ERROR")
 
     def filter_items(self, context: Any, data: Any, propname: str) -> tuple[list[int], list[int]]:
         """Keep the rows of the active config's active loop."""
@@ -203,7 +204,7 @@ class ANNO_UL_feedback_steps(bpy.types.UIList):
                 for node, _depth in step_rows(nodes, view.container):
                     flags[node.index] = self.bitflag_filter_item
         except Exception:
-            log.exception("feedback step list filter failed")
+            report_error("feedback step list filter failed", once=True, logger=log)
         return flags, []
 
 

@@ -10,7 +10,10 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 import bpy
 
+from ..error_log import redraw, report_error
+from ..session_state import get_session
 from .job import Job, JobCancelledError, Progress
+from .job_worker import JobWorker
 
 if TYPE_CHECKING:
     from bpy.types import Context, Event
@@ -54,14 +57,27 @@ class PendingJob:
     on_done: Callable[[Job], None] | None
 
 
+def _worker_name(job: Job) -> str:
+    return f"job:{id(job)}"
+
+
+def _register(entry: PendingJob) -> None:
+    def detach() -> None:
+        entry.on_done = None
+
+    get_session().workers[_worker_name(entry.job)] = JobWorker(entry.job, detach)
+
+
 def finish(entry: PendingJob) -> None:
-    """Call the completion callback; its failure is logged, never raised into Blender."""
+    """Unregister the job and call the completion callback; its failure is reported, never raised into Blender."""
+    get_session().workers.pop(_worker_name(entry.job), None)
+    redraw()
     if entry.on_done is None:
         return
     try:
         entry.on_done(entry.job)
     except Exception:
-        log.exception("completion callback of job %s failed", entry.job.name)
+        report_error(f"completion callback of job {entry.job.name} failed", logger=log)
 
 
 def start_job(context: Context, job: Job, on_done: Callable[[Job], None] | None = None) -> None:
@@ -70,6 +86,7 @@ def start_job(context: Context, job: Job, on_done: Callable[[Job], None] | None 
     Without a window (background mode) the job runs to the end immediately.
     """
     entry = PendingJob(job, on_done)
+    _register(entry)
     if bpy.app.background or getattr(context, "window", None) is None:
         while not job.done:
             job.step()
@@ -79,7 +96,7 @@ def start_job(context: Context, job: Job, on_done: Callable[[Job], None] | None 
     try:
         bpy.ops.anno.run_job("INVOKE_DEFAULT")
     except Exception:
-        log.exception("could not start job %s", job.name)
+        report_error(f"could not start job {job.name}", logger=log)
         ANNO_OT_run_job.pending.remove(entry)
         job.cancel()
         finish(entry)
@@ -122,7 +139,7 @@ class ANNO_OT_run_job(bpy.types.Operator):
             self._timer = wm.event_timer_add(TICK_SECONDS, window=context.window)
             wm.modal_handler_add(self)
         except Exception as exc:
-            log.exception("cannot start modal job")
+            report_error("cannot start modal job", logger=log)
             self.report({"ERROR"}, f"Cannot start job: {exc}")
             return {"CANCELLED"}
         return {"RUNNING_MODAL"}
@@ -139,7 +156,7 @@ class ANNO_OT_run_job(bpy.types.Operator):
             else:
                 return {"PASS_THROUGH"}
         except Exception:
-            log.exception("job %s: modal tick failed", entry.job.name)
+            report_error(f"job {entry.job.name}: modal tick failed", logger=log)
             entry.job.cancel()
         if not entry.job.done:
             return {"RUNNING_MODAL"}
@@ -151,6 +168,8 @@ class ANNO_OT_run_job(bpy.types.Operator):
         progress = job.progress
         context.window_manager.progress_update(int(max(0.0, min(1.0, progress.fraction)) * 100))
         _set_status(context, f"{job.name}: {progress.phase} {progress.message}  (Esc to cancel)")
+        if progress.total:
+            redraw()  # panels showing the counts
 
     def _teardown(self, context: Context) -> None:
         wm = context.window_manager

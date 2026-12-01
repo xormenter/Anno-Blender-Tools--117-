@@ -7,6 +7,7 @@ from typing import Any
 
 import bpy
 
+from ...bridge.error_log import report_error
 from .panel_helpers import active_element_object, draw_operator, find_asset_root
 
 log = logging.getLogger(__name__)
@@ -59,7 +60,7 @@ class ANNO_PT_validation(bpy.types.Panel):
             if len(project.issues) > 0:
                 layout.template_list("ANNO_UL_issues", "", project, "issues", project, "active_issue", rows=5)
         except Exception:
-            log.exception("validation panel failed to draw")
+            report_error("validation panel failed to draw", once=True, logger=log)
             layout.label(text="Validation panel failed, see the log", icon="ERROR")
 
 

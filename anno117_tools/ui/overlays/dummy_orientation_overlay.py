@@ -14,9 +14,9 @@ from typing import Any
 import bpy
 from mathutils import Vector
 
-from ...bridge.session_state import get_session
 from ...bridge import kinds
 from ...bridge.properties.field_access import get_scalar
+from ...bridge.session_state import get_session
 from ...core.domain.dummy_height import HEIGHT_MODE_ADAPT, HEIGHT_MODE_FIELD, HEIGHT_MODE_FIXED
 from .overlay_settings import overlay_enabled
 

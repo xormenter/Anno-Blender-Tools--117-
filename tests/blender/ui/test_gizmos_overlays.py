@@ -10,6 +10,7 @@ import pytest
 
 from anno117_tools.bridge import kinds
 from anno117_tools.bridge.properties.field_access import get_vector, set_vector
+from anno117_tools.bridge.session_state import get_session
 from anno117_tools.ui.gizmos import decal_plane_gizmo, dummy_extents_gizmo, light_range_gizmo
 from anno117_tools.ui.overlays import blocker_grid_overlay, overlay_settings
 
@@ -113,14 +114,14 @@ def test_batch_building_headless() -> None:
 def test_handler_add_remove_twice() -> None:
     blocker_grid_overlay.unregister_extra()
     for _ in range(2):
-        before = len(bpy.app.handlers.depsgraph_update_post)
+        before = len(get_session().subscribers)
         blocker_grid_overlay.register_extra()
         blocker_grid_overlay.register_extra()  # idempotent
-        assert len(blocker_grid_overlay.installed_overlays()) == 1
-        assert len(bpy.app.handlers.depsgraph_update_post) == before + 1
+        assert blocker_grid_overlay.installed()
+        assert len(get_session().subscribers) == before + 1
         blocker_grid_overlay.unregister_extra()
-        assert blocker_grid_overlay.installed_overlays() == []
-        assert len(bpy.app.handlers.depsgraph_update_post) == before
+        assert not blocker_grid_overlay.installed()
+        assert len(get_session().subscribers) == before
     blocker_grid_overlay.unregister_extra()  # safe when nothing installed
 
 

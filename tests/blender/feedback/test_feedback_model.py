@@ -24,6 +24,7 @@ from anno117_tools.bridge.mapping.group_mapper import GenericGroupMapper
 from anno117_tools.bridge.mapping.mapper_registry import MapperRegistry
 from anno117_tools.bridge.mapping.part_mapper import PartMapper
 from anno117_tools.bridge.properties.field_access import set_scalar
+from anno117_tools.bridge.session_state import get_session
 from anno117_tools.core.codecs.document_codec import DocumentCodec
 from anno117_tools.core.domain.asset_document import FileType
 from anno117_tools.core.domain.data_path import DataPath
@@ -229,8 +230,8 @@ UNIT_CFG = b"""<Config><Models><Config><Animations><Config><FileName>data/walk.r
 
 def test_clip_info_caches(monkeypatch: pytest.MonkeyPatch) -> None:
     feedback_services.clear_cache()
-    for key in (feedback_services.UNIT_CFG_KEY, feedback_services.CLIP_KEY):
-        bpy.app.driver_namespace.pop(key, None)
+    get_session().feedback_unit_cfgs.clear()
+    get_session().feedback_clips.clear()
     times = np.array([0.0, 2.0])
     track = ("root", times, np.zeros((2, 4)), np.array([[0.0, 0.0, 0.0], [3.0, 4.0, 9.0]]))
     clip = AnimationClip("walk", 2.0, 30, (track,))

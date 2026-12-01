@@ -144,6 +144,7 @@ class ANNO_OT_create_state_orientation(bpy.types.Operator):
 class ANNO_OT_condition_info(bpy.types.Operator):
     bl_idname = "anno.condition_info"
     bl_label = "Condition Match"
+    bl_description = "Shows whether this state applies under the active conditions"
     bl_options = {"INTERNAL"}  # noqa: RUF012
 
     tip: StringProperty(name="Tip", default="", options={"HIDDEN", "SKIP_SAVE"})

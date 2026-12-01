@@ -12,6 +12,7 @@ from typing import Any
 import bpy
 
 from ...bridge import kind_filter
+from ...bridge.error_log import report_error
 from ...bridge.kind_groups import KIND_GROUPS
 from ...bridge.kind_presets import KIND_PRESETS
 
@@ -65,7 +66,7 @@ class ANNO_PT_kind_filter(bpy.types.Panel):
                 _toggle(row, group.key, "VISIBLE", kind_filter.visibility_state(layer, group), _EYE)
                 _toggle(row, group.key, "SELECTABLE", kind_filter.selectable_state(layer, group), _SELECT)
         except Exception:
-            log.exception("kind filter popover failed to draw")
+            report_error("kind filter popover failed to draw", once=True, logger=log)
             self.layout.label(text="Kind filter failed, see the log", icon="ERROR")
 
 

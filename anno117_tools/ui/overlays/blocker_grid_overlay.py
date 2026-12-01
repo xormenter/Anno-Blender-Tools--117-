@@ -1,9 +1,8 @@
 """Game-grid overlay (0.5 m) around an IFO_POLYGON that is in Edit Mode.
 
 The grid lives in the asset's local space (the game grid), is drawn in the Blender XY plane at the polygon's
-height and is rebuilt only when the object, its mode or its mesh changed (dirty flag set by a depsgraph handler).
-All state sits on a ``BlockerGridOverlay`` instance; the instance is found again through the handler function's
-``anno_overlay`` attribute, so there is no module state.
+height and is rebuilt only when the object, its mode or its mesh changed (dirty flag set by an update dispatcher
+subscription). The draw handle is kept in ``SessionState``, so there is no module state.
 """
 
 from __future__ import annotations
@@ -13,15 +12,17 @@ import math
 from typing import Any
 
 import bpy
-from bpy.app.handlers import persistent
 from mathutils import Matrix
 
 from ...bridge import kinds
+from ...bridge.handlers.dispatcher import Buckets, subscribe, unsubscribe
+from ...bridge.session_state import get_session
 from .overlay_settings import overlay_enabled
 
 log = logging.getLogger(__name__)
 
 REGISTER_PRIORITY = 60
+_NAME = "blocker_grid"
 GRID_STEP = 0.5
 GRID_PADDING = 2.0
 MAX_LINES_PER_AXIS = 400
@@ -100,11 +101,10 @@ def local_lines_for(obj: Any) -> list[tuple[float, float, float]]:
 
 
 class BlockerGridOverlay:
-    """Owns the draw handle, the cached batch and the dirty flag."""
+    """Owns the cached batch and the dirty flag."""
 
     def __init__(self) -> None:
         self.dirty = True
-        self.handle: Any = None
         self.shader: Any = None
         self.batch: Any = None
         self.key: tuple[str, str] | None = None
@@ -150,47 +150,26 @@ class BlockerGridOverlay:
         except Exception:
             log.exception("blocker grid draw failed")
 
-    def install(self) -> Any:
-        """Add the draw handler and the depsgraph handler; returns the depsgraph handler function."""
-        self.handle = bpy.types.SpaceView3D.draw_handler_add(self.draw, (), "WINDOW", "POST_VIEW")
+    def install(self) -> None:
+        """Add the draw handler and subscribe to the update dispatcher."""
+        get_session().set_draw_handler(_NAME, bpy.types.SpaceView3D, self.draw, "POST_VIEW")
 
-        @persistent
-        def on_depsgraph(scene: Any, depsgraph: Any) -> None:
-            try:
-                if polygon_in_edit_mode(bpy.context.active_object):
-                    self.mark_dirty()
-            except Exception:
-                log.exception("blocker grid depsgraph handler failed")
+        def on_updates(_buckets: Buckets) -> None:
+            if polygon_in_edit_mode(bpy.context.active_object):
+                self.mark_dirty()
 
-        on_depsgraph.anno_overlay = self  # type: ignore[attr-defined]
-        bpy.app.handlers.depsgraph_update_post.append(on_depsgraph)
-        return on_depsgraph
-
-    def uninstall(self) -> None:
-        """Remove the draw handler (the depsgraph handler is removed by ``remove_installed``)."""
-        if self.handle is not None:
-            try:
-                bpy.types.SpaceView3D.draw_handler_remove(self.handle, "WINDOW")
-            except Exception:
-                log.exception("removing the blocker grid draw handler failed")
-            self.handle = None
+        subscribe(_NAME, (bpy.types.Object, bpy.types.Mesh), on_updates)
 
 
-def installed_overlays() -> list[tuple[Any, BlockerGridOverlay]]:
-    """(handler function, overlay) pairs currently in the depsgraph handler list."""
-    found = []
-    for handler in bpy.app.handlers.depsgraph_update_post:
-        overlay = getattr(handler, "anno_overlay", None)
-        if isinstance(overlay, BlockerGridOverlay):
-            found.append((handler, overlay))
-    return found
+def installed() -> bool:
+    """Whether the overlay is currently installed."""
+    return _NAME in get_session().draw_handles
 
 
 def remove_installed() -> None:
-    """Uninstall every installed overlay (idempotent)."""
-    for handler, overlay in installed_overlays():
-        overlay.uninstall()
-        bpy.app.handlers.depsgraph_update_post.remove(handler)
+    """Remove the draw handler and the subscription (idempotent)."""
+    unsubscribe(_NAME)
+    get_session().remove_draw_handler(_NAME)
 
 
 def register_extra() -> None:

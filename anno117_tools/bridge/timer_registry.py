@@ -16,7 +16,6 @@ from .session_state import get_session
 log = logging.getLogger(__name__)
 
 
-
 def add_timer(owner: str, function: Callable[[], float | None], first_interval: float = 0.0) -> None:
     """Register ``function`` as a timer and remember it under ``owner`` (finished timers are pruned)."""
     owners = get_session().timers

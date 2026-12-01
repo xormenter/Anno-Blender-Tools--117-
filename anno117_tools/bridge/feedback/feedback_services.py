@@ -11,8 +11,6 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-import bpy
-
 from ...core.domain.data_path import DataPath
 from ...core.feedback.clip_info import ClipInfo
 from ...core.feedback.feedback_sim import FeedbackSim
@@ -26,6 +24,7 @@ from ...core.game_data.modops_overlay import ModOpsOverlay
 from ...core.game_data.unit_resolver import UnitResolver
 from ...core.geometry.rdm_mesh_reader import read_rdm_animations_cached
 from ...core.vfs.path_resolver import model_path_candidates
+from ..error_log import report_error
 from ..services.project_service import ProjectService
 from ..session_state import get_session
 from .feedback_model import read_configs, read_dummies, read_splines
@@ -75,7 +74,7 @@ def unit_resolver(context: Context) -> UnitResolver | None:
         resolve = _record_resolver(ProjectService(context), True)
         return None if resolve is None else UnitResolver(resolve)
     except Exception:
-        log.exception("unit resolver failed")
+        report_error("unit resolver failed", logger=log)
         return None
 
 
@@ -88,7 +87,7 @@ def _unit_sequences(fs: FileSource, unit_cfg: str) -> UnitSequences | None:
     try:
         parsed = UnitSequences.parse(fs.read(DataPath.of(unit_cfg)), unit_cfg)
     except Exception:
-        log.exception("unit cfg %s cannot be read", unit_cfg)
+        report_error(f"unit cfg {unit_cfg} cannot be read", logger=log)
     cache[unit_cfg] = parsed
     return parsed
 
@@ -117,7 +116,7 @@ def _clip_measure(fs: FileSource, clip_path: str) -> tuple[float, float] | None:
             if decoded:
                 measured = (float(decoded[0].duration), _root_distance(decoded[0]))
     except Exception:
-        log.exception("animation %s cannot be measured", clip_path)
+        report_error(f"animation {clip_path} cannot be measured", logger=log)
     cache[clip_path] = measured
     return measured
 
@@ -186,7 +185,7 @@ def simulate(
         _results()[ensure_uid(root)] = result
         return result
     except Exception:
-        log.exception("feedback simulation of %s failed", getattr(root, "name", "?"))
+        report_error(f"feedback simulation of {getattr(root, 'name', '?')} failed", logger=log)
         return None
 
 
@@ -208,7 +207,7 @@ def unit_sequences(context: Context, unit_cfg: str) -> UnitSequences | None:
     try:
         return _unit_sequences(ProjectService(context).file_system(), unit_cfg)
     except Exception:
-        log.exception("unit sequences of %s failed", unit_cfg)
+        report_error(f"unit sequences of {unit_cfg} failed", logger=log)
         return None
 
 
@@ -220,5 +219,5 @@ def mod_records(context: Context) -> Mapping[int, AssetRecord]:
         overlay = None if index is None else _overlay(project.mod_root, index, False)
         return {} if overlay is None else overlay.records()
     except Exception:
-        log.exception("mod records failed")
+        report_error("mod records failed", logger=log)
         return {}

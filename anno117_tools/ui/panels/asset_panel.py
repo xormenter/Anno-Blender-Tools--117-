@@ -10,6 +10,7 @@ import bpy
 from ...bridge import kinds
 from ...bridge.animation.preview_driver import plan_of
 from ...bridge.animation.sequence_rows import asset_sequences
+from ...bridge.error_log import report_error
 from ...bridge.feedback.feedback_nodes import sequence_label
 from ...bridge.mapping.condition_state import (
     bit_setters,
@@ -22,6 +23,7 @@ from ...bridge.mapping.condition_state import (
 )
 from ...core.game_data.condition_catalog import ConditionCatalog
 from .catalog_access import catalogs
+from .catalog_widgets import draw_catalogs
 from .panel_helpers import active_element_object, draw_operator, find_asset_root, panel_services
 
 log = logging.getLogger(__name__)
@@ -244,7 +246,7 @@ class ANNO_PT_asset(bpy.types.Panel):
             draw_operator(row, "anno.validate_asset", text="Validate", icon="CHECKMARK")
             draw_operator(row, "anno.export_asset", text="Export", icon="EXPORT")
         except Exception:
-            log.exception("asset panel failed to draw")
+            report_error("asset panel failed to draw", once=True, logger=log)
             layout.label(text="Asset panel failed, see the log", icon="ERROR")
 
 
@@ -280,7 +282,7 @@ class ANNO_PT_asset_settings(bpy.types.Panel):
                 layout, "anno.make_all_real", text="Make all instances real", icon="OUTLINER_OB_GROUP_INSTANCE"
             )
         except Exception:
-            log.exception("asset settings panel failed to draw")
+            report_error("asset settings panel failed to draw", once=True, logger=log)
             layout.label(text="Asset settings failed, see the log", icon="ERROR")
 
 
@@ -304,9 +306,10 @@ class ANNO_PT_condition_state(bpy.types.Panel):
         if root is None:
             return
         try:
+            draw_catalogs(layout, context, "conditions", "sequences")
             draw_condition_state(layout, root, panel_services(context).conditions, catalogs(context).sequences, context)
         except Exception:
-            log.exception("condition state panel failed to draw")
+            report_error("condition state panel failed to draw", once=True, logger=log)
             layout.label(text="Condition state panel failed, see the log", icon="ERROR")
 
 

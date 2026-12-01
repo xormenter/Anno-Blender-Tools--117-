@@ -10,12 +10,12 @@ from typing import Any
 
 import bpy
 
-from ...bridge.session_state import get_session
 from ...bridge.animation.animation_loader import scene_fps
 from ...bridge.animation.preview_driver import FIRST_FRAME
 from ...bridge.feedback.feedback_edit_state import active_config
 from ...bridge.feedback.feedback_nodes import find_feedback_group, sub_nodes
 from ...bridge.feedback.feedback_services import cached_result
+from ...bridge.session_state import get_session
 from ...core.feedback.lane_block import LaneBlock
 from ...core.feedback.lane_layout import TICK_COLOR, kind_color, lane_blocks, round_ticks
 from ...core.feedback.sim_result import SimResult

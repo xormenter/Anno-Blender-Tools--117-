@@ -7,6 +7,7 @@ import bpy
 from bpy.props import StringProperty
 
 from ...bridge import kinds
+from ...bridge.error_log import report_error
 from ...bridge.mapping.model_mesh_flow import get_rdm_mesh
 from ...bridge.mapping.new_elements import new_model
 from ...core.domain.element import FieldValue
@@ -60,7 +61,7 @@ class ANNO_OT_import_rdm(bpy.types.Operator):
             self.report({"INFO"}, f"Imported {path.name}")
             return {"FINISHED"}
         except Exception:
-            log.exception("rdm import of %s failed", self.filepath)
+            report_error(f"rdm import of {self.filepath} failed", logger=log)
             self.report({"ERROR"}, "RDM import failed (see log)")
             return {"CANCELLED"}
 

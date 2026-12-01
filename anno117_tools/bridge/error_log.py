@@ -49,8 +49,8 @@ def report_error(
                 return
             session.shown_once.add(context)
         target.error("%s", context, exc_info=exc)
-        session.add_error(context, short_message(exc))
-        if not once:  # a draw callback is redrawing already; tagging from it could redraw forever
+        new = session.add_error(context, short_message(exc))
+        if new and not once:  # redrawing for a repeat (or from a draw callback) could go on forever
             redraw()
     except Exception:
         log.exception("cannot report the error: %s", context)

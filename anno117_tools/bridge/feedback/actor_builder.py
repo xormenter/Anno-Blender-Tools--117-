@@ -17,6 +17,7 @@ import bpy
 from ...core.domain.data_path import DataPath
 from ...core.feedback.sim_result import SimResult
 from .. import kinds
+from ..error_log import report_error
 from ..session_state import get_session
 from .object_uid import ensure_uid, get_uid
 
@@ -76,7 +77,7 @@ def unit_collection(context: Any, unit_cfg: str) -> Any:
             linker.index.index_closure(ProjectService(context).file_system(), [path])  # units aren't indexed yet
         return linker.instance_collection(path)
     except Exception:
-        log.exception("unit library of %s unavailable, using an arrow", unit_cfg)
+        report_error(f"unit library of {unit_cfg} unavailable, using an arrow", logger=log)
         return None
 
 
@@ -349,7 +350,7 @@ def _build_missing_units(context: Any, collection: Any, units_ready: Callable[[]
         if _linker(context).start_queued_builds(context, done):
             log.info("building the unit library for the feedback preview")
     except Exception:
-        log.exception("unit library build could not start, actors stay arrows")
+        report_error("unit library build could not start, actors stay arrows", logger=log)
 
 
 def find(root: Any, result: SimResult, lod: str = "HIGH") -> dict[tuple[int, int], dict[str, Any]] | None:

@@ -17,6 +17,7 @@ from bpy.props import CollectionProperty, IntProperty, StringProperty
 
 from ...core.domain.data_path import DataPath
 from ...core.library.library_index import LibraryEntry, LibraryIndex
+from ..error_log import report_error
 from ..services.settings_provider import get_settings
 from ..session_state import get_session
 from .library_entry_item import AnnoLibraryEntryItem
@@ -83,7 +84,7 @@ def session_index(context: Any) -> LibraryIndex | None:
         session.library_index = (str(path), index)
         return index
     except Exception:
-        log.exception("cannot open the library index")
+        report_error("cannot open the library index", logger=log)
         return None
 
 

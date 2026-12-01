@@ -8,6 +8,7 @@ import pkgutil
 from collections.abc import Iterable
 
 from ...core.errors import SchemaError
+from ..error_log import report_error
 from .mapper import Mapper
 
 log = logging.getLogger(__name__)
@@ -55,7 +56,7 @@ class MapperRegistry:
             try:
                 loaded = importlib.import_module(f"{package}.{info.name}")
             except Exception:
-                log.exception("cannot import mapper module %s", info.name)
+                report_error(f"cannot import mapper module {info.name}", logger=log)
                 continue
             mappers.extend(getattr(loaded, "MAPPERS", ()))
         return MapperRegistry(mappers)

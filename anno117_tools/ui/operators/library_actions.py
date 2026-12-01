@@ -13,8 +13,10 @@ import bpy
 from bpy.props import StringProperty
 
 from ...bridge import kinds
+from ...bridge.error_log import report_error
 from ...bridge.jobs.job import Job
 from ...bridge.jobs.job_runner import start_job
+from ...bridge.library.active_builds import library_workers
 from ...bridge.library.library_build_service import LibraryBuildService
 from ...bridge.library.library_linker import LibraryLinker
 from ...bridge.mapping.new_elements import new_file
@@ -66,7 +68,7 @@ class ANNO_OT_library_browse(bpy.types.Operator):
             props.folder = self.folder
             return {"FINISHED"}
         except Exception:
-            log.exception("library browse failed")
+            report_error("library browse failed", logger=log)
             self.report({"ERROR"}, "Could not open the library folder (see log)")
             return {"CANCELLED"}
 
@@ -107,7 +109,7 @@ def _import_after_build(job: Job, context: bpy.types.Context, source: DataPath) 
         if job.error is None and not job.cancelled and _append_cached(bpy.context, source) is not None:
             return
     except Exception:
-        log.exception("appending the cached library entry %s failed", source)
+        report_error(f"appending the cached library entry {source} failed", logger=log)
     if job.cancelled:
         return
     start_job(bpy.context, ImportService(bpy.context).import_job(source))
@@ -143,7 +145,7 @@ class ANNO_OT_library_import(bpy.types.Operator):
             start_job(context, ImportService(context).import_job(source))
             return {"FINISHED"}
         except Exception:
-            log.exception("library import failed")
+            report_error("library import failed", logger=log)
             self.report({"ERROR"}, "Could not import the entry (see log)")
             return {"CANCELLED"}
 
@@ -177,7 +179,7 @@ class ANNO_OT_library_add_subfile(bpy.types.Operator):
             self.report({"INFO"}, message)
             return {"FINISHED"}
         except Exception:
-            log.exception("add as sub-file failed")
+            report_error("add as sub-file failed", logger=log)
             self.report({"ERROR"}, "Could not add the sub-file (see log)")
             return {"CANCELLED"}
 
@@ -202,7 +204,7 @@ class ANNO_OT_library_build_folder(bpy.types.Operator):
             start_job(context, service.build_folder(DataPath.of(folder)), _refresh_later)
             return {"FINISHED"}
         except Exception:
-            log.exception("build folder failed")
+            report_error("build folder failed", logger=log)
             self.report({"ERROR"}, "Could not start the folder build (see log)")
             return {"CANCELLED"}
 
@@ -223,12 +225,32 @@ class ANNO_OT_library_build_all(bpy.types.Operator):
             start_job(context, service.build_all(), _refresh_later)
             return {"FINISHED"}
         except Exception:
-            log.exception("build all failed")
+            report_error("build all failed", logger=log)
             self.report({"ERROR"}, "Could not start the library build (see log)")
             return {"CANCELLED"}
 
 
+class ANNO117_OT_cancel_library_build(bpy.types.Operator):
+    """Stop the running library builds and preview rendering (finished entries are kept)"""
+
+    bl_idname = "anno117.cancel_library_build"
+    bl_label = "Cancel Library Build"
+    bl_options: ClassVar[set[str]] = {"INTERNAL"}
+
+    def execute(self, context: bpy.types.Context) -> set[str]:
+        try:
+            for worker in library_workers():
+                worker.cancel()
+            refresh_results(context)
+        except Exception:
+            report_error("cancelling the library build failed", logger=log)
+            self.report({"ERROR"}, "Could not cancel the build (see log)")
+            return {"CANCELLED"}
+        return {"FINISHED"}
+
+
 BPY_CLASSES = (
+    ANNO117_OT_cancel_library_build,
     ANNO_OT_library_browse,
     ANNO_OT_library_import,
     ANNO_OT_library_add_subfile,

@@ -7,6 +7,7 @@ from concurrent.futures import TimeoutError as FutureTimeout
 
 import bpy
 
+from ...bridge.error_log import report_error
 from ...bridge.jobs.job import CancelToken, Job, Progress
 from ...bridge.jobs.job_runner import start_job
 from ...bridge.services.project_service import ProjectService
@@ -66,7 +67,7 @@ class ANNO_OT_setup_game_folder(bpy.types.Operator):
                 self.report({"INFO"}, f"Game folder ready: {job.result} files")
             return {"FINISHED"}
         except Exception:
-            log.exception("setup_game_folder failed")
+            report_error("setup_game_folder failed", logger=log)
             self.report({"ERROR"}, "Could not set up the game folder (see log)")
             return {"CANCELLED"}
 
