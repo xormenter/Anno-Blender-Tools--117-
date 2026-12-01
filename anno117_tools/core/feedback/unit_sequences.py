@@ -96,7 +96,10 @@ class UnitSequences:
     def get(self, sequence_id: int) -> UnitSequence | None:
         return self._by_id.get(sequence_id)
 
-    def resolve(self, sequence_id: int) -> UnitSequence | None:
-        """The sequence the unit plays for ``sequence_id`` (exact or its closest fallback, see ``closest_sequence``)."""
+    def resolve(self, sequence_id: int, fallback: bool = True) -> UnitSequence | None:
+        """The sequence the unit plays for ``sequence_id``: exact, or with ``fallback`` its closest one
+        (see ``closest_sequence``)."""
+        if not fallback:
+            return self._by_id.get(sequence_id)
         found = closest_sequence(sequence_id, self._by_id)
         return None if found is None else self._by_id[found]

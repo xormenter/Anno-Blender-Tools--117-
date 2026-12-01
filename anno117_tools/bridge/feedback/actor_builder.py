@@ -40,13 +40,17 @@ def collection_name(root: Any) -> str:
 Masks = dict[tuple[int, int], frozenset[int]]  # (config, actor) -> the condition masks its segments use
 
 
-def signature(result: SimResult, lod: str = "HIGH", props: bool = True, masks: Masks | None = None) -> str:
-    """Which actors were built and how: the masks decide which state-toggled parts were kept."""
+def signature(
+    result: SimResult, lod: str = "HIGH", props: bool = True, masks: Masks | None = None, frozen: bool = False
+) -> str:
+    """Which actors were built and how: the masks decide which state-toggled parts were kept; ``frozen`` actors have
+    their skinned meshes baked into one pose (no Armature modifier left), so they can't be reused animated."""
     found = masks or {}
     return repr(
         (
             lod,
             props,
+            frozen,
             tuple(
                 (t.config_key, t.actor, t.guid, t.unit_cfg, tuple(sorted(found.get((t.config_key, t.actor), ()))))
                 for t in result.timelines
@@ -201,7 +205,7 @@ def _skin(mesh: Any, path: Any, ctx: Any, groups: tuple[str, ...]) -> None:
         bpy.data.objects.remove(tmp)
 
 
-def _use_mesh(copy: Any, mesh: Any) -> None:
+def use_mesh(copy: Any, mesh: Any) -> None:
     """Swap the copy's mesh, keeping its materials (object-linked: the LOD mesh has none of its own)."""
     keep = [slot.material for slot in copy.material_slots]
     copy.data = mesh
@@ -256,7 +260,7 @@ def _copy_unit(
             try:
                 mesh = _lod_mesh(context, src, lod)
                 if mesh is not None:
-                    _use_mesh(copy, mesh)
+                    use_mesh(copy, mesh)
             except Exception:
                 log.exception("LOD %d of %s unavailable, keeping LOD 0", lod, src.name)
     # the game rolls a palette column per unit: one shared material, the column comes from the object property
@@ -344,6 +348,7 @@ def build(
     lod: str = "HIGH",
     props: bool = True,
     masks: Masks | None = None,
+    frozen: bool = False,
 ) -> dict[tuple[int, int], dict[str, Any]]:
     """Create the actor objects for ``result``; returns {(config_key, actor): {holder, parts, src}}.
 
@@ -353,7 +358,7 @@ def build(
     clear(root)
     collection = bpy.data.collections.new(collection_name(root))
     collection[OWNER_KEY] = ensure_uid(root)
-    collection[SIGNATURE_KEY] = signature(result, lod, props, masks)
+    collection[SIGNATURE_KEY] = signature(result, lod, props, masks, frozen)
     parents = root.users_collection
     (parents[0] if parents else context.scene.collection).children.link(collection)
     actors: dict[tuple[int, int], dict[str, Any]] = {}
@@ -382,7 +387,9 @@ def build(
         stale = True
     if units_ready is not None and stale:
         # the build finished synchronously (no window): use the units now
-        return find(root, result, lod, props, masks) or build(context, root, result, lod=lod, props=props, masks=masks)
+        return find(root, result, lod, props, masks, frozen) or build(
+            context, root, result, lod=lod, props=props, masks=masks, frozen=frozen
+        )
     return actors
 
 
@@ -406,11 +413,16 @@ def _build_missing_units(context: Any, collection: Any, units_ready: Callable[[]
 
 
 def find(
-    root: Any, result: SimResult, lod: str = "HIGH", props: bool = True, masks: Masks | None = None
+    root: Any,
+    result: SimResult,
+    lod: str = "HIGH",
+    props: bool = True,
+    masks: Masks | None = None,
+    frozen: bool = False,
 ) -> dict[tuple[int, int], dict[str, Any]] | None:
     """The actors of an up-to-date collection (same signature), rebuilt from its objects; None when stale."""
     collection = collection_of(root)
-    if collection is None or collection.get(SIGNATURE_KEY) != signature(result, lod, props, masks):
+    if collection is None or collection.get(SIGNATURE_KEY) != signature(result, lod, props, masks, frozen):
         return None
     by_actor: dict[str, list[Any]] = {}
     for obj in collection.objects:
