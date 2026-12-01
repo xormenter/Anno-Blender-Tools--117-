@@ -258,3 +258,28 @@ def test_dependants_reverse_of_dependencies(tmp_path):
     assert index.dependants(DataPath("b.cfg")) == ["a.cfg", "c.cfg"]
     assert index.dependants(DataPath("a.cfg")) == []
     index.close()
+
+
+def test_damaged_index_is_moved_aside_and_rebuilt(tmp_path: Path) -> None:
+    path = tmp_path / "library_index.sqlite"
+    idx = LibraryIndex(path)
+    idx.set_meta("probe", "x")
+    idx.close()
+    data = bytearray(path.read_bytes())
+    data[100:4096] = b"\xff" * (4096 - 100)  # wreck the schema page
+    path.write_bytes(bytes(data))
+    idx = LibraryIndex(path)
+    assert idx.get_meta("probe") is None
+    idx.close()
+    assert (tmp_path / "library_index.sqlite.corrupt").is_file()
+
+
+def test_healthy_index_survives_reopen(tmp_path: Path) -> None:
+    path = tmp_path / "library_index.sqlite"
+    idx = LibraryIndex(path)
+    idx.set_meta("probe", "x")
+    idx.close()
+    idx = LibraryIndex(path)
+    assert idx.get_meta("probe") == "x"
+    idx.close()
+    assert not (tmp_path / "library_index.sqlite.corrupt").exists()

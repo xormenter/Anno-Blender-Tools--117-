@@ -123,13 +123,41 @@ def _like_escape(text: str) -> str:
     return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
+def _quick_check(db: sqlite3.Connection) -> str:
+    try:
+        row = db.execute("PRAGMA quick_check(1)").fetchone()
+    except sqlite3.DatabaseError as exc:
+        return str(exc)
+    return str(row[0]) if row else "no result"
+
+
+def _open_healthy(db_path: Path) -> sqlite3.Connection:
+    """Connect to ``db_path``; a damaged file is moved aside (``.corrupt``) and a fresh index started.
+
+    The index only caches what the game files and built blends already hold, so starting over loses nothing but time.
+    """
+    db = sqlite3.connect(str(db_path))
+    if str(db_path) == ":memory:" or not db_path.is_file():
+        return db
+    problem = _quick_check(db)
+    if problem == "ok":
+        return db
+    db.close()
+    aside = db_path.with_name(db_path.name + ".corrupt")
+    log.warning("library index %s is damaged (%s); moved to %s and rebuilding", db_path, problem[:200], aside)
+    for suffix in ("-journal", "-wal", "-shm"):
+        db_path.with_name(db_path.name + suffix).unlink(missing_ok=True)
+    db_path.replace(aside)
+    return sqlite3.connect(str(db_path))
+
+
 class LibraryIndex:
     """Index database. One connection per instance: use from a single thread only."""
 
     def __init__(self, db_path: Path) -> None:
         if str(db_path) != ":memory:":
             db_path.parent.mkdir(parents=True, exist_ok=True)
-        self._db = sqlite3.connect(str(db_path))
+        self._db = _open_healthy(db_path)
         self._db.executescript(_SCHEMA)
         self._db.executescript(_INDEXES)
         self._db.execute("PRAGMA synchronous=NORMAL")
