@@ -1,4 +1,4 @@
-"""ParticleMapper: PARTICLE parts as sphere Empties."""
+"""ParticleMapper: PARTICLE parts as sphere Empties with a playback preview child (design note 17 §3.2)."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import bpy
 from ...core.domain.data_path import DataPath
 from ...core.domain.element import Element
 from .. import kinds
+from ..particles.particle_preview import build_preview
 from .part_mapper import asset_root_of
 from .transform_binding import apply_transform, extract_transform
 
@@ -18,7 +19,8 @@ if TYPE_CHECKING:
 
 
 class ParticleMapper:
-    """Empty (sphere, 0.3) named after the rdp stem; nothing native except the transform."""
+    """Empty (sphere, 0.3) named after the rdp stem; nothing native except the transform. The ``.rdp`` plays in a
+    viewport-only child that extract ignores (kind NONE)."""
 
     kind: str = kinds.PARTICLE
     spec_names: tuple[str, ...] = ("PARTICLE",)
@@ -38,6 +40,8 @@ class ParticleMapper:
         obj.anno.kind = self.kind
         ctx.store(element, obj.anno.element)
         apply_transform(obj, element, asset_root_of(parent), ctx)
+        if stem:
+            build_preview(obj, str(file_name), ctx)
         return obj
 
     def extract(self, obj: bpy.types.Object, ctx: ExtractContext) -> Element:

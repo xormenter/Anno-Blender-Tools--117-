@@ -17,6 +17,7 @@ from ...core.sequences.playback_plan import PlaybackPlan
 from .. import kinds
 from ..feedback.object_uid import ensure_uid, get_uid
 from ..mapping.condition_state import REALIZED_KEY, apply_state, show_hidden, signed, unsigned
+from ..particles.particle_preview import restart
 from ..session_state import get_session
 from .animation_loader import DURATION, clip_action, load_clip, scene_fps
 from .sequence_rows import asset_sequences, model_clips, sequence_by_uid
@@ -173,13 +174,20 @@ def _clear_effects(root: Any) -> None:
         if obj.anno.sequence_hidden:
             obj.anno.sequence_hidden = False
             show_hidden(obj)
+        restart(obj, 0.0, sequence=False)
 
 
-def _update_effects(root: Any, plan: PlaybackPlan, seconds: float) -> None:
+def _update_effects(root: Any, plan: PlaybackPlan, seconds: float, scene_seconds: float) -> None:
+    """Show each effect during its track spans; a particle effect plays from the start of the span it is in."""
     for target in {name for name, _s, _e in plan.effects}:
         obj = bpy.data.objects.get(target)
         on = plan.effect_on(target, seconds)
-        if obj is None or on is None or bool(obj.anno.sequence_hidden) == (not on):
+        if obj is None or on is None:
+            continue
+        elapsed = plan.effect_elapsed(target, seconds)
+        if elapsed is not None:
+            restart(obj, scene_seconds - elapsed, sequence=True)
+        if bool(obj.anno.sequence_hidden) == (not on):
             continue
         obj.anno.sequence_hidden = not on
         show_hidden(obj)
@@ -201,6 +209,11 @@ def _extra_cycles(root: Any, plan: PlaybackPlan) -> int:
     if plan.cycle <= 0.0 or not _feedback_on(root):
         return 0
     return min(int(root.anno_feedback_preview.window_used // plan.cycle) + 1, 200)
+
+
+def scene_seconds(scene: Any) -> float:
+    """The time the Scene Time node reports (frame 0 = 0 s), which the particle playback runs on."""
+    return (scene.frame_current + scene.frame_subframe) / scene_fps(scene)
 
 
 def current_seconds(scene: Any) -> float:
@@ -250,7 +263,7 @@ def _start(root: Any, uid: str, fs: Any, problems: list[str]) -> PlaybackPlan | 
                 for k in range(1, _extra_cycles(root, plan)):  # the sequence repeats in the feedback window
                     _add_strip(model, action, start + k * plan.cycle, playback, repeats, fps)
         root.anno.asset.sequence_conditions = signed(plan.mask_at(seconds) | _inherited(root))
-        _update_effects(root, plan, seconds)
+        _update_effects(root, plan, seconds, scene_seconds(scene))
     sequence = sequence_by_uid(root, uid)
     for sub in _realized_subs(root):  # a sub-file plays its own sequence of the same id, or stays static
         match = (
@@ -397,7 +410,7 @@ def on_frame(scene: Any) -> None:
                 continue
             local = _plan_seconds(root, plan, seconds)
             mask = plan.mask_at(local) | _inherited(root)
-            _update_effects(root, plan, local)
+            _update_effects(root, plan, local, scene_seconds(scene))
             if mask != unsigned(root.anno.asset.sequence_conditions):
                 root.anno.asset.sequence_conditions = signed(mask)
                 apply_state(root, playback=True)

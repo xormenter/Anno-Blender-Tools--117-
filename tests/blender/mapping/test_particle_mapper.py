@@ -1,5 +1,10 @@
 from __future__ import annotations
 
+import struct
+from dataclasses import replace
+
+import bpy
+import pytest
 from part_helpers import (
     asset_with,
     ctx,  # noqa: F401
@@ -9,16 +14,152 @@ from part_helpers import (
 
 from anno117_tools.bridge import kinds
 from anno117_tools.bridge.mapping.build_context import BuildContext
-from anno117_tools.core.domain.element import FieldValue
+from anno117_tools.bridge.mapping.condition_state import apply_state, show_hidden
+from anno117_tools.bridge.particles.particle_preview import (
+    MODIFIER,
+    get_input,
+    is_preview,
+    previews_of,
+    restart,
+    sync_color,
+)
+from anno117_tools.bridge.particles.playback_nodes import LOOP, START
+from anno117_tools.core.domain.element import ChildList, Element, FieldValue
+from anno117_tools.core.particles.rdp_codec import write_rdp
+from anno117_tools.core.particles.rdp_node import RdpNode
+from anno117_tools.core.vfs.layered_file_system import LayeredFileSystem
+from anno117_tools.core.vfs.memory_source import MemorySource
 
-PARTICLE = item("PARTICLE", "p0", (FieldValue("Name", "smoke"), FieldValue("FileName", "data/test/fx/chimney.rdp")))
+RDP_PATH = "data/test/fx/chimney.rdp"
+PARTICLE = item("PARTICLE", "p0", (FieldValue("Name", "smoke"), FieldValue("FileName", RDP_PATH)))
+_BIT = 1 << 4
 
 
-def test_particle(ctx: BuildContext) -> None:  # noqa: F811
+def _rdp() -> bytes:
+    """Two particles, 4 frames at 30 fps, not looped: p0 lives in frames 1-2, p1 in frames 2-3."""
+
+    def value(tag: str, text: str) -> RdpNode:
+        return RdpNode(tag, text=text)
+
+    def vec(tag: str, x: float, y: float, z: float) -> RdpNode:
+        return RdpNode(tag, children=(value("x", str(x)), value("y", str(y)), value("z", str(z))))
+
+    material = RdpNode("Material", children=(value("ViewAligned", "1"), value("Additive", "1")))
+    return write_rdp(
+        (
+            value("FrameCount", "4"),
+            value("FrameTime", "33.333332"),
+            value("Looped", "0"),
+            value("ParticleCount", "2"),
+            value("MaxScale", "1.0"),
+            vec("Center", 0.0, 0.0, 0.0),
+            vec("Extents", 1.0, 1.0, 1.0),
+            RdpNode("Materials", children=(material,)),
+            RdpNode("P_Starts", data=struct.pack("<2H", 1, 2)),
+            RdpNode("P_Ends", data=struct.pack("<2H", 2, 3)),
+            RdpNode("P_Materials", data=bytes(2)),
+            value("TotalTickCount", "4"),
+            RdpNode("T_Positions", data=struct.pack("<12H", *([32768] * 12))),
+            RdpNode("T_Rotations", data=bytes(12)),
+            RdpNode("T_Scales", data=bytes([255] * 12)),
+            RdpNode("T_Colors", data=bytes([255] * 16)),
+        )
+    )
+
+
+@pytest.fixture
+def fx_ctx(ctx: BuildContext) -> BuildContext:  # noqa: F811
+    ctx.fs = LayeredFileSystem([MemorySource({RDP_PATH: _rdp()})])
+    scene = bpy.context.scene
+    scene.render.fps, scene.render.fps_base = 30, 1.0
+    return ctx
+
+
+def _owner(root: bpy.types.Object) -> bpy.types.Object:
+    return next(o for o in root.children if o.anno.kind == kinds.PARTICLE)
+
+
+def _quads_at(preview: bpy.types.Object, frame: int) -> int:
+    bpy.context.scene.frame_set(frame)
+    evaluated = preview.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    return len(evaluated.data.polygons)
+
+
+def test_particle_without_file(ctx: BuildContext) -> None:  # noqa: F811
     asset = asset_with("Particles", PARTICLE)
     root, out = round_trip(asset, ctx)
-    obj = next(o for o in root.children if o.anno.kind == kinds.PARTICLE)
+    obj = _owner(root)
     assert obj.name == "chimney"
     assert obj.empty_display_type == "SPHERE"
     assert abs(obj.empty_display_size - 0.3) < 1e-6
+    assert previews_of(obj) == []  # missing file: the Empty only, plus an issue
+    assert any(i.code == "particle.missing" for i in ctx.issues)
     assert out == asset
+
+
+def test_preview_plays_the_recording_and_is_not_exported(fx_ctx: BuildContext) -> None:
+    asset = asset_with("Particles", PARTICLE)
+    root, out = round_trip(asset, fx_ctx)
+    assert out == asset  # the preview child is viewport-only
+    (preview,) = previews_of(_owner(root))
+    assert is_preview(preview) and preview.anno.kind == kinds.NONE and preview.hide_select
+    assert len(preview.data.vertices) == 4 and len(preview.data.materials) == 1
+    assert preview.modifiers[MODIFIER].node_group is not None
+    assert [(s.link, s.material.name) for s in preview.material_slots] == [("OBJECT", "RDP:chimney:0")]
+    assert [_quads_at(preview, f) for f in range(4)] == [0, 1, 2, 1]  # one quad per live particle
+    assert _quads_at(preview, 5) == 1  # on its own it loops: frame 5 plays recording frame 1
+
+
+def test_same_file_shares_the_cache(fx_ctx: BuildContext) -> None:
+    asset = asset_with("Particles", PARTICLE)
+    main = asset.graphics.root.items("Config")[0]
+    both = ChildList("Particles", (PARTICLE, replace(PARTICLE, uid="p1")))
+    main = replace(main, lists=tuple(both if lst.key == "Particles" else lst for lst in main.lists))
+    asset = replace(asset, graphics=replace(asset.graphics, root=asset.graphics.root.with_items("Config", (main,))))
+    root, _out = round_trip(asset, fx_ctx)
+    meshes = {p.data.name for o in root.children if o.anno.kind == kinds.PARTICLE for p in previews_of(o)}
+    assert len(meshes) == 1
+
+
+def test_sequence_restart_plays_once_like_the_game(fx_ctx: BuildContext) -> None:
+    root, _out = round_trip(asset_with("Particles", PARTICLE), fx_ctx)
+    owner = _owner(root)
+    (preview,) = previews_of(owner)
+    restart(owner, 10 / 30, sequence=True)
+    assert get_input(preview, LOOP) is False  # the file is not looped
+    assert abs(get_input(preview, START) - 10 / 30) < 1e-6
+    assert _quads_at(preview, 5) == 0  # before the span starts
+    assert _quads_at(preview, 12) == 2
+    assert _quads_at(preview, 20) == 0  # played out
+    restart(owner, 0.0, sequence=False)
+    assert get_input(preview, LOOP) is True
+
+
+def test_visibility_sequence_and_tint_follow_the_owner(fx_ctx: BuildContext) -> None:
+    visibility = Element(
+        spec="VISIBILITY_TRANSFORM",
+        uid="vis",
+        fields=(FieldValue("ConfigType", "VISIBILITY_TRANSFORM"), FieldValue("Conditions", _BIT)),
+    )
+    particle = PARTICLE.with_items("Transformer", (*PARTICLE.items("Transformer"), visibility))
+    root, _out = round_trip(asset_with("Particles", particle), fx_ctx)
+    owner = _owner(root)
+    (preview,) = previews_of(owner)
+
+    root.anno.asset.active_conditions = 1 << 2  # a state without the bit: the effect is off
+    apply_state(root)
+    assert owner.hide_viewport and preview.hide_viewport and preview.hide_render
+    root.anno.asset.active_conditions = _BIT
+    apply_state(root)
+    assert not owner.hide_viewport and not preview.hide_viewport
+
+    owner.anno.sequence_hidden = True  # a sequence track switches the effect off
+    show_hidden(owner)
+    assert preview.hide_viewport
+    owner.anno.sequence_hidden = False
+    show_hidden(owner)
+    assert not preview.hide_viewport
+
+    owner.color = (1.0, 0.0, 0.0, 0.5)  # a COLOR_TRANSFORM tint reaches the sprites through Object Info
+    sync_color(owner)
+    assert tuple(preview.color) == (1.0, 0.0, 0.0, 0.5)

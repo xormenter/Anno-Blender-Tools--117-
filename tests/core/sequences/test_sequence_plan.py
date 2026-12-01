@@ -86,3 +86,13 @@ def test_speed_scales_and_effect_on() -> None:
     assert plan.cycle == 1.0
     assert plan.effect_on("fx", 0.5) is True
     assert plan.effect_on("other", 0.5) is None
+
+
+def test_effect_elapsed_counts_from_the_span_start() -> None:
+    early = TrackElement.of({"Type": 1, "StartTime": 0, "EndTime": 500}, "fx")
+    late = TrackElement.of({"Type": 1, "StartTime": 1000, "EndTime": 2000}, "fx")
+    plan = PlaybackPlan.build(Sequence.of("e", {}, [[early, late]]), _clip)
+    assert plan.effect_elapsed("fx", 0.25) == 0.25
+    assert plan.effect_elapsed("fx", 0.75) is None  # between the spans
+    assert abs((plan.effect_elapsed("fx", 1.5) or 0.0) - 0.5) < 1e-9
+    assert plan.effect_elapsed("other", 1.5) is None

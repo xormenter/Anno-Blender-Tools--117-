@@ -113,3 +113,9 @@ class PlaybackPlan:
             return None
         t = self.local_time(seconds)
         return any(_covers(s, e, t, self.cycle) for s, e in spans)
+
+    def effect_elapsed(self, target: str, seconds: float) -> float | None:
+        """Seconds since the span of ``target`` showing at ``seconds`` began (None: not showing then)."""
+        t = self.local_time(seconds)
+        starts = [s for name, s, e in self.effects if name == target and _covers(s, e, t, self.cycle)]
+        return t - max(starts) if starts else None

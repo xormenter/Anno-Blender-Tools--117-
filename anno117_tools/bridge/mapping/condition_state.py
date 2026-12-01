@@ -24,6 +24,7 @@ from ...core.geometry.coordinate_system import blender_matrix_to_transform, tran
 from ...core.schema.field_spec import FieldKind
 from .. import kinds
 from ..animation.sequence_rows import asset_sequences
+from ..particles.particle_preview import sync_color, sync_visibility
 from ..properties.field_access import find_field, get_scalar, get_vector, set_scalar, set_vector
 from ..session_state import get_session
 from .bone_link import bone_name_for_hash, joint_parented, set_joint_local
@@ -337,9 +338,11 @@ def apply_color(obj: Any, active: int) -> None:
         if obj.get(TINT_KEY):
             obj.color = _WHITE
             del obj[TINT_KEY]
+            sync_color(obj)
         return
     obj.color = color
     obj[TINT_KEY] = True
+    sync_color(obj)
 
 
 def place_object(obj: Any, root: Any, active: int) -> None:
@@ -438,6 +441,7 @@ def show_hidden(obj: Any) -> None:
     hide = bool(obj.anno.condition_hidden) or bool(obj.anno.sequence_hidden)
     if bool(obj.hide_viewport) != hide:
         obj.hide_viewport = hide
+    sync_visibility(obj)
 
 
 def reset_visibility(root: Any) -> None:
