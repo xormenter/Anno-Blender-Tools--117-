@@ -187,8 +187,8 @@ def test_viewport_quads_face_the_view_empty(fx_ctx: BuildContext) -> None:
     assert switch.inputs["True"].default_value == bpy.data.objects[VIEW_NAME]
     view = bpy.data.objects[VIEW_NAME]
     assert bpy.context.scene.collection.objects.get(VIEW_NAME) is view  # evaluated only when in the scene
-    view.location = (0.0, -10.0, 0.0)  # an eye in front: the quad must stand up and face it
+    view.rotation_euler = (1.5707963, 0.0, 0.0)  # looking along +Y: the quad must stand up and face -Y
     bpy.context.scene.frame_set(1)
     evaluated = preview.evaluated_get(bpy.context.evaluated_depsgraph_get())
     normal = evaluated.data.polygons[0].normal
-    assert normal.y < -0.95  # faces the eye (slightly off: the emitter is not on the axis), not up
+    assert normal.y < -0.999  # parallel to the screen, not lying flat

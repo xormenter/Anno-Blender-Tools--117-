@@ -2,7 +2,8 @@
 
 Keeps the cache points of the current recording frame and draws each as a textured quad: camera-facing for
 view-aligned materials (spun by the rotation track), else turned by the rotation track as Euler angles. In the
-viewport the quads face the view (``view_follower`` keeps an Empty on it), in renders the active camera.
+viewport the quads take the view's rotation (``view_follower`` keeps an Empty on it), in renders the active
+camera's: parallel to the screen and upright, as game billboards are, whatever the eye position.
 Inputs: ``Start`` (scene seconds where frame 0 plays), ``Speed`` (cfg ``TimeScale``), ``Frame Time`` (ms),
 ``Frame Count``, ``Loop``.
 """
@@ -19,7 +20,7 @@ from .view_follower import view_object
 
 GROUP_NAME = "ANNO_RDP_Playback"
 VERSION_KEY = "anno117_version"
-VERSION = 2
+VERSION = 3
 UV_NAME = "UVMap"
 START = "Start"
 SPEED = "Speed"
@@ -105,16 +106,11 @@ def _rotation(b: _Builder, view: bpy.types.Object) -> Any:
     b.link(b.attribute(ROTATION, "FLOAT_VECTOR"), rot.inputs[0])
     camera = b.node("GeometryNodeObjectInfo", transform_space="RELATIVE")
     b.link(_viewer(b, view), camera.inputs["Object"])
-    to_camera = b.node("ShaderNodeVectorMath", operation="SUBTRACT")
-    b.link(camera.outputs["Location"], to_camera.inputs[0])
-    b.link(b.node("GeometryNodeInputPosition").outputs[0], to_camera.inputs[1])
-    facing = b.node("FunctionNodeAlignRotationToVector", axis="Z")
-    b.link(to_camera.outputs[0], facing.inputs["Vector"])
     spin = b.node("FunctionNodeAxisAngleToRotation")
     spin.inputs["Axis"].default_value = (0.0, 0.0, 1.0)
     b.link(b.math("MULTIPLY", rot.outputs["Y"], _TAU), spin.inputs["Angle"])
     billboard = b.node("FunctionNodeRotateRotation", rotation_space="LOCAL")
-    b.link(facing.outputs["Rotation"], billboard.inputs["Rotation"])
+    b.link(camera.outputs["Rotation"], billboard.inputs["Rotation"])  # parallel to the screen, upright
     b.link(spin.outputs["Rotation"], billboard.inputs["Rotate By"])
     euler = b.node("ShaderNodeVectorMath", operation="SCALE")
     b.link(b.attribute(ROTATION, "FLOAT_VECTOR"), euler.inputs[0])
