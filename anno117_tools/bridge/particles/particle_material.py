@@ -137,8 +137,10 @@ def _fill(mat: bpy.types.Material, spec: RdpMaterial, image: bpy.types.Image | N
     mat.use_backface_culling = False
 
 
-def particle_material(name: str, spec: RdpMaterial, ctx: BuildContext) -> bpy.types.Material:
-    """The material ``name`` (reused when it already exists, e.g. from another asset playing the same file)."""
+def particle_material(name: str, spec: RdpMaterial, ctx: BuildContext, grid: Grid | None = None) -> bpy.types.Material:
+    """The material ``name`` (reused when it already exists, e.g. from another asset playing the same file).
+
+    ``grid`` is the flipbook layout the cfg names (``SubImageSize``); without it the texture is scanned."""
     existing = bpy.data.materials.get(name)
     if existing is not None:
         return existing
@@ -147,5 +149,7 @@ def particle_material(name: str, spec: RdpMaterial, ctx: BuildContext) -> bpy.ty
         mat.use_nodes = True
     ctx.track(mat)
     image = ImageLoader(ctx).load(spec.texture, "diffuse") if spec.texture else None
+    if image is not None and grid is not None and not is_placeholder(image):
+        image[GRID_KEY] = grid
     _fill(mat, spec, image)
     return mat

@@ -12,7 +12,7 @@ from .rdp_file import RdpFile
 
 F32 = npt.NDArray[np.float32]
 I32 = npt.NDArray[np.int32]
-_U16_MAX = 65535.0
+_I16_MAX = 32767.0
 _U8_MAX = 255.0
 
 
@@ -56,10 +56,10 @@ class RdpTicks:
         age = np.arange(ticks) - first
         frame = (np.repeat(starts, counts) + age) % rdp.frame_count
         materials = np.frombuffer(rdp.blob("P_Materials"), dtype=np.uint8, count=len(counts))
-        quantised = _track(rdp, "T_Positions", "<u2", 3, ticks)
+        quantised = _track(rdp, "T_Positions", "<i2", 3, ticks)  # signed: 0 is the box centre
         center = np.asarray(rdp.center, dtype=np.float32)
         extents = np.asarray(rdp.extents, dtype=np.float32)
-        position = center + (quantised / _U16_MAX * 2.0 - 1.0) * extents
+        position = center + quantised / _I16_MAX * extents
         return RdpTicks(
             particle=particle,
             frame=frame.astype(np.int32),

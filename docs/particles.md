@@ -17,8 +17,12 @@ colour, plus one to six sprite materials. Code: `core/particles/` (`RdpFile`, `R
   `anno_rot`, `anno_scale`, `anno_color`, `anno_billboard`, `anno_age` and `anno_age_s`. Every particle that plays
   the same file shares this one mesh.
 - **Node group `ANNO_RDP_Playback`**: keeps the vertices of the current recording frame and draws each one as a
-  quad. View-aligned materials face the active camera; others are turned by the rotation track. Inputs: `Start`
-  (the scene time in seconds where frame 0 plays), `Frame Time`, `Frame Count` and `Loop`.
+  quad. View-aligned materials face the 3D viewport (a timer keeps the tiny helper Empty `ANNO_ParticleView` on the
+  view, since Geometry Nodes cannot read it) and the active camera in renders; others are turned by the rotation
+  track. Inputs: `Start` (the scene time in seconds where frame 0 plays), `Speed`, `Frame Time`, `Frame Count`
+  and `Loop`.
+- **Positions** are signed 16-bit values: `Center + value / 32767 * Extents`, so every particle starts at the
+  emitter.
 - **Materials `RDP:<stem>:<i>`**: unlit sprites, either additive or alpha-blended. The colour is texture × tick
   colour × object colour. The `cropUVWH` atlas crop is applied. Flipbooks are detected from the texture: square
   n×n sheets with transparent gutters, and horizontal strips of square cells. A flipbook cell is picked from the
@@ -32,6 +36,9 @@ colour, plus one to six sprite materials. Code: `core/particles/` (`RdpFile`, `R
 | VISIBILITY_TRANSFORM conditions | The child is hidden together with its Empty (condition state) |
 | COLOR_TRANSFORM tint | The Empty's object colour is copied to the child, and the material multiplies by it |
 | Sequence effect track (`ParticleID`) | The child shows during the track span and plays from the span start. It loops only if the file is looped |
+| cfg `TimeScale` | Sets `Speed` (playback rate) |
+| cfg `Color` / `Alpha` | Multiplied onto the child's object colour, together with the COLOR_TRANSFORM tint |
+| cfg `SubImageSize` | The flipbook layout (columns x rows); without it the texture is scanned |
 | Standalone (no sequence) | The effect loops so it stays visible while you scrub |
 
 ## Not previewed yet

@@ -7,7 +7,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from anno117_tools.core.domain.element import Element, FieldValue
 from anno117_tools.core.errors import ReadError
+from anno117_tools.core.particles.emitter_settings import EmitterSettings
 from anno117_tools.core.particles.flipbook_grid import flipbook_grid
 from anno117_tools.core.particles.rdp_codec import read_rdp, write_rdp
 from anno117_tools.core.particles.rdp_file import RdpFile
@@ -37,7 +39,7 @@ def synthetic(looped: bool = False) -> bytes:
         + _blob("P_Ends", struct.pack("<2H", *ends))
         + _blob("P_Materials", bytes((0, 1)))
         + f"<TotalTickCount>{ticks}</>\r\n".encode()
-        + _blob("T_Positions", struct.pack("<12H", 0, 0, 0, 65535, 65535, 65535, *([32768] * 6)))
+        + _blob("T_Positions", struct.pack("<12h", -32767, -32767, -32767, 32767, 32767, 32767, *([0] * 6)))
         + _blob("T_Rotations", bytes(range(12)))
         + _blob("T_Scales", bytes([255] * 12))
         + _blob("T_Colors", bytes([255, 128, 0, 255] * 4))
@@ -117,3 +119,15 @@ def test_flipbook_strip_and_single() -> None:
     assert flipbook_grid(np.ones((256, 3072), dtype=np.float32)) == (12, 1)
     assert flipbook_grid(np.ones((64, 64), dtype=np.float32)) == (1, 1)  # no gutters
     assert flipbook_grid(np.zeros((64, 64), dtype=np.float32)) == (1, 1)
+
+
+def test_emitter_settings_from_the_cfg() -> None:
+    fields = (
+        FieldValue("TimeScale", 3.0),
+        FieldValue("Color", (1.0, 0.5, None)),
+        FieldValue("Alpha", 0.4),
+        FieldValue("SubImageSize", (8.0, 8.0, 64.0)),
+    )
+    settings = EmitterSettings.of(Element(spec="PARTICLE", uid="p", fields=fields))
+    assert settings == EmitterSettings(3.0, (1.0, 0.5, 0.0, 0.4), (8, 8))
+    assert EmitterSettings.of(Element(spec="PARTICLE", uid="p")) == EmitterSettings()

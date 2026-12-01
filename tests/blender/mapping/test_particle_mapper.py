@@ -23,7 +23,8 @@ from anno117_tools.bridge.particles.particle_preview import (
     restart,
     sync_color,
 )
-from anno117_tools.bridge.particles.playback_nodes import LOOP, START
+from anno117_tools.bridge.particles.playback_nodes import LOOP, SPEED, START, VIEW_SWITCH
+from anno117_tools.bridge.particles.view_follower import VIEW_NAME
 from anno117_tools.core.domain.element import ChildList, Element, FieldValue
 from anno117_tools.core.particles.rdp_codec import write_rdp
 from anno117_tools.core.particles.rdp_node import RdpNode
@@ -59,7 +60,7 @@ def _rdp() -> bytes:
             RdpNode("P_Ends", data=struct.pack("<2H", 2, 3)),
             RdpNode("P_Materials", data=bytes(2)),
             value("TotalTickCount", "4"),
-            RdpNode("T_Positions", data=struct.pack("<12H", *([32768] * 12))),
+            RdpNode("T_Positions", data=struct.pack("<12h", *([0] * 12))),
             RdpNode("T_Rotations", data=bytes(12)),
             RdpNode("T_Scales", data=bytes([255] * 12)),
             RdpNode("T_Colors", data=bytes([255] * 16)),
@@ -163,3 +164,31 @@ def test_visibility_sequence_and_tint_follow_the_owner(fx_ctx: BuildContext) -> 
     owner.color = (1.0, 0.0, 0.0, 0.5)  # a COLOR_TRANSFORM tint reaches the sprites through Object Info
     sync_color(owner)
     assert tuple(preview.color) == (1.0, 0.0, 0.0, 0.5)
+
+
+def test_cfg_speed_and_tint_apply(fx_ctx: BuildContext) -> None:
+    fields = (FieldValue("TimeScale", 2.0), FieldValue("Color", (0.5, 1.0, 1.0)), FieldValue("Alpha", 0.4))
+    particle = replace(PARTICLE, fields=(*PARTICLE.fields, *fields))
+    root, _out = round_trip(asset_with("Particles", particle), fx_ctx)
+    owner = _owner(root)
+    (preview,) = previews_of(owner)
+    assert get_input(preview, SPEED) == pytest.approx(2.0)
+    assert tuple(preview.color) == pytest.approx((0.5, 1.0, 1.0, 0.4))
+    assert [_quads_at(preview, f) for f in (0, 1)] == [0, 2]  # twice as fast: scene frame 1 plays frame 2
+    owner.color = (0.5, 0.5, 0.5, 1.0)  # a COLOR_TRANSFORM tint stacks on the cfg tint
+    sync_color(owner)
+    assert tuple(preview.color) == pytest.approx((0.25, 0.5, 0.5, 0.4))
+
+
+def test_viewport_quads_face_the_view_empty(fx_ctx: BuildContext) -> None:
+    root, _out = round_trip(asset_with("Particles", PARTICLE), fx_ctx)
+    (preview,) = previews_of(_owner(root))
+    switch = preview.modifiers[MODIFIER].node_group.nodes[VIEW_SWITCH]
+    assert switch.inputs["True"].default_value == bpy.data.objects[VIEW_NAME]
+    view = bpy.data.objects[VIEW_NAME]
+    assert bpy.context.scene.collection.objects.get(VIEW_NAME) is view  # evaluated only when in the scene
+    view.location = (0.0, -10.0, 0.0)  # an eye in front: the quad must stand up and face it
+    bpy.context.scene.frame_set(1)
+    evaluated = preview.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    normal = evaluated.data.polygons[0].normal
+    assert normal.y < -0.95  # faces the eye (slightly off: the emitter is not on the axis), not up

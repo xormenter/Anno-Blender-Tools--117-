@@ -3,7 +3,8 @@
 The Empty keeps owning the cfg element; its child ``<name>.fx`` is a viewport-only mesh object (kind NONE, never
 exported) that shows the shared cache mesh through the ``ANNO_RDP_Playback`` modifier. The child follows its
 Empty: the condition state hides it with its parent (``condition_state._descendants``), ``show_hidden`` adds the
-sequence-effect layer, ``apply_color`` copies the COLOR_TRANSFORM tint, and the sequence preview sets ``Start``.
+sequence-effect layer, ``apply_color`` copies the COLOR_TRANSFORM tint (times the cfg ``Color``/``Alpha``), and the
+sequence preview sets ``Start``. The cfg ``TimeScale`` sets ``Speed``.
 """
 
 from __future__ import annotations
@@ -14,11 +15,13 @@ from typing import TYPE_CHECKING, Any
 import bpy
 
 from ...core.domain.data_path import DataPath
+from ...core.particles.emitter_settings import EmitterSettings
+from ...core.particles.flipbook_grid import Grid
 from ...core.particles.rdp_file import RdpFile
 from ...core.validation.issue import Severity
 from .cache_mesh import FRAME_COUNT_KEY, FRAME_TIME_KEY, LOOPED_KEY, build_cache_mesh, find_cache_mesh
 from .particle_material import particle_material
-from .playback_nodes import FRAME_COUNT, FRAME_TIME, LOOP, START, playback_group
+from .playback_nodes import FRAME_COUNT, FRAME_TIME, LOOP, SPEED, START, playback_group
 
 if TYPE_CHECKING:
     from ..mapping.build_context import BuildContext
@@ -27,6 +30,7 @@ log = logging.getLogger(__name__)
 
 PREVIEW_KEY = "anno117_particle_preview"
 MODIFIER = "AnnoParticles"
+TINT_KEY = "anno117_particle_tint"  # the cfg Color + Alpha, multiplied onto the Empty's colour
 
 
 def is_preview(obj: Any) -> bool:
@@ -37,7 +41,7 @@ def previews_of(obj: Any) -> list[Any]:
     return [child for child in obj.children if is_preview(child)]
 
 
-def _cache(path: DataPath, ctx: BuildContext) -> bpy.types.Mesh | None:
+def _cache(path: DataPath, ctx: BuildContext, grid: Grid | None) -> bpy.types.Mesh | None:
     mesh = ctx.meshes.get(path) or find_cache_mesh(path)
     if mesh is not None:
         ctx.meshes[path] = mesh
@@ -49,7 +53,7 @@ def _cache(path: DataPath, ctx: BuildContext) -> bpy.types.Mesh | None:
     mesh = build_cache_mesh(path, rdp)
     ctx.track(mesh)
     for index, spec in enumerate(rdp.materials()):
-        mesh.materials.append(particle_material(f"RDP:{path.stem}:{index}", spec, ctx))
+        mesh.materials.append(particle_material(f"RDP:{path.stem}:{index}", spec, ctx, grid))
     ctx.meshes[path] = mesh
     return mesh
 
@@ -75,11 +79,14 @@ def set_input(preview: Any, name: str, value: Any) -> None:
         socket.value = value
 
 
-def build_preview(owner: bpy.types.Object, file_name: str, ctx: BuildContext) -> bpy.types.Object | None:
+def build_preview(
+    owner: bpy.types.Object, file_name: str, ctx: BuildContext, settings: EmitterSettings | None = None
+) -> bpy.types.Object | None:
     """Attach the playback child to ``owner``; None (with an Issue) when the file is missing or unreadable."""
+    settings = settings or EmitterSettings()
     path = DataPath.of(file_name)
     try:
-        mesh = _cache(path, ctx)
+        mesh = _cache(path, ctx, settings.grid)
     except Exception:
         log.exception("particle file %s could not be read", path.key)
         ctx.add_issue(Severity.WARNING, "particle.unreadable", f"Particle file unreadable: {path.key}", path=path.key)
@@ -95,10 +102,12 @@ def build_preview(owner: bpy.types.Object, file_name: str, ctx: BuildContext) ->
     modifier.node_group = playback_group()
     set_input(preview, FRAME_TIME, float(mesh[FRAME_TIME_KEY]))
     set_input(preview, FRAME_COUNT, int(mesh[FRAME_COUNT_KEY]))
+    set_input(preview, SPEED, settings.time_scale)
+    preview[TINT_KEY] = settings.tint
     for slot, material in zip(preview.material_slots, mesh.materials, strict=True):
         slot.link = "OBJECT"  # the quads built by the node group carry no material list; object slots apply
         slot.material = material
-    preview.color = owner.color
+    preview.color = _tinted(owner, preview)
     return preview
 
 
@@ -122,7 +131,13 @@ def sync_visibility(owner: Any) -> None:
             preview.hide_render = wanted
 
 
+def _tinted(owner: Any, preview: Any) -> tuple[float, ...]:
+    tint = preview.get(TINT_KEY) or (1.0, 1.0, 1.0, 1.0)
+    return tuple(float(a) * float(b) for a, b in zip(owner.color, tint, strict=True))
+
+
 def sync_color(owner: Any) -> None:
     for preview in previews_of(owner):
-        if tuple(preview.color) != tuple(owner.color):
-            preview.color = owner.color
+        wanted = _tinted(owner, preview)
+        if any(abs(a - b) > 1e-6 for a, b in zip(preview.color, wanted, strict=True)):
+            preview.color = wanted

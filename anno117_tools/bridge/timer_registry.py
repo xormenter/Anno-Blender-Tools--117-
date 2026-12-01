@@ -16,13 +16,17 @@ from .session_state import get_session
 log = logging.getLogger(__name__)
 
 
-def add_timer(owner: str, function: Callable[[], float | None], first_interval: float = 0.0) -> None:
-    """Register ``function`` as a timer and remember it under ``owner`` (finished timers are pruned)."""
+def add_timer(
+    owner: str, function: Callable[[], float | None], first_interval: float = 0.0, persistent: bool = False
+) -> None:
+    """Register ``function`` as a timer and remember it under ``owner`` (finished timers are pruned).
+
+    ``persistent`` timers survive loading another file."""
     owners = get_session().timers
     alive = [f for f in owners.get(owner, []) if bpy.app.timers.is_registered(f)]
     alive.append(function)
     owners[owner] = alive
-    bpy.app.timers.register(function, first_interval=first_interval)
+    bpy.app.timers.register(function, first_interval=first_interval, persistent=persistent)
 
 
 def cancel_timers(owner: str) -> None:

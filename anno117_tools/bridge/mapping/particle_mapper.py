@@ -8,6 +8,7 @@ import bpy
 
 from ...core.domain.data_path import DataPath
 from ...core.domain.element import Element
+from ...core.particles.emitter_settings import EmitterSettings
 from .. import kinds
 from ..particles.particle_preview import build_preview
 from .part_mapper import asset_root_of
@@ -41,7 +42,7 @@ class ParticleMapper:
         ctx.store(element, obj.anno.element)
         apply_transform(obj, element, asset_root_of(parent), ctx)
         if stem:
-            build_preview(obj, str(file_name), ctx)
+            build_preview(obj, str(file_name), ctx, EmitterSettings.of(element))
         return obj
 
     def extract(self, obj: bpy.types.Object, ctx: ExtractContext) -> Element:
