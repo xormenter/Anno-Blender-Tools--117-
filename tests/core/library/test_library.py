@@ -214,7 +214,7 @@ def test_addon_version_matches_manifest() -> None:
     pyproject = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
     assert manifest["version"] == ADDON_VERSION
     assert pyproject["project"]["version"] == ADDON_VERSION
-    assert library_epoch(ADDON_VERSION) == CONVERTER_VERSION
+    assert CONVERTER_VERSION.startswith(library_epoch(ADDON_VERSION) + "-s")
 
 
 def test_catalogs(tmp_path: Path) -> None:
