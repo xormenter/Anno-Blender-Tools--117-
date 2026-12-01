@@ -113,6 +113,8 @@ class ANNO_PT_element(bpy.types.Panel):
             draw_element(layout, data, spec, hidden=hidden, registry=services.registry, conditions=services.conditions)
             draw_transformers(layout, obj, services.conditions)
             draw_visible_in(layout, obj, catalogs(context).sequences)
+            if kind in (kinds.ASSET, kinds.MODEL, kinds.CLOTH, kinds.FILE):
+                layout.prop(obj.anno, "dye_variation")
             if kind in (kinds.MODEL, kinds.CLOTH):
                 draw_lods(layout, obj)
             if kind == kinds.DUMMY:

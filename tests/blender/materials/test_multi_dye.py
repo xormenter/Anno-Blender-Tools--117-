@@ -74,3 +74,12 @@ def test_palette_is_wired_and_tints(ctx: BuildContext) -> None:
     assert grp.inputs["Dye Mask"].is_linked
     assert grp.inputs["Dye Color A"].is_linked
     assert grp.inputs["Use Multi Dye"].default_value == 1.0
+    # the palette column comes from the object (and its instancer), not from a scene-wide setting
+    attrs = [n for n in tree.nodes if n.bl_idname == "ShaderNodeAttribute"]
+    assert {(n.attribute_type, n.attribute_name) for n in attrs} == {
+        ("OBJECT", "anno_dye_variation"),
+        ("INSTANCER", "anno_dye_variation"),
+    }
+    assert all(n.outputs["Fac"].is_linked for n in attrs)
+    uvs = [n for n in tree.nodes if n.name.startswith("AnnoDyeUV")]
+    assert uvs and all(n.inputs[0].is_linked for n in uvs)

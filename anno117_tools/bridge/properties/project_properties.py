@@ -55,13 +55,6 @@ class AnnoProjectProperties(bpy.types.PropertyGroup):
             default=(1.0, 1.0, 1.0),
             description="Colour of the player-dyed (mask) regions in the material preview",
         ),
-        "dye_variation": IntProperty(
-            name="Dye Variation",
-            min=0,
-            max=63,
-            default=0,
-            description="Column of the multi-dye palette used in the material preview",
-        ),
         "issues": CollectionProperty(name="Issues", type=AnnoIssueItem),
         "active_issue": IntProperty(name="Active Issue", default=-1),
     }

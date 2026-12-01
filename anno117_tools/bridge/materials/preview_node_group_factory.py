@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 import bpy
 
+from ...core.library.cache_key import PREVIEW_SHADER_VERSION
 from ...core.materials.material_schema import MaterialDescription, ParamKind, ParamSpec, SectionSpec, ShaderSchema
 from ...core.materials.preview_semantics import PreviewFamily, PreviewSlots, preview_slots
 from ...core.schema.field_spec import FieldKind
@@ -18,7 +19,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-GROUP_VERSION = 6
+GROUP_VERSION = PREVIEW_SHADER_VERSION  # in the library cache key: built unit materials follow a change
 _FULL_FAMILIES = frozenset({PreviewFamily.PBR, PreviewFamily.CLOTH})
 _WHITE = (1.0, 1.0, 1.0, 1.0)
 _TEX_SUFFIXES = ("tex", "mask", "map")
@@ -86,6 +87,9 @@ def uv_group_name() -> str:
 
 _DYE_NODE_PREFIX = "AnnoDye"
 _DYE_VEC_PREFIX = "AnnoDyeUV"
+# Object custom property with the multi-dye palette column, read by an Attribute node: on the drawn object and on
+# the empty instancing it (a sub-file / library instance); the two are added. Set via ``Object.anno.dye_variation``.
+DYE_ATTRIBUTE = "anno_dye_variation"
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,7 +98,6 @@ class PreviewState:
 
     night: bool = False
     player_color: tuple[float, float, float] = (1.0, 1.0, 1.0)
-    dye_variation: int = 0
     scroll_time: float = 0.0  # scene time in seconds (frame / fps), drives cTexScrollSpeed
 
 
@@ -155,7 +158,6 @@ def scene_state() -> PreviewState:
     return PreviewState(
         bool(project.night_preview),
         (color[0], color[1], color[2]),
-        int(getattr(project, "dye_variation", 0)),
         float(scene.frame_current) / max(fps, 1e-6),
     )
 
@@ -173,12 +175,6 @@ def apply_state(mat: bpy.types.Material, state: PreviewState) -> None:
             node.inputs["Player Color"].default_value = (*state.player_color, 1.0)
         elif node.node_tree.name.startswith(_UV_GROUP_PREFIX):
             node.inputs["Scroll Time"].default_value = state.scroll_time
-    for node in tree.nodes:
-        if node.bl_idname == "ShaderNodeTexImage" and node.name.startswith(_DYE_NODE_PREFIX) and node.image:
-            width = max(1, node.image.size[0])
-            vec = tree.nodes.get(node.name.replace(_DYE_NODE_PREFIX, _DYE_VEC_PREFIX))
-            if vec is not None:
-                vec.inputs[0].default_value = ((state.dye_variation % width) + 0.5) / width
 
 
 class PreviewNodeGroupFactory:
@@ -380,7 +376,13 @@ class PreviewNodeGroupFactory:
         if palette is None:
             return
         palette.image.colorspace_settings.name = "sRGB"  # the loader only marks diffuse as sRGB; the palette is colour
-        # Column is set by apply_state (any palette width); row 0 is the top of the image (v near 1).
+        # Column: the object's dye variation (+ its instancer's), u = (column mod width + 0.5) / width, per object in
+        # one shared material. Row 0 is the top of the image (v near 1).
+        width = float(max(1, palette.image.size[0]))
+        own = n.add("ShaderNodeAttribute", attribute_type="OBJECT", attribute_name=DYE_ATTRIBUTE)
+        inst = n.add("ShaderNodeAttribute", attribute_type="INSTANCER", attribute_name=DYE_ATTRIBUTE)
+        column = n.math("FLOORED_MODULO", n.math("ADD", own.outputs["Fac"], inst.outputs["Fac"]), width)
+        u = n.math("DIVIDE", n.math("ADD", n.math("FLOOR", column), 0.5), width)
         for socket, v in (("Dye Color A", 0.75), ("Dye Color B", 0.25)):
             node = n.add("ShaderNodeTexImage", image=palette.image, interpolation="Closest", extension="EXTEND")
             node.name = f"{_DYE_NODE_PREFIX}{socket[-1]}"
@@ -388,7 +390,7 @@ class PreviewNodeGroupFactory:
             # an unlinked Vector input means "use the mesh UVs", so the sample point is a linked node
             uv = n.add("ShaderNodeCombineXYZ")
             uv.name = f"{_DYE_VEC_PREFIX}{socket[-1]}"
-            uv.inputs[0].default_value = 0.0625
+            n.link(u, uv.inputs[0])
             uv.inputs[1].default_value = v
             n.link(uv.outputs[0], node.inputs["Vector"])
             n.link(node.outputs["Color"], grp.inputs[socket])

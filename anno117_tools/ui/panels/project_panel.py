@@ -56,7 +56,6 @@ class ANNO_PT_project(bpy.types.Panel):
             row = layout.row(align=True)
             row.prop(context.scene.anno_project, "player_color", text="Player")
             row.prop(context.scene.anno_project, "night_preview", text="Night", toggle=True)
-            layout.prop(context.scene.anno_project, "dye_variation", text="Dye variation")
         except Exception:
             log.exception("project panel failed to draw")
             layout.label(text="Project panel failed, see the log", icon="ERROR")
