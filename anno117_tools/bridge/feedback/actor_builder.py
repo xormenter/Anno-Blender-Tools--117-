@@ -8,6 +8,7 @@ empty stands in. The actors are not children of the asset, so the export never s
 from __future__ import annotations
 
 import logging
+import random
 from collections.abc import Callable
 from typing import Any
 
@@ -23,15 +24,19 @@ COLLECTION = "Feedback Preview"
 SIGNATURE_KEY = "anno_feedback_signature"
 OWNER_KEY = "anno_feedback_owner"
 SOURCE_KEY = "anno_feedback_src"
+VIS_KEY = "anno_feedback_vis"  # Conditions of the VISIBILITY transformers above a part (a tool shown by a state)
+SCALE_KEY = "anno_feedback_scale"  # the part's own scale, restored when its state shows it
 _LINKER_KEY = "anno117_feedback_linker"
+_LOD_MESHES_KEY = "anno117_feedback_lod_meshes"
+LOD_LEVELS = {"HIGH": 0, "MEDIUM": 1, "LOW": 99}  # LOW: the lowest LOD the model has
 
 
 def collection_name(root: Any) -> str:
     return f"{COLLECTION} ({root.name})"
 
 
-def signature(result: SimResult) -> str:
-    return repr(tuple((t.config_key, t.actor, t.guid, t.unit_cfg) for t in result.timelines))
+def signature(result: SimResult, lod: str = "HIGH") -> str:
+    return repr((lod, tuple((t.config_key, t.actor, t.guid, t.unit_cfg) for t in result.timelines)))
 
 
 def collection_of(root: Any) -> Any:
@@ -88,7 +93,80 @@ def _unit_matrix(obj: Any) -> Any:
     return matrix
 
 
-def _copy_unit(name: str, unit: Any, collection: Any) -> dict[str, Any] | None:
+def visibility_conditions(obj: Any) -> list[int]:
+    """The non-zero Conditions of every VISIBILITY_TRANSFORM on ``obj`` and its parents up to the unit asset. The part
+    shows when each of them shares a bit with the active state (``condition_state.visible``)."""
+    from ..mapping.condition_state import VISIBILITY, conditions_of, transformer_subs
+
+    found: list[int] = []
+    seen = 0
+    while obj is not None and seen < 256 and str(obj.anno.kind) != kinds.ASSET:
+        data = obj.anno.element
+        if data.spec:
+            found += [conditions_of(s) for s in transformer_subs(data) if s.spec == VISIBILITY]
+        obj = obj.parent
+        seen += 1
+    return [c for c in found if c != 0]
+
+
+def shown_in(conditions: Any, active: int) -> bool:
+    return all(int(c) & active for c in conditions)
+
+
+def _lod_items(src: Any) -> Any:
+    """The LOD list of a model: a skinned model keeps it on its armature, the mesh object is its child."""
+    if len(src.anno.model.lods):
+        return src.anno.model.lods
+    parent = src.parent
+    return parent.anno.model.lods if parent is not None and parent.type == "ARMATURE" else ()
+
+
+def _lod_mesh(context: Any, src: Any, lod: int) -> Any:
+    """The mesh of LOD ``min(lod, lowest)`` of ``src``, loaded once per rdm; None keeps the unit's own mesh."""
+    items = sorted((i for i in _lod_items(src) if i.data_path), key=lambda i: int(i.lod))
+    usable = [i for i in items if int(i.lod) <= lod]
+    if not usable or int(usable[-1].lod) == 0:
+        return None
+    item = usable[-1]
+    if item.mesh is not None:
+        return item.mesh
+    cache = bpy.app.driver_namespace.setdefault(_LOD_MESHES_KEY, {})
+    key = str(item.data_path)
+    mesh = cache.get(key)
+    try:
+        if mesh is not None and mesh.name:
+            return mesh
+    except ReferenceError:
+        pass
+    from ..mapping.build_context import BuildContext
+    from ..mapping.model_mesh_flow import get_rdm_mesh
+    from ..services.project_service import ProjectService
+
+    project = ProjectService(context)
+    ctx = BuildContext(
+        registry=project.registry(),
+        mappers=project.mappers(),
+        fs=project.file_system(),
+        settings=project.settings,
+        collection=context.scene.collection,
+    )
+    mesh = get_rdm_mesh(DataPath.of(key), key, ctx)
+    cache[key] = mesh
+    return mesh
+
+
+def _use_mesh(copy: Any, mesh: Any) -> None:
+    """Swap the copy's mesh, keeping its materials (object-linked: the LOD mesh has none of its own)."""
+    keep = [slot.material for slot in copy.material_slots]
+    copy.data = mesh
+    while len(mesh.materials) < len(keep):
+        mesh.materials.append(None)
+    for slot, material in zip(copy.material_slots, keep, strict=False):
+        slot.link = "OBJECT"
+        slot.material = material
+
+
+def _copy_unit(name: str, unit: Any, collection: Any, context: Any = None, lod: int = 0) -> dict[str, Any] | None:
     sources = [o for o in unit.all_objects if o.type in ("ARMATURE", "MESH")]
     if not sources:
         return None
@@ -99,6 +177,19 @@ def _copy_unit(name: str, unit: Any, collection: Any) -> dict[str, Any] | None:
         copy[SOURCE_KEY] = src.name
         collection.objects.link(copy)
         copies[src] = copy
+        if src.type == "MESH" and context is not None and lod > 0:
+            try:
+                mesh = _lod_mesh(context, src, lod)
+                if mesh is not None:
+                    _use_mesh(copy, mesh)
+            except Exception:
+                log.exception("LOD %d of %s unavailable, keeping LOD 0", lod, src.name)
+    # the game rolls a palette column per unit: one shared material, the column comes from the object property
+    from ..materials.preview_node_group_factory import DYE_ATTRIBUTE
+
+    column = random.Random(name).randrange(64)
+    for copy in copies.values():
+        copy[DYE_ATTRIBUTE] = column
     # The driver moves and turns only this empty; the unit's objects keep their cfg transform below it (a unit model
     # is usually turned inside its cfg, e.g. +90 degrees about Z, and that turn decides where the unit looks).
     holder = bpy.data.objects.new(name, None)
@@ -116,6 +207,14 @@ def _copy_unit(name: str, unit: Any, collection: Any) -> dict[str, Any] | None:
         for modifier in getattr(copy, "modifiers", ()):
             if modifier.type == "ARMATURE" and modifier.object in copies:
                 modifier.object = copies[modifier.object]
+    # A tool held only in some states: the driver scales it to 0 in the others (hide_viewport would make Blender
+    # rebuild the depsgraph on every switch). A child inherits its parent's scale, so only the topmost part toggles.
+    for src, copy in copies.items():
+        conditions = visibility_conditions(src)
+        if conditions and not (src.parent in copies and visibility_conditions(src.parent) == conditions):
+            copy[VIS_KEY] = conditions
+            copy[SCALE_KEY] = tuple(copy.scale)
+            copy.scale = (0.0, 0.0, 0.0)
     parts = [*copies.values(), holder]
     return {"holder": holder, "parts": parts, "src": {s.name: c for s, c in copies.items()}}
 
@@ -158,7 +257,11 @@ def clear(root: Any) -> None:
 
 
 def build(
-    context: Any, root: Any, result: SimResult, units_ready: Callable[[], None] | None = None
+    context: Any,
+    root: Any,
+    result: SimResult,
+    units_ready: Callable[[], None] | None = None,
+    lod: str = "HIGH",
 ) -> dict[tuple[int, int], dict[str, Any]]:
     """Create the actor objects for ``result``; returns {(config_key, actor): {holder, parts, src}}.
 
@@ -168,14 +271,14 @@ def build(
     clear(root)
     collection = bpy.data.collections.new(collection_name(root))
     collection[OWNER_KEY] = root.name
-    collection[SIGNATURE_KEY] = signature(result)
+    collection[SIGNATURE_KEY] = signature(result, lod)
     parents = root.users_collection
     (parents[0] if parents else context.scene.collection).children.link(collection)
     actors: dict[tuple[int, int], dict[str, Any]] = {}
     for timeline in result.timelines:
         name = f"Actor {timeline.config_key}.{timeline.actor}"
         unit = unit_collection(context, timeline.unit_cfg)
-        made = _copy_unit(name, unit, collection) if unit is not None else None
+        made = _copy_unit(name, unit, collection, context, LOD_LEVELS.get(lod, 0)) if unit is not None else None
         if made is None:
             made = _arrow(name, collection)
         for obj in made["parts"]:
@@ -188,7 +291,7 @@ def build(
         stale = True
     if units_ready is not None and stale:
         # the build finished synchronously (no window): use the units now
-        return find(root, result) or build(context, root, result)
+        return find(root, result, lod) or build(context, root, result, lod=lod)
     return actors
 
 
@@ -211,10 +314,10 @@ def _build_missing_units(context: Any, collection: Any, units_ready: Callable[[]
         log.exception("unit library build could not start, actors stay arrows")
 
 
-def find(root: Any, result: SimResult) -> dict[tuple[int, int], dict[str, Any]] | None:
+def find(root: Any, result: SimResult, lod: str = "HIGH") -> dict[tuple[int, int], dict[str, Any]] | None:
     """The actors of an up-to-date collection (same signature), rebuilt from its objects; None when stale."""
     collection = collection_of(root)
-    if collection is None or collection.get(SIGNATURE_KEY) != signature(result):
+    if collection is None or collection.get(SIGNATURE_KEY) != signature(result, lod):
         return None
     by_actor: dict[str, list[Any]] = {}
     for obj in collection.objects:  # "Actor 12.3" (holder / arrow) or "Actor 12.3 <source name>"

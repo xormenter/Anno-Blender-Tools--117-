@@ -9,7 +9,7 @@ import logging
 from typing import Any
 
 import bpy
-from bpy.props import BoolProperty, CollectionProperty, FloatProperty, IntProperty
+from bpy.props import BoolProperty, CollectionProperty, EnumProperty, FloatProperty, IntProperty
 
 from .feedback_hidden_item import AnnoFeedbackHiddenItem
 
@@ -45,6 +45,23 @@ class AnnoFeedbackPreviewProperties(bpy.types.PropertyGroup):
     window_seconds: FloatProperty(name="Window", min=1.0, default=60.0, subtype="TIME_ABSOLUTE", update=_resim)  # type: ignore[valid-type]
     roll_create_chance: BoolProperty(name="Roll Create Chance", default=False, update=_resim)  # type: ignore[valid-type]
     show_lanes: BoolProperty(name="Show Lanes", default=False)  # type: ignore[valid-type]
+    animate: BoolProperty(
+        name="Animate Units",
+        description="Play the unit animations. Off: units glide along their paths in one pose, which plays much faster",
+        default=True,
+        update=_resim,
+    )  # type: ignore[valid-type]
+    unit_lod: EnumProperty(
+        name="Unit Detail",
+        description="Mesh detail (LOD) of the preview units",
+        items=(
+            ("LOW", "Low", "The lowest LOD of each unit (fastest)"),
+            ("MEDIUM", "Medium", "LOD 1"),
+            ("HIGH", "High", "LOD 0, as in close-ups"),
+        ),
+        default="LOW",
+        update=_resim,
+    )  # type: ignore[valid-type]
     lanes_config_filter: IntProperty(name="Config Filter", min=-1, default=-1)  # type: ignore[valid-type]  # -1 = all
     window_used: FloatProperty(name="Window Used", default=0.0)  # type: ignore[valid-type]
     # Saved preview range (restored when the preview is switched off).

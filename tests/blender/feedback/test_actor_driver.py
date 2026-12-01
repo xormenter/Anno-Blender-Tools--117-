@@ -99,9 +99,9 @@ def test_handler_places_and_hides(root: bpy.types.Object) -> None:
     fps = actor_driver.scene_fps(scene)
     scene.frame_set(round(1 + 1.0 * fps))
     assert tuple(holder.location) == pytest.approx((2.0, 3.0, 0.5), abs=0.1)  # file (2, .5, 3) -> (x, z, y)
-    assert not holder.hide_viewport
+    assert not holder.hide_viewport and holder.scale.length > 0.0
     scene.frame_set(round(1 + 3.0 * fps))
-    assert holder.hide_viewport
+    assert holder.scale.length == 0.0 and not holder.hide_viewport  # gone by scale: no depsgraph rebuild
     scene.frame_set(round(1 + 100 * fps))  # outside the window: holds the last state
     assert tuple(holder.location) == pytest.approx((4.0, 6.0, 1.0), abs=1e-4)
     actor_driver.show(bpy.context, root, False)

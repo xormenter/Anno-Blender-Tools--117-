@@ -46,6 +46,9 @@ def draw_feedback_preview(layout: Any, root: Any) -> None:
     label = window_text(cached_result(root))
     if label:
         col.label(text=label)
+    row = col.row(align=True)
+    row.prop(props, "animate")
+    row.prop(props, "unit_lod", text="")
     col.prop(props, "roll_create_chance")
     col.prop(props, "show_lanes", text="Show lanes in timeline")
     draw_operator(layout, "anno.feedback_preview_clear", text="Clear Feedback Preview", icon="TRASH")

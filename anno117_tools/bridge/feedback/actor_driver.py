@@ -24,6 +24,7 @@ from ..animation import preview_driver
 from ..animation.animation_loader import DURATION, clip_action, load_clip, scene_fps
 from ..animation.preview_driver import FIRST_FRAME, plan_of
 from ..animation.sequence_rows import asset_sequences, model_clips
+from ..mapping.condition_state import unsigned
 from ..timer_registry import add_timer, cancel_timers
 from . import actor_builder
 from .feedback_model import read_configs
@@ -221,6 +222,24 @@ def _build_strips(context: Any, timeline: Any, made: dict[str, Any], cache: _Str
             _add_clip(model, action, begin, end, playback, fps)
 
 
+def _freeze(made: dict[str, Any]) -> None:
+    """Statue mode: pose each armature once with the first frame of its first clip and drop its strips. A posed
+    armature without animation is evaluated once, not every frame; the actor still walks its path."""
+    for obj in made["parts"]:
+        data = obj.animation_data
+        if obj.type != "ARMATURE" or data is None:
+            continue
+        track = next((t for t in data.nla_tracks if t.name == TRACK), None)
+        strip = min(track.strips, key=lambda st: st.frame_start, default=None) if track is not None else None
+        if strip is not None and strip.action is not None:
+            data.action = strip.action
+            if strip.action_slot is not None:
+                data.action_slot = strip.action_slot
+            obj.pose.apply_pose_from_action(strip.action, evaluation_time=strip.action_frame_start)
+            data.action = None
+    _clear_strips(made)
+
+
 def _add_clip(armature: Any, action: Any, begin: float, end: float, playback: float, fps: float) -> None:
     """Play ``action`` from ``begin`` to ``end`` seconds on the actor's single feedback track.
 
@@ -250,9 +269,36 @@ def _add_clip(armature: Any, action: Any, begin: float, end: float, playback: fl
 # ------------------------------------------------------------------------------------------- per frame work
 
 
-def _entry(key: tuple[int, int], timeline: Any, made: dict[str, Any], hidden: bool) -> dict[str, Any]:
+def _segment_masks(context: Any, cache: _StripCache, timeline: Any) -> list[int]:
+    """Per segment, the condition bits the State tracks of its unit sequence set (0 without a sequence)."""
+    sequences = _unit_sequences(context, cache, timeline.unit_cfg) if timeline.unit_cfg else {}
+    masks = []
+    for segment in timeline.segments:
+        sequence = sequences.get(segment.sequence_id) if segment.sequence_id >= 0 else None
+        masks.append(unsigned(sequence.state_mask()) if sequence is not None else 0)
+    return masks
+
+
+def _toggles(parts: list[Any]) -> list[tuple[Any, list[int], tuple[float, ...]]]:
+    """(object, its VISIBILITY conditions, its own scale) of the parts a unit state shows (tools in a hand)."""
+    found = []
+    for part in parts:
+        conditions = part.get(actor_builder.VIS_KEY)
+        if conditions:
+            found.append(
+                (part, [int(c) for c in conditions], tuple(part.get(actor_builder.SCALE_KEY, (1.0, 1.0, 1.0))))
+            )
+    return found
+
+
+def _entry(
+    key: tuple[int, int], timeline: Any, made: dict[str, Any], hidden: bool, masks: list[int] | None = None
+) -> dict[str, Any]:
     segments = timeline.segments
     return {
+        "toggles": _toggles(made["parts"]),
+        "masks": masks if masks is not None else [0] * len(segments),
+        "mask": None,
         "key": key,
         "config": key[0],
         "holder": made["holder"],
@@ -286,11 +332,25 @@ def _place(entry: dict[str, Any], seconds: float) -> None:
     z = a[2] + (b[2] - a[2]) * u
     yaw = seg.yaw_from + (seg.yaw_to - seg.yaw_from) * t
     holder = entry["holder"]
-    holder.location = (x, z, y)  # file (x, y up, z) -> Blender (x, z, y), see core.geometry.coordinate_system
-    # yaw is RotationY, which the dummy mapper also uses as the Blender Z rotation
-    holder.rotation_euler = (0.0, 0.0, yaw)
-    holder.scale = (seg.scale, seg.scale, seg.scale)
-    visible = bool(seg.visible) and not entry["hidden"]
+    # A segment where the actor is gone (inside a building) shrinks its holder to zero: toggling hide_viewport makes
+    # Blender rebuild the whole depsgraph (~100 ms with a forum full of actors, every time any actor comes or goes).
+    shown = bool(seg.visible)
+    scale = seg.scale if shown else 0.0
+    pose = (x, z, y, yaw, scale)  # file (x, y up, z) -> Blender (x, z, y), see core.geometry.coordinate_system
+    if pose != entry.get("pose"):  # an idle actor writes nothing: every write re-evaluates its unit
+        entry["pose"] = pose
+        holder.location = (x, z, y)
+        # yaw is RotationY, which the dummy mapper also uses as the Blender Z rotation
+        holder.rotation_euler = (0.0, 0.0, yaw)
+        holder.scale = (scale, scale, scale)
+    toggles = entry["toggles"]
+    if toggles:
+        mask = entry["masks"][i]
+        if mask != entry["mask"]:
+            entry["mask"] = mask
+            for part, conditions, own in toggles:
+                part.scale = own if actor_builder.shown_in(conditions, mask) else (0.0, 0.0, 0.0)
+    visible = not entry["hidden"]  # only the user's per-config switch hides the objects (rare)
     if visible != entry["visible"]:
         entry["visible"] = visible
         for part in entry["parts"]:
@@ -335,8 +395,9 @@ def apply(root: Any, result: SimResult) -> None:
     scene = context.scene
     state = _state(root.name)
     props = root.anno_feedback_preview
-    actors = actor_builder.find(root, result) or actor_builder.build(
-        context, root, result, lambda name=root.name: _units_ready(name)
+    lod = str(props.unit_lod)
+    actors = actor_builder.find(root, result, lod) or actor_builder.build(
+        context, root, result, lambda name=root.name: _units_ready(name), lod=lod
     )
     hidden = {int(h.config_key) for h in props.hidden if h.hidden}
     cache = _StripCache(_file_system(context), scene_fps(scene))
@@ -344,11 +405,15 @@ def apply(root: Any, result: SimResult) -> None:
     for timeline in result.timelines:
         key = (timeline.config_key, timeline.actor)
         made = actors[key]
+        masks = None
         try:
             _build_strips(context, timeline, made, cache)
+            masks = _segment_masks(context, cache, timeline)
+            if not props.animate:
+                _freeze(made)
         except Exception:
             log.exception("clips of feedback actor %s failed", key)
-        entries.append(_entry(key, timeline, made, timeline.config_key in hidden))
+        entries.append(_entry(key, timeline, made, timeline.config_key in hidden, masks))
     state["entries"] = entries
     state["result"] = result
     state["shown"] = True
@@ -500,6 +565,8 @@ def schedule_visibility(root: Any) -> None:
         for entry in _state(name)["entries"]:
             entry["hidden"] = entry["config"] in hidden
             entry["visible"] = None
+            entry["pose"] = None
+            entry["mask"] = None
         scenes = target.users_scene
         update(scenes[0] if scenes else bpy.context.scene)
 
