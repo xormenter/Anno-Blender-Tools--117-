@@ -11,7 +11,7 @@ import pytest
 from service_fixtures import RDM_FIXTURE, Env
 
 from anno117_tools.bridge import kinds
-from anno117_tools.ui.menus.menu_collect import collect_items
+from anno117_tools.ui.menus.menu_collect import collect_items, context_items
 from anno117_tools.ui.operators.context_helpers import active_asset, select_only
 
 
@@ -261,3 +261,32 @@ def test_field_widget_operators(root: bpy.types.Object) -> None:
     assert fields["TestVector"].vector_mask == 0b111
     assert cancelled(lambda: bpy.ops.anno.toggle_vector_component(key="TestVector", index=3))
     assert cancelled(lambda: bpy.ops.anno.toggle_condition_bit(key="NoSuchField", bit=1))
+
+
+def _context_ids(obj: bpy.types.Object) -> list[str]:
+    select_only(bpy.context, obj)
+    return [item.operator for item in context_items(bpy.context)]
+
+
+def test_context_menu_entries_follow_the_active_kind(root: bpy.types.Object) -> None:
+    light = _children(root, kinds.LIGHT)[0]
+    assert "anno.export_asset_as" in _context_ids(root)
+    assert "anno.select_asset_root" not in _context_ids(root)
+    ids = _context_ids(light)
+    assert "anno.select_asset_root" in ids
+    assert "anno.export_asset_as" not in ids
+    assert "anno.dummies_to_ground" not in ids
+    assert "anno.edit_subfile" not in ids
+
+
+def test_select_parent_skips_the_asset_root(root: bpy.types.Object) -> None:
+    light = _children(root, kinds.LIGHT)[0]
+    select_only(bpy.context, light)
+    light.parent = root
+    assert not bpy.ops.anno.select_parent.poll()
+    model = _children(root, kinds.MODEL)[0]
+    light.parent = model
+    assert "anno.select_parent" in _context_ids(light)
+    assert bpy.ops.anno.select_parent() == {"FINISHED"}
+    assert bpy.context.active_object == model
+    assert list(bpy.context.selected_objects) == [model]

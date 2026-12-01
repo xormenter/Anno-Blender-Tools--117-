@@ -110,13 +110,14 @@ SWAY_KEY = "anno117_swaying"  # custom property of an object a procedural sway c
 
 
 def sway_free_basis(obj: bpy.types.Object) -> Matrix:
-    """``obj.matrix_basis`` without the preview sway, which is a delta rotation and never part of an ORIENTATION."""
+    """``obj.matrix_basis`` without the preview sway, which is a delta transform and never part of an ORIENTATION."""
     basis = obj.matrix_basis.copy()
     if not obj.get(SWAY_KEY):
         return basis
     delta = Euler(tuple(obj.delta_rotation_euler), "XYZ").to_matrix().to_4x4()
     t = basis.translation.copy()
-    return Matrix.Translation(t) @ delta.inverted() @ Matrix.Translation(-t) @ basis
+    unturned = Matrix.Translation(t) @ delta.inverted() @ Matrix.Translation(-t) @ basis
+    return Matrix.Translation(-obj.delta_location) @ unturned
 
 
 def sway_free_world(obj: bpy.types.Object) -> Matrix:

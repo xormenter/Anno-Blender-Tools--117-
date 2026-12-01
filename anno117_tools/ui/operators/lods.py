@@ -70,6 +70,6 @@ class ANNO_OT_set_active_lod(bpy.types.Operator):
             return {"CANCELLED"}
 
 
-MENU_ITEMS = (MenuItem("OBJECT_CONTEXT", "anno.load_lods", "Load LODs", "MOD_DECIM", 40),)
+MENU_ITEMS = (MenuItem("OBJECT_CONTEXT", "anno.load_lods", "Load LODs", "MOD_DECIM", 40, _MODEL_KINDS),)
 BPY_CLASSES = (ANNO_OT_load_lods, ANNO_OT_set_active_lod)
 REGISTER_PRIORITY = 30

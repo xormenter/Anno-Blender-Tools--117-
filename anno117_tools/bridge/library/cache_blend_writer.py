@@ -177,6 +177,7 @@ def _strip_preview_state(collection: Collection) -> None:
             obj.anno.asset.active_sequence_uid = ""
             obj.anno.asset.sequence_conditions = 0
         obj.delta_rotation_euler = (0.0, 0.0, 0.0)
+        obj.delta_location = (0.0, 0.0, 0.0)
 
 
 def _snapshot() -> dict[str, set[int]]:

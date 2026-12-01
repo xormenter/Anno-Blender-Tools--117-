@@ -26,6 +26,7 @@ from .context_helpers import active_asset, select_only
 log = logging.getLogger(__name__)
 
 REGISTER_PRIORITY = 30
+_CHILD_KINDS = tuple(k for k in kinds.ALL_KINDS if k not in (kinds.NONE, kinds.ASSET))
 
 
 def _active_file(context: bpy.types.Context) -> bpy.types.Object | None:
@@ -309,7 +310,36 @@ class ANNO_OT_select_asset_root(bpy.types.Operator):
             return {"CANCELLED"}
 
 
+class ANNO_OT_select_parent(bpy.types.Operator):
+    """Make the parent object the active and only selected object"""
+
+    bl_idname = "anno.select_parent"
+    bl_label = "Select Parent"
+    bl_options: ClassVar[set[str]] = {"REGISTER", "UNDO"}
+
+    @classmethod
+    def poll(cls, context: bpy.types.Context) -> bool:
+        obj = getattr(context, "active_object", None)
+        if obj is None or obj.parent is None or obj.parent.anno.kind == kinds.ASSET:
+            cls.poll_message_set("The parent is no part (use Select Asset Root for the asset)")
+            return False
+        return True
+
+    def execute(self, context: bpy.types.Context) -> set[str]:
+        try:
+            obj = context.active_object
+            if obj is None or obj.parent is None:
+                return {"CANCELLED"}
+            select_only(context, obj.parent)
+            return {"FINISHED"}
+        except Exception:
+            report_error("select parent failed", logger=log)
+            self.report({"ERROR"}, "Could not select the parent (see log)")
+            return {"CANCELLED"}
+
+
 BPY_CLASSES = (
+    ANNO_OT_select_parent,
     ANNO_OT_edit_subfile,
     ANNO_OT_edit_subfile_copy,
     ANNO_OT_make_real,
@@ -318,7 +348,20 @@ BPY_CLASSES = (
 )
 
 MENU_ITEMS = (
-    MenuItem("OBJECT_CONTEXT", "anno.make_real", "Make Instance Real", icon="OUTLINER_OB_GROUP_INSTANCE", order=62),
-    MenuItem("OBJECT_CONTEXT", "anno.edit_subfile", "Edit this Sub-file", icon="GREASEPENCIL", order=60),
-    MenuItem("OBJECT_CONTEXT", "anno.edit_subfile_copy", "Edit as a Copy", icon="DUPLICATE", order=61),
+    MenuItem("OBJECT_CONTEXT", "anno.select_asset_root", "Select Asset Root", "RESTRICT_SELECT_OFF", 5, _CHILD_KINDS),
+    MenuItem(
+        "OBJECT_CONTEXT", "anno.select_parent", "Select Parent", "FILE_PARENT", 6, _CHILD_KINDS, hide_unavailable=True
+    ),
+    MenuItem("OBJECT_CONTEXT", "anno.edit_subfile", "Edit this Sub-file", "GREASEPENCIL", 60, (kinds.FILE,)),
+    MenuItem("OBJECT_CONTEXT", "anno.edit_subfile_copy", "Edit as a Copy", "DUPLICATE", 61, (kinds.FILE,)),
+    MenuItem("OBJECT_CONTEXT", "anno.make_real", "Make Instance Real", "OUTLINER_OB_GROUP_INSTANCE", 62, (kinds.FILE,)),
+    MenuItem(
+        "OBJECT_CONTEXT",
+        "anno.make_all_real",
+        "Make All Instances Real",
+        "OUTLINER_OB_GROUP_INSTANCE",
+        63,
+        (kinds.ASSET,),
+        hide_unavailable=True,
+    ),
 )

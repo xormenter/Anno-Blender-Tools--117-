@@ -65,7 +65,7 @@ class ANNO_OT_make_model(bpy.types.Operator):
 
 MENU_ITEMS = (
     MenuItem("ADD", "anno.make_model", "Make Model from Selected Mesh", "MESH_DATA", 10),
-    MenuItem("OBJECT_CONTEXT", "anno.make_model", "Make Anno Model", "MESH_DATA", 30),
+    MenuItem("OBJECT_CONTEXT", "anno.make_model", "Make Anno Model", "MESH_DATA", 30, (kinds.NONE,), True),
 )
 BPY_CLASSES = (ANNO_OT_make_model,)
 REGISTER_PRIORITY = 30

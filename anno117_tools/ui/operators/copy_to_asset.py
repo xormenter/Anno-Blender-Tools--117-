@@ -65,4 +65,5 @@ class ANNO_OT_copy_to_asset(bpy.types.Operator):
 
 BPY_CLASSES = (ANNO_OT_copy_to_asset,)
 
-MENU_ITEMS = (MenuItem("OBJECT_CONTEXT", "anno.copy_to_asset", "Copy to Asset", icon="DUPLICATE"),)
+_MENU_KINDS = tuple(k for k in kinds.ALL_KINDS if k not in (kinds.NONE, kinds.ASSET))
+MENU_ITEMS = (MenuItem("OBJECT_CONTEXT", "anno.copy_to_asset", "Copy to Asset", "DUPLICATE", 70, _MENU_KINDS),)

@@ -11,8 +11,8 @@ import pytest
 from anno117_tools.bridge import kinds
 from anno117_tools.bridge.properties.field_access import get_vector, set_vector
 from anno117_tools.bridge.session_state import get_session
-from anno117_tools.ui.gizmos import decal_plane_gizmo, dummy_extents_gizmo, light_range_gizmo
-from anno117_tools.ui.overlays import blocker_grid_overlay, overlay_settings
+from anno117_tools.ui.gizmos import decal_plane_gizmo, dummy_extents_gizmo, dummy_pick_gizmo, light_range_gizmo
+from anno117_tools.ui.overlays import blocker_grid_overlay, dummy_name_overlay, overlay_settings
 
 
 def _ctx(obj: Any, scene: Any = None) -> Any:
@@ -160,6 +160,7 @@ def test_gizmo_groups_register_twice() -> None:
         *dummy_extents_gizmo.BPY_CLASSES,
         *decal_plane_gizmo.BPY_CLASSES,
         *light_range_gizmo.BPY_CLASSES,
+        *dummy_pick_gizmo.BPY_CLASSES,
     )
     was = [_unregister_quietly(cls) for cls in classes]
     for _ in range(2):
@@ -170,3 +171,24 @@ def test_gizmo_groups_register_twice() -> None:
     for cls, registered in zip(classes, was, strict=True):
         if registered:
             bpy.utils.register_class(cls)
+
+
+def test_select_dummy_replaces_or_extends_selection() -> None:
+    first, second = _empty(kinds.DUMMY), _empty(kinds.DUMMY)
+    for obj in bpy.context.view_layer.objects:
+        obj.select_set(False)
+    assert {first, second} <= set(dummy_pick_gizmo.pickable_dummies(bpy.context))
+    assert bpy.ops.anno.select_dummy(target=first.name) == {"FINISHED"}
+    assert bpy.context.view_layer.objects.active == first
+    assert first not in dummy_pick_gizmo.pickable_dummies(bpy.context)
+    bpy.ops.anno.select_dummy(target=second.name, extend=True)
+    assert first.select_get() and second.select_get()
+    bpy.ops.anno.select_dummy(target=first.name)
+    assert not second.select_get()
+
+
+def test_dummy_names_skip_blender_labels() -> None:
+    obj = _empty(kinds.DUMMY)
+    assert obj in dummy_name_overlay.named_dummies(bpy.context)
+    obj.show_name = True
+    assert obj not in dummy_name_overlay.named_dummies(bpy.context)

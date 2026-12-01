@@ -27,6 +27,8 @@ log = logging.getLogger(__name__)
 TRACK = "anno_preview"
 MARKER = "anno:"
 FIRST_FRAME = 1
+_SWAY_LAST = "anno117_sway_last"  # scene properties while playing: the last timeline time and the time looped away
+_SWAY_LOOPED = "anno117_sway_looped"
 
 
 def _plans() -> dict[tuple[str, str], PlaybackPlan]:
@@ -354,19 +356,40 @@ def sway_roots(scene: Any) -> list[Any]:
 
 def on_playback_stop(scene: Any) -> None:
     """Playback stopped: take the procedural sway off the parts again."""
+    for key in (_SWAY_LAST, _SWAY_LOOPED):
+        if key in scene:
+            del scene[key]
     for root in sway_roots(scene):
         clear_sway(root)
+
+
+def sway_seconds(scene: Any, seconds: float) -> float:
+    """``seconds`` continued across playback loops, so a swing longer than the loop does not restart with it."""
+    start, end = (
+        (scene.frame_preview_start, scene.frame_preview_end)
+        if scene.use_preview_range
+        else (scene.frame_start, scene.frame_end)
+    )
+    loop = (end - start + 1) / scene_fps(scene)
+    looped = float(scene.get(_SWAY_LOOPED, 0.0))
+    last = scene.get(_SWAY_LAST)
+    if last is not None and last - seconds > loop / 2.0:  # jumped back to the start of the loop
+        looped += loop
+        scene[_SWAY_LOOPED] = looped
+    scene[_SWAY_LAST] = seconds
+    return looped + seconds
 
 
 def on_frame(scene: Any) -> None:
     """Frame change: update each previewed asset's sequence bits and effect visibility; sway while playing."""
     seconds = current_seconds(scene)
     if _playing():
+        swaying = sway_seconds(scene, seconds)
         for root in sway_roots(scene):
             try:
-                apply_sway(root, seconds)
+                apply_sway(root, swaying)
             except Exception:
-                log.exception("sway of %s failed at %.2f s", root.name, seconds)
+                log.exception("sway of %s failed at %.2f s", root.name, swaying)
     for root in sorted(preview_roots(scene), key=_depth):  # outer assets first: sub-assets inherit their bits
         try:
             plan = plan_of(root)

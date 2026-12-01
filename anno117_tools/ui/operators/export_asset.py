@@ -7,6 +7,7 @@ from pathlib import Path
 import bpy
 from bpy.props import BoolProperty, StringProperty
 
+from ...bridge import kinds
 from ...bridge.error_log import report_error
 from ...bridge.jobs.job import CancelToken, Job, Progress
 from ...bridge.jobs.job_runner import start_job
@@ -184,7 +185,15 @@ MENU_ITEMS = (
     MenuItem("EXPORT", "anno.export_asset", "Anno Asset", "EXPORT", 10),
     MenuItem("EXPORT", "anno.export_asset_as", "Anno Asset As...", "EXPORT", 20),
     MenuItem("EXPORT", "anno.export_all", "All Anno Assets", "EXPORT", 30),
-    MenuItem("OBJECT_CONTEXT", "anno.export_asset", "Export Anno Asset", "EXPORT", 10),
+    MenuItem(
+        "OBJECT_CONTEXT",
+        "anno.export_asset",
+        "Export Anno Asset",
+        "EXPORT",
+        10,
+        tuple(k for k in kinds.ALL_KINDS if k != kinds.NONE),
+    ),
+    MenuItem("OBJECT_CONTEXT", "anno.export_asset_as", "Export Anno Asset As...", "FILE_FOLDER", 15, (kinds.ASSET,)),
 )
 BPY_CLASSES = (ANNO_OT_export_asset, ANNO_OT_export_asset_as, ANNO_OT_export_all)
 REGISTER_PRIORITY = 30

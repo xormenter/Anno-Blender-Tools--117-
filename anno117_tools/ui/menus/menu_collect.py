@@ -6,11 +6,13 @@ import importlib
 import logging
 from typing import TYPE_CHECKING
 
+import bpy
+
 from ...registration.discovery import discover_attribute
 from .menu_item import MenuItem
 
 if TYPE_CHECKING:
-    from bpy.types import UILayout
+    from bpy.types import Context, UILayout
 
 log = logging.getLogger(__name__)
 
@@ -24,6 +26,24 @@ def collect_items(menu: str) -> list[MenuItem]:
     for _module, value in discover_attribute(package, "MENU_ITEMS"):
         items.extend(item for item in value if isinstance(item, MenuItem) and item.menu == menu)  # type: ignore[attr-defined]
     return sorted(items, key=lambda item: (item.order, item.text))
+
+
+def _available(idname: str) -> bool:
+    category, name = idname.split(".", 1)
+    return bool(getattr(getattr(bpy.ops, category), name).poll())
+
+
+def context_items(context: Context) -> list[MenuItem]:
+    """The ``OBJECT_CONTEXT`` entries that fit the active object."""
+    obj = context.active_object
+    if obj is None:
+        return []
+    kind = str(obj.anno.kind)
+    return [
+        item
+        for item in collect_items("OBJECT_CONTEXT")
+        if (not item.kinds or kind in item.kinds) and (not item.hide_unavailable or _available(item.operator))
+    ]
 
 
 def draw_items(layout: UILayout, menu: str) -> None:

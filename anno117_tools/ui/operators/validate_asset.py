@@ -5,6 +5,7 @@ from pathlib import Path
 
 import bpy
 
+from ...bridge import kinds
 from ...bridge.mapping.asset_mapper import AssetMapper
 from ...bridge.mapping.extract_context import ExtractContext
 from ...bridge.services.project_service import ProjectService
@@ -62,6 +63,15 @@ class ANNO_OT_validate_asset(bpy.types.Operator):
             return {"CANCELLED"}
 
 
-MENU_ITEMS = (MenuItem("OBJECT_CONTEXT", "anno.validate_asset", "Validate Anno Asset", "CHECKMARK", 20),)
+MENU_ITEMS = (
+    MenuItem(
+        "OBJECT_CONTEXT",
+        "anno.validate_asset",
+        "Validate Anno Asset",
+        "CHECKMARK",
+        20,
+        tuple(k for k in kinds.ALL_KINDS if k != kinds.NONE),
+    ),
+)
 BPY_CLASSES = (ANNO_OT_validate_asset,)
 REGISTER_PRIORITY = 30

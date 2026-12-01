@@ -11,6 +11,8 @@ from asset_fixtures import orientation
 from part_helpers import extract_ctx, update
 from test_skinned import DIR, _asset, _model, ctx  # noqa: F401  (ctx is a fixture)
 
+from anno117_tools.bridge.animation.animation_loader import scene_fps
+from anno117_tools.bridge.animation.preview_driver import on_playback_stop, sway_seconds
 from anno117_tools.bridge.animation.sway import apply_sway, clear_sway
 from anno117_tools.bridge.mapping.asset_mapper import AssetMapper
 from anno117_tools.bridge.mapping.bone_link import extract_bone_link, fnv1a32
@@ -180,6 +182,58 @@ def test_sway_is_a_delta_never_an_orientation(ctx: BuildContext) -> None:  # noq
     update()
     apply_sway(root, 0.25)  # the sway entry no longer applies in the base state
     assert tuple(sword.delta_rotation_euler) == (0.0, 0.0, 0.0)
+
+
+def test_oscillation_is_the_swing_angle(ctx: BuildContext, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
+    plain = _sway
+    monkeypatch.setitem(
+        globals(), "_sway", lambda uid, bits: plain(uid, bits).with_field(FieldValue("Oscillation", 7.0))
+    )
+    root, sword = _build(ctx)
+    root.anno.asset.active_conditions = BIT5
+    update()
+    apply_sway(root, 0.25)
+    assert sword.delta_rotation_euler[1] == pytest.approx(-math.radians(7.0))
+
+
+def test_position_offset_moves_and_is_never_written(ctx: BuildContext, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
+    plain = _sway
+    monkeypatch.setitem(
+        globals(),
+        "_sway",
+        lambda uid, bits: (
+            plain(uid, bits)
+            .with_field(FieldValue("PositionOffset", (0.0, 0.5, 0.0)))
+            .with_field(FieldValue("PositionSpeed", 1.0))
+        ),
+    )
+    root, sword = _build(ctx)
+    root.anno.asset.active_conditions = BIT5
+    update()
+    before = AssetMapper().extract_asset(root, extract_ctx(ctx))
+    apply_sway(root, 0.25)
+    assert sword.delta_location.length == pytest.approx(0.5)
+    update()
+    assert AssetMapper().extract_asset(root, extract_ctx(ctx)).graphics == before.graphics
+    clear_sway(root)
+    assert tuple(sword.delta_location) == (0.0, 0.0, 0.0)
+
+
+def test_sway_time_continues_across_loops() -> None:
+    scene = bpy.context.scene
+    old = (scene.frame_start, scene.frame_end)
+    scene.frame_start, scene.frame_end = 1, round(scene_fps(scene))  # a loop of about one second
+    loop = scene.frame_end / scene_fps(scene)
+    try:
+        assert sway_seconds(scene, 0.0) == 0.0
+        assert sway_seconds(scene, loop * 0.9) == pytest.approx(loop * 0.9)
+        assert sway_seconds(scene, 0.1) == pytest.approx(loop + 0.1)
+        assert sway_seconds(scene, 0.05) == pytest.approx(loop + 0.05)  # a small step back is not a loop
+    finally:
+        on_playback_stop(scene)
+        scene.frame_start, scene.frame_end = old
+    assert sway_seconds(scene, 0.0) == 0.0
+    on_playback_stop(scene)
 
 
 def test_known_states_lists_sequences(ctx: BuildContext) -> None:  # noqa: F811

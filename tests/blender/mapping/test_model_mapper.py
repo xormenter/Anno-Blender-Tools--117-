@@ -14,7 +14,7 @@ from anno117_tools.bridge.mapping.asset_mapper import AssetMapper
 from anno117_tools.bridge.mapping.build_context import BuildContext
 from anno117_tools.bridge.mapping.mapper_registry import MapperRegistry
 from anno117_tools.bridge.mapping.model_mapper import ModelMapper
-from anno117_tools.bridge.mapping.model_mesh_flow import PLACEHOLDER_NAME
+from anno117_tools.bridge.mapping.model_mesh_flow import NO_MESH_NAME, PLACEHOLDER_NAME
 from anno117_tools.core.codecs.asset_reader import read_asset
 from anno117_tools.core.domain.data_path import DataPath
 from anno117_tools.core.domain.element import ChildList, Element, FieldValue
@@ -110,6 +110,15 @@ def test_missing_rdm_placeholder(model_ctx: BuildContext) -> None:  # noqa: F811
     assert _obj(root).data.name == PLACEHOLDER_NAME
     assert [i.code for i in model_ctx.issues] == ["mesh.missing"]
     assert out == asset
+
+
+def test_empty_file_name_has_no_geometry(model_ctx: BuildContext) -> None:  # noqa: F811
+    asset = model_asset(_model("", with_infos=False))
+    root, out = round_trip(asset, model_ctx)
+    obj = _obj(root)
+    assert obj.data.name == NO_MESH_NAME and not obj.data.vertices
+    assert [s.material.name for s in obj.material_slots] == ["mat_a", "mat_b"]
+    assert model_ctx.issues == [] and out == asset
 
 
 def test_new_mesh_gets_path_and_aabb(model_ctx: BuildContext) -> None:  # noqa: F811

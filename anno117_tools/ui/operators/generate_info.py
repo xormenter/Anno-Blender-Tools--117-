@@ -85,7 +85,22 @@ class ANNO_OT_generate_build_blocker(bpy.types.Operator):
 
 BPY_CLASSES: tuple[type, ...] = (ANNO_OT_generate_bounding_boxes, ANNO_OT_generate_build_blocker)
 REGISTER_PRIORITY = 30
+_INFO_TARGETS = (kinds.ASSET, kinds.INFO_GROUP, *sorted(kinds.INFO_KINDS))
 MENU_ITEMS = (
-    MenuItem("OBJECT_CONTEXT", "anno.generate_bounding_boxes", "Generate Bounding Boxes", icon="MESH_CUBE", order=60),
-    MenuItem("OBJECT_CONTEXT", "anno.generate_build_blocker", "Generate Build Blocker", icon="MESH_PLANE", order=61),
+    MenuItem(
+        "OBJECT_CONTEXT",
+        "anno.generate_bounding_boxes",
+        "Generate Bounding Boxes",
+        icon="MESH_CUBE",
+        order=50,
+        kinds=_INFO_TARGETS,
+    ),
+    MenuItem(
+        "OBJECT_CONTEXT",
+        "anno.generate_build_blocker",
+        "Generate Build Blocker",
+        icon="MESH_PLANE",
+        order=51,
+        kinds=_INFO_TARGETS,
+    ),
 )

@@ -19,6 +19,7 @@ from ...core.domain.dummy_height import (
     surface_adapts,
 )
 from ...core.schema.field_spec import FieldKind
+from ..menus.menu_item import MenuItem
 from ..panels.panel_helpers import find_asset_root
 from .context_helpers import target_asset
 
@@ -28,6 +29,7 @@ REGISTER_PRIORITY = 30
 RAY_LIFT = 0.02  # start slightly above the dummy so one standing exactly on a surface still hits it
 MAX_SKIPS = 32  # non-ground hits (info shapes, decals) a ray may pass through
 _SKIP_KINDS = frozenset({*kinds.INFO_KINDS, kinds.DECAL})
+_DUMMY_KINDS = (kinds.DUMMY, kinds.DUMMY_GROUP)
 _DOWN = Vector((0.0, 0.0, -1.0))
 _MATERIAL_FLAG = "ADJUST_TO_TERRAIN_HEIGHT"
 _PART_FLAG = "AdaptTerrainHeight"
@@ -97,10 +99,15 @@ def ground_below(
 
 
 def target_dummies(context: bpy.types.Context, root: bpy.types.Object) -> list[bpy.types.Object]:
-    """The selected dummies of ``root``; all its dummies when none is selected."""
+    """The selected dummies of ``root``; when none is selected those of the active dummy group, else all."""
     every = [o for o in root.children_recursive if str(o.anno.kind) == kinds.DUMMY]
     chosen = [o for o in every if o.select_get()]
-    return chosen or every
+    if chosen:
+        return chosen
+    active = context.active_object
+    if active is not None and str(active.anno.kind) == kinds.DUMMY_GROUP:
+        return [o for o in active.children_recursive if str(o.anno.kind) == kinds.DUMMY] or every
+    return every
 
 
 class _DummyGroundOperator(bpy.types.Operator):
@@ -175,7 +182,7 @@ class ANNO_OT_dummies_to_ground(_DummyGroundOperator):
     bl_idname = "anno.dummies_to_ground"
     bl_label = "Place Dummies on Ground"
     bl_description = (
-        "Drop the selected dummies (all when none is selected) onto the asset's mesh below them, "
+        "Drop the selected dummies (else the active group's, else all) onto the asset's mesh below them, "
         "or onto the terrain plane when nothing is there"
     )
     place = True
@@ -192,10 +199,14 @@ class ANNO_OT_dummies_fix_adaptation(_DummyGroundOperator):
     bl_idname = "anno.dummies_fix_adaptation"
     bl_label = "Fix Dummy Height Adaptation"
     bl_description = (
-        "Set the selected dummies (all when none is selected) to adapt to the terrain height only when "
+        "Set the selected dummies (else the active group's, else all) to adapt to the terrain height only when "
         "the surface below them does"
     )
     adapt = True
 
 
+MENU_ITEMS = (
+    MenuItem("OBJECT_CONTEXT", "anno.dummies_to_ground", "Dummies to Ground", "SNAP_FACE", 45, _DUMMY_KINDS),
+    MenuItem("OBJECT_CONTEXT", "anno.dummies_fix_adaptation", "Fix Adaptation", "MOD_SMOOTH", 46, _DUMMY_KINDS),
+)
 BPY_CLASSES = (ANNO_OT_dummies_to_ground, ANNO_OT_dummies_fix_adaptation)

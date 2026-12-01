@@ -43,6 +43,8 @@ log = logging.getLogger(__name__)
 
 PLACEHOLDER_NAME = "AnnoMissingMesh"
 PLACEHOLDER_KEY = "anno_placeholder"
+NO_MESH_NAME = "AnnoNoMesh"
+NO_MESH_KEY = "anno_no_mesh"
 MATERIAL_COUNT_KEY = "anno_material_count"
 LOD_INFOS = "MaterialLODInfos"
 _AABB_TOL = 1e-4
@@ -65,8 +67,10 @@ class MeshLoadContext(Protocol):
 
 
 def is_placeholder_mesh(mesh: bpy.types.Mesh | None) -> bool:
-    """True for the shared ``AnnoMissingMesh`` cube."""
-    return mesh is not None and bool(mesh.get(PLACEHOLDER_KEY))
+    """True for a stand-in that is never exported: the ``AnnoMissingMesh`` cube, or ``AnnoNoMesh`` while empty."""
+    if mesh is None:
+        return False
+    return bool(mesh.get(PLACEHOLDER_KEY)) or (bool(mesh.get(NO_MESH_KEY)) and not mesh.vertices)
 
 
 def placeholder_mesh(ctx: MeshLoadContext) -> bpy.types.Mesh:
@@ -80,6 +84,17 @@ def placeholder_mesh(ctx: MeshLoadContext) -> bpy.types.Mesh:
     arrays = MeshArrays(pos, np.array(tris, np.int32), submeshes=[Submesh(0, len(tris), 0)])
     mesh = build_mesh(arrays, PLACEHOLDER_NAME)
     mesh[PLACEHOLDER_KEY] = True
+    ctx.track(mesh)
+    return mesh
+
+
+def no_mesh(ctx: MeshLoadContext) -> bpy.types.Mesh:
+    """The shared mesh without geometry for a model whose ``FileName`` is empty: only the origin shows."""
+    mesh = bpy.data.meshes.get(NO_MESH_NAME)
+    if mesh is not None and mesh.get(NO_MESH_KEY):
+        return mesh
+    mesh = bpy.data.meshes.new(NO_MESH_NAME)
+    mesh[NO_MESH_KEY] = True
     ctx.track(mesh)
     return mesh
 
@@ -167,10 +182,11 @@ def get_rdm_mesh(path: DataPath, written: str, ctx: MeshLoadContext) -> bpy.type
 def _resolve_mesh(element: Element, ctx: BuildContext) -> tuple[bpy.types.Mesh, DataPath | None]:
     value = element.value("FileName")
     text = value if isinstance(value, str) else ""
+    if not text:
+        return no_mesh(ctx), None
     path = resolve_model_path(text, ctx.fs)
     if path is None:
-        if text:
-            ctx.add_issue(Severity.WARNING, "mesh.missing", f"Model file {text} not found", uid=element.uid, path=text)
+        ctx.add_issue(Severity.WARNING, "mesh.missing", f"Model file {text} not found", uid=element.uid, path=text)
         return placeholder_mesh(ctx), None
     mesh = get_rdm_mesh(path, text, ctx)
     if mesh is None:
@@ -179,7 +195,7 @@ def _resolve_mesh(element: Element, ctx: BuildContext) -> tuple[bpy.types.Mesh, 
 
 
 def load_model_mesh(element: Element, ctx: BuildContext) -> bpy.types.Mesh:
-    """The mesh of a MODEL/CLOTH element's ``FileName`` (shared per rdm); the placeholder cube when missing."""
+    """The mesh of a MODEL/CLOTH element's ``FileName`` (shared per rdm); the placeholder cube when missing, no geometry when empty."""
     return _resolve_mesh(element, ctx)[0]
 
 
