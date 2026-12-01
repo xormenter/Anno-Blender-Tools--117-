@@ -3,7 +3,7 @@
 EXCEPTION to "T10 owns properties" (same pattern as T36 ``overlay_settings``): this PropertyGroup is registered here
 and attached to the scene in ``register_extra`` (removed in ``unregister_extra``). The result rows are a plain
 collection refilled by ``refresh_results`` from the library index (``<cache_dir>/library_index.sqlite``); the index
-connection is kept for the session in ``bpy.app.driver_namespace`` (main thread only), like ``panel_services``.
+connection is kept for the session in ``SessionState`` (main thread only), like ``panel_services``.
 """
 
 from __future__ import annotations
@@ -18,13 +18,13 @@ from bpy.props import CollectionProperty, IntProperty, StringProperty
 from ...core.domain.data_path import DataPath
 from ...core.library.library_index import LibraryEntry, LibraryIndex
 from ..services.settings_provider import get_settings
+from ..session_state import get_session
 from .library_entry_item import AnnoLibraryEntryItem
 
 log = logging.getLogger(__name__)
 
 REGISTER_PRIORITY = 5
 RESULT_LIMIT = 200
-SESSION_KEY = "anno117_library_index"
 INDEX_FILE_NAME = "library_index.sqlite"
 
 
@@ -73,17 +73,14 @@ def session_index(context: Any) -> LibraryIndex | None:
     """The library index of the current cache dir, kept open for the session; None when it does not exist yet."""
     try:
         path = get_settings(context).cache_dir / INDEX_FILE_NAME
-        namespace = bpy.app.driver_namespace
-        cached = namespace.get(SESSION_KEY)
-        if isinstance(cached, tuple) and len(cached) == 2 and cached[0] == str(path):
-            index = cached[1]
-            if isinstance(index, LibraryIndex):
-                return index
+        session = get_session()
+        if session.library_index is not None and session.library_index[0] == str(path):
+            return session.library_index[1]  # type: ignore[no-any-return]
         if not path.is_file():
             return None
         close_session_index()
         index = LibraryIndex(path)
-        namespace[SESSION_KEY] = (str(path), index)
+        session.library_index = (str(path), index)
         return index
     except Exception:
         log.exception("cannot open the library index")
@@ -92,13 +89,7 @@ def session_index(context: Any) -> LibraryIndex | None:
 
 def close_session_index() -> None:
     """Close and forget the session's library index (safe when none is open)."""
-    namespace = bpy.app.driver_namespace
-    cached = namespace.pop(SESSION_KEY, None)
-    if isinstance(cached, tuple) and len(cached) == 2 and isinstance(cached[1], LibraryIndex):
-        try:
-            cached[1].close()
-        except Exception:
-            log.exception("closing the library index failed")
+    get_session().close_library_index()
 
 
 def refresh_results(context: Any) -> None:

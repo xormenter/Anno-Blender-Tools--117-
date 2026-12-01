@@ -2,7 +2,7 @@
 
 The front is the dummy's local +X (``DUMMY_FRONT_LOCAL``, Blender axes); a ring at the dummy's height shows the ground
 plane and its colour the height adaptation (green adapts, orange fixed, blue other). The draw handle is kept in
-``bpy.app.driver_namespace`` so a second ``register_extra`` replaces the first one.
+``SessionState`` so a second ``register_extra`` replaces the first one.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from typing import Any
 import bpy
 from mathutils import Vector
 
+from ...bridge.session_state import get_session
 from ...bridge import kinds
 from ...bridge.properties.field_access import get_scalar
 from ...core.domain.dummy_height import HEIGHT_MODE_ADAPT, HEIGHT_MODE_FIELD, HEIGHT_MODE_FIXED
@@ -32,7 +33,7 @@ ACTIVE_ALPHA = 1.0
 IDLE_ALPHA = 0.55
 COLORS = {HEIGHT_MODE_ADAPT: (0.3, 0.9, 0.4), HEIGHT_MODE_FIXED: (1.0, 0.6, 0.2)}
 OTHER_COLOR = (0.4, 0.7, 1.0)
-_NAMESPACE_KEY = "anno_dummy_orientation_overlay"
+_NAME = "dummy_orientation"
 
 Point = tuple[float, float, float]
 
@@ -109,19 +110,12 @@ def draw_markers() -> None:
 def register_extra() -> None:
     """Install the draw handler (replacing an earlier one)."""
     unregister_extra()
-    bpy.app.driver_namespace[_NAMESPACE_KEY] = bpy.types.SpaceView3D.draw_handler_add(
-        draw_markers, (), "WINDOW", "POST_VIEW"
-    )
+    get_session().set_draw_handler(_NAME, bpy.types.SpaceView3D, draw_markers, "POST_VIEW")
 
 
 def unregister_extra() -> None:
     """Remove the draw handler (safe when none is installed)."""
-    handle = bpy.app.driver_namespace.pop(_NAMESPACE_KEY, None)
-    if handle is not None:
-        try:
-            bpy.types.SpaceView3D.draw_handler_remove(handle, "WINDOW")
-        except Exception:
-            log.exception("removing the dummy orientation draw handler failed")
+    get_session().remove_draw_handler(_NAME)
 
 
 BPY_CLASSES: tuple[type, ...] = ()

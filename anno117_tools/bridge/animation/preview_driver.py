@@ -15,7 +15,9 @@ import bpy
 from ...core.game_data.condition_catalog import ConditionCatalog
 from ...core.sequences.playback_plan import PlaybackPlan
 from .. import kinds
-from ..mapping.condition_state import PREVIEW_KEY, REALIZED_KEY, apply_state, show_hidden, signed, unsigned
+from ..feedback.object_uid import ensure_uid, get_uid
+from ..mapping.condition_state import REALIZED_KEY, apply_state, show_hidden, signed, unsigned
+from ..session_state import get_session
 from .animation_loader import DURATION, clip_action, load_clip, scene_fps
 from .sequence_rows import asset_sequences, model_clips, sequence_by_uid
 from .sway import apply_sway, clear_sway
@@ -25,16 +27,10 @@ log = logging.getLogger(__name__)
 TRACK = "anno_preview"
 MARKER = "anno:"
 FIRST_FRAME = 1
-_PLANS_KEY = "anno117_sequence_plans"
 
 
 def _plans() -> dict[tuple[str, str], PlaybackPlan]:
-    namespace = bpy.app.driver_namespace
-    plans = namespace.get(_PLANS_KEY)
-    if not isinstance(plans, dict):
-        plans = {}
-        namespace[_PLANS_KEY] = plans
-    return plans
+    return get_session().sequence_plans
 
 
 def _objects_of(root: Any) -> Iterator[Any]:
@@ -136,7 +132,7 @@ def build_plan(root: Any, fs: Any, missing: list[str] | None = None) -> Playback
         return None
     names = ConditionCatalog.fallback()
     plan = PlaybackPlan.build(sequence, _clip_info(fs, scene_fps(bpy.context.scene), missing or []), names.name)
-    _plans()[(root.name, sequence.uid)] = plan
+    _plans()[(ensure_uid(root), sequence.uid)] = plan
     return plan
 
 
@@ -144,7 +140,7 @@ def plan_of(root: Any) -> PlaybackPlan | None:
     uid = str(root.anno.asset.active_sequence_uid)
     if not uid:
         return None
-    plan = _plans().get((root.name, uid))
+    plan = _plans().get((get_uid(root), uid))
     return plan if plan is not None else build_plan(root, None)
 
 
@@ -250,8 +246,8 @@ def start_sequence(root: Any, uid: str, fs: Any) -> list[str]:
     """Preview sequence ``uid`` on ``root`` (replacing any preview); returns problems worth telling the user."""
     scene = bpy.context.scene
     problems: list[str] = []
-    namespace = bpy.app.driver_namespace
-    namespace[PREVIEW_KEY] = True
+    session = get_session()
+    session.preview_applying = True
     try:
         plan = _start(root, uid, fs, problems)
         if plan is None:
@@ -263,7 +259,7 @@ def start_sequence(root: Any, uid: str, fs: Any) -> list[str]:
         _set_markers(scene, plan, fps)
         apply_state(root)
     finally:
-        namespace.pop(PREVIEW_KEY, None)
+        session.preview_applying = False
     return problems
 
 
@@ -272,7 +268,7 @@ def _stop(root: Any) -> None:
         _clear_tracks(armature)
     _clear_effects(root)
     asset = root.anno.asset
-    _plans().pop((root.name, str(asset.active_sequence_uid)), None)
+    _plans().pop((get_uid(root), str(asset.active_sequence_uid)), None)
     asset.active_sequence_uid = ""
     asset.sequence_conditions = 0
     for sub in _realized_subs(root):
@@ -281,15 +277,15 @@ def _stop(root: Any) -> None:
 
 def stop_sequence(root: Any) -> None:
     """End the preview of ``root`` and its sub-assets: clips off, sequence bits off; the user's own bits stay."""
-    namespace = bpy.app.driver_namespace
-    namespace[PREVIEW_KEY] = True
+    session = get_session()
+    session.preview_applying = True
     try:
         _stop(root)
         if not preview_roots(bpy.context.scene):
             _set_markers(bpy.context.scene, None, 1.0)
         apply_state(root)
     finally:
-        namespace.pop(PREVIEW_KEY, None)
+        session.preview_applying = False
 
 
 def play_clip(model: Any, position: int, fs: Any) -> Any:

@@ -106,3 +106,18 @@ def test_handler_places_and_hides(root: bpy.types.Object) -> None:
     assert tuple(holder.location) == pytest.approx((4.0, 6.0, 1.0), abs=1e-4)
     actor_driver.show(bpy.context, root, False)
     assert bpy.data.collections[f"Feedback Preview ({root.name})"].name
+
+
+def test_actors_follow_the_moved_asset(root: bpy.types.Object) -> None:
+    scene = bpy.context.scene
+    actor_driver.show(bpy.context, root, True)
+    holder = actor_driver._state(root.name)["entries"][0]["holder"]
+    assert holder.parent == root
+    scene.frame_set(1)
+    before = holder.matrix_world.translation.copy()
+    root.location = (10.0, -5.0, 2.0)
+    scene.frame_set(1)
+    bpy.context.view_layer.update()
+    assert tuple(holder.matrix_world.translation - before) == pytest.approx((10.0, -5.0, 2.0), abs=1e-4)
+    actor_driver.show(bpy.context, root, False)
+    root.location = (0.0, 0.0, 0.0)

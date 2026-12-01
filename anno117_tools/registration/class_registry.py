@@ -30,6 +30,14 @@ def _installer() -> ModuleType | None:
     return importlib.import_module(_INSTALLER)
 
 
+def _session_module() -> ModuleType | None:
+    try:
+        return importlib.import_module(f"{_ROOT}.bridge.session_state")
+    except Exception:
+        log.exception("session_state could not be imported during unregister")
+        return None
+
+
 def register() -> None:
     """Register all discovered classes in priority order, run register_extra(), then install properties."""
     import bpy
@@ -49,6 +57,15 @@ def register() -> None:
 def unregister() -> None:
     """Reverse of register(). Tolerates modules that fail to import and classes already unregistered."""
     import bpy
+
+    session = _session_module()
+    if session is not None:
+        try:
+            state = session.peek_session()
+            if state is not None:
+                state.stop_workers()  # while the classes their callbacks use are still registered
+        except Exception:
+            log.exception("stopping the workers failed")
 
     installer = None
     try:
@@ -81,6 +98,11 @@ def unregister() -> None:
                 bpy.utils.unregister_class(cls)
             except Exception:
                 log.exception("unregister_class failed for %s", cls)
+    if session is not None:
+        try:
+            session.end_session()
+        except Exception:
+            log.exception("tearing the session state down failed")
     log.info("anno117_tools unregistered")
 
 

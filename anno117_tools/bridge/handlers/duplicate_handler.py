@@ -10,13 +10,17 @@ from typing import Any
 import bpy
 from bpy.app.handlers import persistent
 
+from .. import kinds
+from ..feedback.object_uid import assign_new_uid, ensure_uid, get_uid
 from ..services.copy_service import assign_fresh_uids, remap_refs
+from ..session_state import get_session
 
 log = logging.getLogger(__name__)
 
 REGISTER_PRIORITY = 60
 _MARK = "_anno_duplicate_handler"
 _SUFFIX = re.compile(r"\.(\d+)$")
+_UID_KINDS = frozenset({kinds.ASSET, kinds.FEEDBACK_GROUP})
 
 
 class DuplicateWatcher:
@@ -44,6 +48,7 @@ class DuplicateWatcher:
             return 0
         self.count = len(objects)
         self.names = {o.name for o in objects}
+        _repair_object_uids(objects)
         groups: dict[str, list[Any]] = {}
         for obj in objects:
             if obj.anno.kind == "NONE":
@@ -83,6 +88,28 @@ class DuplicateWatcher:
             if obj.name == known:
                 return obj
         return min(group, key=_sort_key)
+
+
+def _repair_object_uids(objects: Iterable[Any]) -> None:
+    """Every asset root and feedback group has its own ``anno_uid``: new ones get one, duplicates a fresh one."""
+    groups: dict[str, list[Any]] = {}
+    for obj in objects:
+        if str(obj.anno.kind) not in _UID_KINDS or obj.library is not None:
+            continue
+        if get_uid(obj):
+            groups.setdefault(get_uid(obj), []).append(obj)
+        else:
+            ensure_uid(obj)
+    names = get_session().uid_names
+    for uid, group in groups.items():
+        if len(group) > 1:
+            keeper = next((o for o in group if o.name == names.get(uid)), None) or min(group, key=_sort_key)
+            for obj in group:
+                if obj is not keeper:
+                    assign_new_uid(obj)
+            names[uid] = keeper.name
+        else:
+            names[uid] = group[0].name
 
 
 def _sort_key(obj: Any) -> tuple[int, str]:

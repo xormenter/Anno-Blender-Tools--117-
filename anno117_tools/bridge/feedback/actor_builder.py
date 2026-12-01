@@ -17,6 +17,8 @@ import bpy
 from ...core.domain.data_path import DataPath
 from ...core.feedback.sim_result import SimResult
 from .. import kinds
+from ..session_state import get_session
+from .object_uid import ensure_uid, get_uid
 
 log = logging.getLogger(__name__)
 
@@ -26,8 +28,6 @@ OWNER_KEY = "anno_feedback_owner"
 SOURCE_KEY = "anno_feedback_src"
 VIS_KEY = "anno_feedback_vis"  # Conditions of the VISIBILITY transformers above a part (a tool shown by a state)
 SCALE_KEY = "anno_feedback_scale"  # the part's own scale, restored when its state shows it
-_LINKER_KEY = "anno117_feedback_linker"
-_LOD_MESHES_KEY = "anno117_feedback_lod_meshes"
 LOD_LEVELS = {"HIGH": 0, "MEDIUM": 1, "LOW": 99}  # LOW: the lowest LOD the model has
 
 
@@ -40,12 +40,19 @@ def signature(result: SimResult, lod: str = "HIGH") -> str:
 
 
 def collection_of(root: Any) -> Any:
-    return bpy.data.collections.get(collection_name(root))
+    """The preview collection owned by ``root``, found by uid so that a renamed asset keeps it."""
+    uid = get_uid(root)
+    named = bpy.data.collections.get(collection_name(root))
+    if named is not None and named.get(OWNER_KEY) in (uid or None, root.name):
+        return named
+    if not uid:
+        return None
+    return next((c for c in bpy.data.collections if c.get(OWNER_KEY) == uid), None)
 
 
 def _linker(context: Any) -> Any:
-    namespace = bpy.app.driver_namespace
-    linker = namespace.get(_LINKER_KEY)
+    session = get_session()
+    linker = session.unit_linker
     if linker is None:
         from ..library.library_linker import LibraryLinker, open_library
         from ..services.settings_provider import get_settings
@@ -53,7 +60,7 @@ def _linker(context: Any) -> Any:
         settings = get_settings(context)
         index, service = open_library(settings)
         linker = LibraryLinker(settings, index, service)
-        namespace[_LINKER_KEY] = linker
+        session.unit_linker = linker
     return linker
 
 
@@ -130,8 +137,9 @@ def _lod_mesh(context: Any, src: Any, lod: int) -> Any:
     item = usable[-1]
     if item.mesh is not None:
         return item.mesh
-    cache = bpy.app.driver_namespace.setdefault(_LOD_MESHES_KEY, {})
-    key = str(item.data_path)
+    cache = get_session().lod_meshes
+    groups = tuple(g.name for g in src.vertex_groups)
+    key = (str(item.data_path), groups)
     mesh = cache.get(key)
     try:
         if mesh is not None and mesh.name:
@@ -150,9 +158,31 @@ def _lod_mesh(context: Any, src: Any, lod: int) -> Any:
         settings=project.settings,
         collection=context.scene.collection,
     )
-    mesh = get_rdm_mesh(DataPath.of(key), key, ctx)
+    path = DataPath.of(key[0])
+    mesh = get_rdm_mesh(path, key[0], ctx)
+    if mesh is not None and groups:
+        _skin(mesh, path, ctx, groups)
     cache[key] = mesh
     return mesh
+
+
+def _skin(mesh: Any, path: Any, ctx: Any, groups: tuple[str, ...]) -> None:
+    """Write the rdm's joint weights into ``mesh``, with group indices in the order of the unit mesh's vertex groups:
+    the copy keeps those groups, the Armature modifier deforms by them (a bare rdm mesh has no weights at all)."""
+    from ..mapping.model_mesh_flow import _joint_names, read_content
+    from ..mesh.mesh_builder import assign_vertex_groups
+
+    content = read_content(path, ctx)
+    rdm = content.meshes[0]
+    if rdm.skeleton_index is None or rdm.arrays.joint_indices is None:
+        return
+    tmp = bpy.data.objects.new("_lod_skin", mesh)
+    try:
+        for name in groups:
+            tmp.vertex_groups.new(name=name)
+        assign_vertex_groups(tmp, rdm.arrays, _joint_names(content))
+    finally:
+        bpy.data.objects.remove(tmp)
 
 
 def _use_mesh(copy: Any, mesh: Any) -> None:
@@ -167,8 +197,13 @@ def _use_mesh(copy: Any, mesh: Any) -> None:
 
 
 def _copy_unit(name: str, unit: Any, collection: Any, context: Any = None, lod: int = 0) -> dict[str, Any] | None:
-    sources = [o for o in unit.all_objects if o.type in ("ARMATURE", "MESH")]
-    if not sources:
+    # Props from their own file (tools, baskets) are empties instancing a library collection, held by a hand bone.
+    sources = [
+        o
+        for o in unit.all_objects
+        if o.type in ("ARMATURE", "MESH") or (o.instance_type == "COLLECTION" and o.instance_collection is not None)
+    ]
+    if not any(o.type in ("ARMATURE", "MESH") for o in sources):
         return None
     copies: dict[Any, Any] = {}
     for src in sources:
@@ -222,7 +257,7 @@ def _copy_unit(name: str, unit: Any, collection: Any, context: Any = None, lod: 
 def _mark(obj: Any, root: Any) -> None:
     obj.anno.kind = kinds.FEEDBACK_ACTOR
     obj.hide_select = True
-    obj[OWNER_KEY] = root.name
+    obj[OWNER_KEY] = ensure_uid(root)
 
 
 def _layer_collection(layer: Any, name: str) -> Any:
@@ -270,7 +305,7 @@ def build(
     """
     clear(root)
     collection = bpy.data.collections.new(collection_name(root))
-    collection[OWNER_KEY] = root.name
+    collection[OWNER_KEY] = ensure_uid(root)
     collection[SIGNATURE_KEY] = signature(result, lod)
     parents = root.users_collection
     (parents[0] if parents else context.scene.collection).children.link(collection)
@@ -281,6 +316,9 @@ def build(
         made = _copy_unit(name, unit, collection, context, LOD_LEVELS.get(lod, 0)) if unit is not None else None
         if made is None:
             made = _arrow(name, collection)
+        # paths are in the asset's space: parented to the root, the actors follow it when it is moved
+        made["holder"].parent = root
+        made["holder"].matrix_parent_inverse.identity()
         for obj in made["parts"]:
             _mark(obj, root)
         actors[(timeline.config_key, timeline.actor)] = made

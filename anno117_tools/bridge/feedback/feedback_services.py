@@ -1,6 +1,6 @@
 """Services of the feedback preview: unit resolving, clip info and the simulation run.
 
-Everything is stateless; caches live in ``bpy.app.driver_namespace`` (Blender's per-session dictionary).
+Everything is stateless; caches live in ``SessionState``.
 """
 
 from __future__ import annotations
@@ -27,8 +27,10 @@ from ...core.game_data.unit_resolver import UnitResolver
 from ...core.geometry.rdm_mesh_reader import read_rdm_animations_cached
 from ...core.vfs.path_resolver import model_path_candidates
 from ..services.project_service import ProjectService
+from ..session_state import get_session
 from .feedback_model import read_configs, read_dummies, read_splines
 from .feedback_nodes import find_feedback_group
+from .object_uid import ensure_uid, get_uid
 
 if TYPE_CHECKING:
     from bpy.types import Context, Object
@@ -37,28 +39,14 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-OVERLAY_KEY = "anno117_feedback_overlay"
-UNIT_CFG_KEY = "anno117_feedback_unit_cfgs"
-CLIP_KEY = "anno117_feedback_clips"
-RESULT_KEY = "anno117_feedback_results"
-
 _Resolve = Callable[[int], AssetRecord | None]
-
-
-def _cache(key: str) -> dict[Any, Any]:
-    namespace = bpy.app.driver_namespace
-    cache = namespace.get(key)
-    if not isinstance(cache, dict):
-        cache = {}
-        namespace[key] = cache
-    return cache
 
 
 def _overlay(mod_root: Path | None, index: AssetIndex, check: bool) -> ModOpsOverlay | None:
     """The cached overlay of ``mod_root``, re-read when ``check`` finds the patch files changed."""
     if mod_root is None or not mod_root.is_dir():
         return None
-    cache = _cache(OVERLAY_KEY)
+    cache = get_session().feedback_overlay
     cached = cache.get("overlay")
     if (
         isinstance(cached, ModOpsOverlay)
@@ -92,7 +80,7 @@ def unit_resolver(context: Context) -> UnitResolver | None:
 
 
 def _unit_sequences(fs: FileSource, unit_cfg: str) -> UnitSequences | None:
-    cache = _cache(UNIT_CFG_KEY)
+    cache = get_session().feedback_unit_cfgs
     if unit_cfg in cache:
         found: UnitSequences | None = cache[unit_cfg]
         return found
@@ -115,7 +103,7 @@ def _root_distance(clip: Any) -> float:
 
 def _clip_measure(fs: FileSource, clip_path: str) -> tuple[float, float] | None:
     """``(duration s, root distance)`` of an animation rdm, cached per path."""
-    cache = _cache(CLIP_KEY)
+    cache = get_session().feedback_clips
     if clip_path in cache:
         found: tuple[float, float] | None = cache[clip_path]
         return found
@@ -156,7 +144,7 @@ def clip_info(fs: FileSource, unit_cfg: str, sequence_id: int) -> ClipInfo | Non
 
 
 def _results() -> dict[str, SimResult]:
-    return _cache(RESULT_KEY)
+    return get_session().feedback_results
 
 
 def simulate(
@@ -167,7 +155,7 @@ def simulate(
     window: float | None,
     roll_create_chance: bool,
 ) -> SimResult | None:
-    """Run the simulation of the feedback group of ``root`` and cache the result under ``root.name``. Never raises."""
+    """Run the simulation of the feedback group of ``root`` and cache the result under the root's uid. Never raises."""
     try:
         group = find_feedback_group(root)
         if group is None:
@@ -195,7 +183,7 @@ def simulate(
             rotation_speed=speeds,
         )
         result = FeedbackSim.run(read_configs(group), world, seed, loop_choice, window, roll_create_chance)
-        _results()[root.name] = result
+        _results()[ensure_uid(root)] = result
         return result
     except Exception:
         log.exception("feedback simulation of %s failed", getattr(root, "name", "?"))
@@ -204,7 +192,7 @@ def simulate(
 
 def cached_result(root: Object) -> SimResult | None:
     """The last simulation result of ``root``, None when none was run."""
-    return _results().get(root.name)
+    return _results().get(get_uid(root))
 
 
 def clear_cache(root: Object | None = None) -> None:
@@ -212,7 +200,7 @@ def clear_cache(root: Object | None = None) -> None:
     if root is None:
         _results().clear()
     else:
-        _results().pop(root.name, None)
+        _results().pop(get_uid(root), None)
 
 
 def unit_sequences(context: Context, unit_cfg: str) -> UnitSequences | None:

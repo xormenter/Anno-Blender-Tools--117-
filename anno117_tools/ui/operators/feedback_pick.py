@@ -8,6 +8,7 @@ from typing import Any
 import bpy
 from bpy.props import BoolProperty, EnumProperty, IntProperty, StringProperty
 
+from ...bridge.session_state import get_session
 from ...bridge import kinds
 from ...bridge.feedback import feedback_field_edit as field_edit
 from ...bridge.feedback.actor_sequences import actor_sequence_ids
@@ -29,13 +30,11 @@ log = logging.getLogger(__name__)
 _NONE = ("", "None", "Clear the field")
 _PICK_RADIUS = 40.0
 _MAX_GUIDS = 4000
-_KEEP = "anno117_feedback_pick_items"
 
 
 def _keep(slot: str, items: list[tuple[str, str, str]]) -> list[tuple[str, str, str]]:
     """Keep the returned item list referenced (Blender reads the strings later; a dropped list crashes it)."""
-    store = bpy.app.driver_namespace.setdefault(_KEEP, {})
-    store[slot] = items
+    get_session().pick_items[slot] = items
     return items
 
 

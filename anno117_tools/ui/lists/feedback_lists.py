@@ -7,6 +7,7 @@ from typing import Any
 
 import bpy
 
+from ...bridge.session_state import get_session
 from ...bridge.feedback import feedback_editor
 from ...bridge.feedback.feedback_edit_state import (
     TIME_KEYS,
@@ -94,24 +95,21 @@ def row_depth(subs: Any, index: int) -> int:
     return depth
 
 
-_ROWS_KEY = "anno117_feedback_config_rows"
-
-
 def _config_rows(context: Any, data: Any, fresh: bool) -> tuple[list[SubNode], dict[int, int], Any]:
     """``(nodes, sub index -> config number, asset index)`` of ``data``, built once per redraw.
 
     ``filter_items`` runs before the rows of a redraw and rebuilds the entry (``fresh``); ``draw_item`` reuses it, so
     a list of n configs costs O(n) per redraw instead of O(n^2).
     """
-    namespace = bpy.app.driver_namespace
+    session = get_session()
     key = (data.as_pointer(), len(data.sub_elements))
-    cached = namespace.get(_ROWS_KEY)
+    cached = session.config_rows
     if not fresh and isinstance(cached, tuple) and cached[0] == key:
         return cached[1]  # type: ignore[no-any-return]
     nodes = sub_nodes(data.sub_elements)
     numbers = {c.index: number for number, c in enumerate(config_nodes(nodes))}
     rows = (nodes, numbers, catalogs(context).assets)
-    namespace[_ROWS_KEY] = (key, rows)
+    session.config_rows = (key, rows)
     return rows
 
 
