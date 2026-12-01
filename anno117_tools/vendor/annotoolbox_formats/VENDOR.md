@@ -26,6 +26,7 @@ file-level `# ruff: noqa: E501, UP031` (upstream style, not reformatted). Only `
 | D7 | write | skeletons with 0 joints allowed (joint pointer 0) |
 | C4h | layout | `parse` accepts `C4h` (usage 5, type 6, subtype 0, count 4) |
 | KNOWN | layout | adds `P4h_N4b_T2h_C4b`, `P3f_N4b_G4b_B4b_T2f_T2f_C4b`, `P3f_N4b_G4b_B4b_T2f_T2f_C4h`, `P3f_N4b_G4b_B4b_T2h_I4b_W4b` |
+| PERF1 | read | speed only, same output: `records` slices items that need no zero-fill, a joint record is one unpack, an animation key block is one unpack with keys built column-wise (`_keys`) |
 
 `write_rdm` and `write_animation_rdm` take the keyword arguments `header1_size`, `export_path`, `header1_floats`;
 `write_file` passes them from `SRdmFile`. No alignment/padding patch was needed.

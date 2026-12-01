@@ -245,6 +245,10 @@ class _CReader:
     def records(self, ref: int, struct_size: int) -> list[bytes]:
         """Each item of a block, cut or zero-filled to ``struct_size`` (read its fields with ``words``)."""
         count, size_bytes = self.block(ref)
+        # PATCH(anno117): PERF1 items at least as long as the struct: plain slices, no zero-fill needed
+        if size_bytes >= struct_size:
+            data = self.data
+            return [data[at : at + struct_size] for at in range(ref, ref + count * size_bytes, size_bytes)]
         out = []
         for i in range(count):
             raw = self.data[ref + i * size_bytes : ref + i * size_bytes + min(size_bytes, struct_size)]
@@ -342,20 +346,46 @@ def _mesh(reader: _CReader, record: bytes, size_bytes: int) -> SMesh:
 def _skeleton(reader: _CReader, record: bytes) -> SSkeleton:
     joints_ref, word, extra_ref = reader.words(record, 3)
     joints = []
+    # PATCH(anno117): PERF1 one unpack per joint record (name, position, rotation, parent, box) instead of six
+    joint_format = struct.Struct(reader.endian + "I3f4fI3f3f")
     for joint_record in reader.records(joints_ref, JOINT):
-        parent = reader.words(joint_record, 1, 0x20)[0]
+        name_ref, px, py, pz, rx, ry, rz, rw, parent, ax, ay, az, bx, by, bz = joint_format.unpack_from(joint_record)
         joints.append(
             SJoint(
-                name=reader.string(reader.words(joint_record, 1)[0]),
-                position=reader.vec3(joint_record, 4),
-                rotation=reader.quat(joint_record, 0x10),
+                name=reader.string(name_ref),
+                position=(px, py, pz),
+                rotation=(rx, ry, rz, rw),
                 parent=None if parent == NO_INDEX else parent,
-                box_min=reader.vec3(joint_record, 0x24),
-                box_max=reader.vec3(joint_record, 0x30),
+                box_min=(ax, ay, az),
+                box_max=(bx, by, bz),
             )
         )
     count, size_bytes = reader.block(extra_ref)
     return SSkeleton(joints, word, reader.data[extra_ref : extra_ref + count * size_bytes] if count else b"")
+
+
+def _keys(reader: _CReader, keys_ref: int) -> list[SKeyframe]:
+    # PATCH(anno117): PERF1 decode a whole key block in one unpack, keys built column-wise (no per-value calls)
+    count, size_bytes = reader.block(keys_ref)
+    if size_bytes >= KEYFRAME:
+        # all floats of the block in one tuple (8 per key: rotation x y z w, position x y z, time); longer
+        # items drop their tail, as records() cuts them
+        if size_bytes == KEYFRAME:
+            v = struct.unpack_from(f"{reader.endian}{count * 8}f", reader.data, keys_ref)
+        else:
+            item = f"{reader.endian}8f{size_bytes - KEYFRAME}x"
+            v = tuple(
+                f
+                for key in struct.iter_unpack(item, reader.data[keys_ref : keys_ref + count * size_bytes])
+                for f in key
+            )
+        rotations = zip(v[0::8], v[1::8], v[2::8], v[3::8], strict=False)
+        positions = zip(v[4::8], v[5::8], v[6::8], strict=False)
+        return list(map(SKeyframe, rotations, positions, v[7::8]))
+    return [
+        SKeyframe(reader.quat(key_record, 0), reader.vec3(key_record, 0x10), reader.floats(key_record, 1, 0x1C)[0])
+        for key_record in reader.records(keys_ref, KEYFRAME)
+    ]
 
 
 def _animation(reader: _CReader, record: bytes) -> SAnimation:
@@ -363,13 +393,7 @@ def _animation(reader: _CReader, record: bytes) -> SAnimation:
     tracks = []
     for track_record in reader.records(tracks_ref, TRACK):
         joint_ref, keys_ref = reader.words(track_record, 2)
-        keys = []
-        for key_record in reader.records(keys_ref, KEYFRAME):
-            keys.append(
-                SKeyframe(
-                    reader.quat(key_record, 0), reader.vec3(key_record, 0x10), reader.floats(key_record, 1, 0x1C)[0]
-                )
-            )
+        keys = _keys(reader, keys_ref)  # before the joint name, as the original read order (same error first)
         tracks.append(STrack(reader.string(joint_ref), keys))
     return SAnimation(reader.string(name_ref), duration, rate, tracks)
 
