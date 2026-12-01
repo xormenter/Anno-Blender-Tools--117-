@@ -42,21 +42,22 @@ def cleanup() -> Iterator[None]:
         bpy.data.objects.remove(obj)
 
 
-def test_blender_native_duplicate_behaviour(cleanup: None) -> None:
+def test_assumption_blender_duplicate_copies_uid_and_refs(cleanup: None) -> None:
     """Records what bpy.ops.object.duplicate does by itself (results are in the T32 report)."""
     duplicate_handler.unregister_extra()  # observe Blender alone
-    a, b = make_part("nat_a", "ua"), make_part("nat_b", "ub")
-    add_ref(a, b)
-    bpy.ops.object.select_all(action="DESELECT")
-    for obj in (a, b):
-        obj.select_set(True)
-    bpy.context.view_layer.objects.active = a
-    bpy.ops.object.duplicate()
-    a2 = bpy.data.objects["nat_a.001"]
-    print("NATIVE uid copied:", a2.anno.element.uid, "ref target:", a2.anno.element.fields[0].ref_object.name)
-    assert a2.anno.element.uid == "ua"  # Blender copies the uid string: fresh uids are needed
-    assert a2.anno.element.fields[0].ref_object is not None
-    duplicate_handler.register_extra()
+    try:
+        a, b = make_part("nat_a", "ua"), make_part("nat_b", "ub")
+        add_ref(a, b)
+        bpy.ops.object.select_all(action="DESELECT")
+        for obj in (a, b):
+            obj.select_set(True)
+        bpy.context.view_layer.objects.active = a
+        bpy.ops.object.duplicate()
+        a2 = bpy.data.objects["nat_a.001"]
+        assert a2.anno.element.uid == "ua"  # Blender copies the uid string: fresh uids are needed
+        assert a2.anno.element.fields[0].ref_object is not None
+    finally:
+        duplicate_handler.register_extra()
 
 
 def test_watcher_fixes_duplicates_and_remaps(cleanup: None) -> None:
@@ -118,3 +119,14 @@ def test_register_extra_is_idempotent() -> None:
     duplicate_handler.unregister_extra()
     assert not any(getattr(h, "_anno_duplicate_handler", False) for h in handlers)
     assert not any(getattr(h, "_anno_duplicate_handler", False) for h in bpy.app.handlers.load_post)
+
+
+def test_same_count_copy_is_detected(cleanup: None) -> None:
+    """A copy plus a removal in one step keeps the object count; the unknown copy name still triggers the fix."""
+    watcher = DuplicateWatcher()
+    a, gone = make_part("cnt_a", "u_cnt"), make_part("cnt_gone", "u_gone")
+    watcher.check(force=True)
+    bpy.data.objects.remove(gone)
+    copy = make_part("cnt_a.001", "u_cnt")
+    assert watcher.check(updated_names=[copy.name]) == 1
+    assert copy.anno.element.uid != a.anno.element.uid

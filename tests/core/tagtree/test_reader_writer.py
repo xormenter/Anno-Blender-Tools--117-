@@ -10,8 +10,9 @@ from anno117_tools.core.errors import ReadError
 from anno117_tools.core.tagtree.tag_node import TagNode
 from anno117_tools.core.tagtree.tag_reader import read_tree
 from anno117_tools.core.tagtree.tag_writer import write_tree
+from tools.dev_paths import FIXTURES_DIR
 
-FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "tagtree"
+FIXTURES = FIXTURES_DIR / "tagtree"
 
 
 def load(name: str) -> tuple[bytes, TagNode]:

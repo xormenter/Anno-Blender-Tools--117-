@@ -105,7 +105,6 @@ def test_converted_material_exports(root: bpy.types.Object, model: bpy.types.Obj
 
 def test_convert_keeps_base_color_image(model: bpy.types.Object) -> None:
     mat = _plain_material(model)
-    mat.use_nodes = True
     image = bpy.data.images.new("albedo", 4, 4)
     tex = mat.node_tree.nodes.new("ShaderNodeTexImage")
     tex.image = image
@@ -142,7 +141,6 @@ def test_too_many_weights_are_limited(root: bpy.types.Object, model: bpy.types.O
 
 def _outside_image(tmp_path: Path, model: bpy.types.Object, env: Env) -> bpy.types.Image:
     mat = _plain_material(model)
-    mat.use_nodes = True
     source = tmp_path / "elsewhere" / "tex.png"
     source.parent.mkdir()
     image = bpy.data.images.new("tex", 4, 4)

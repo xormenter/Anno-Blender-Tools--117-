@@ -319,7 +319,6 @@ def _render_center(mat: bpy.types.Material, tmp_path: Path) -> tuple[float, floa
         scene.render.resolution_percentage = 100
         scene.view_settings.view_transform = "Standard"
         world = bpy.data.worlds.new("render_smoke")
-        world.use_nodes = True
         world.node_tree.nodes["Background"].inputs[1].default_value = 1.0
         scene.world = world
         mesh = bpy.data.meshes.new("render_smoke")
@@ -363,7 +362,6 @@ def test_render_textured_material_is_not_black(ctx: BuildContext, tmp_path: Path
 
 def test_render_untextured_material_is_not_black(tmp_path: Path) -> None:
     mat = bpy.data.materials.new("smoke_plain")
-    mat.use_nodes = True
     mat.node_tree.nodes.clear()
     out = mat.node_tree.nodes.new("ShaderNodeOutputMaterial")
     grp = mat.node_tree.nodes.new("ShaderNodeGroup")

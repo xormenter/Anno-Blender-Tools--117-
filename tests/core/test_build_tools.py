@@ -5,8 +5,9 @@ from pathlib import Path
 from types import ModuleType
 
 from anno117_tools.core.schema.schema_registry import SchemaRegistry
+from tools.dev_paths import REPO_ROOT
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = REPO_ROOT
 
 
 def _load(name: str) -> ModuleType:

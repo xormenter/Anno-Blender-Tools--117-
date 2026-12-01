@@ -21,7 +21,11 @@ import sys
 import tempfile
 from collections import Counter
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # repo root, for tools.dev_paths
 from typing import Any
+
+from tools.dev_paths import bootstrap_blender, game_dir, require
 
 log = logging.getLogger("kitbash_test")
 SKIP_SPECS = {"CFG_FILE", "IFO_FILE", "FC_FILE", "MAIN"}
@@ -30,12 +34,7 @@ SINGLETON_PREFIXES = ("IFO_FeedbackArea", "IFO_BuildBlocker")  # one per asset: 
 
 
 def _bootstrap() -> None:
-    root = Path(__file__).resolve().parent.parent
-    sys.path.insert(0, str(root))
-    for candidate in (root / ".blender-deps", root.parent.parent / "anno117-tools" / ".blender-deps"):
-        if candidate.is_dir():
-            sys.path.append(str(candidate))
-            break
+    bootstrap_blender()
     import anno117_tools
 
     anno117_tools.register()
@@ -165,14 +164,14 @@ def main() -> int:
     """Entry point (arguments after ``--``); returns 0 when every pair survived."""
     argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else sys.argv[1:]
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--game", type=Path, default=None)
+    parser.add_argument("--game", type=Path, default=None, help="default: the configured game_dir")
     parser.add_argument("--seed", type=int, default=117)
     parser.add_argument("--a", default=None)
     parser.add_argument("--b", default=None)
     parser.add_argument("--pairs", type=int, default=3)
     parser.add_argument("--report", type=Path, default=None)
     args = parser.parse_args(argv)
-    game = args.game or Path(os.environ["ANNO117_GAME_DIR"])
+    game = require(args.game or game_dir(), "game_dir")
     os.environ["ANNO117_GAME_DIR"] = str(game)
     _bootstrap()
     pairs = [(args.a, args.b)] if args.a and args.b else pick_pairs(game, args.seed, args.pairs)

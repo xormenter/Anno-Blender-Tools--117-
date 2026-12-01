@@ -136,7 +136,6 @@ def test_performance_200k() -> None:
     t0 = time.perf_counter()
     c = read_rdm_meshes(data)
     dt = time.perf_counter() - t0
-    print(f"decode 200k: {dt:.3f}s")
     assert c.meshes[0].arrays.vertex_count == count
     assert dt < 0.3, dt
 

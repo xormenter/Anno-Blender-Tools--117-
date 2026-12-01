@@ -240,7 +240,7 @@ def test_clip_info_caches(monkeypatch: pytest.MonkeyPatch) -> None:
         decoded["calls"] += 1
         return [clip]
 
-    monkeypatch.setattr(feedback_services, "read_rdm_animations", fake_read)
+    monkeypatch.setattr(feedback_services, "read_rdm_animations_cached", fake_read)
     fs = CountingFs({"data/unit.cfg": UNIT_CFG, "data/walk.rdm": b"x"})
     first = feedback_services.clip_info(fs, "data/unit.cfg", 5)  # type: ignore[arg-type]
     second = feedback_services.clip_info(fs, "data/unit.cfg", 5)  # type: ignore[arg-type]

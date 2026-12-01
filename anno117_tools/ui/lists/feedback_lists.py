@@ -94,6 +94,27 @@ def row_depth(subs: Any, index: int) -> int:
     return depth
 
 
+_ROWS_KEY = "anno117_feedback_config_rows"
+
+
+def _config_rows(context: Any, data: Any, fresh: bool) -> tuple[list[SubNode], dict[int, int], Any]:
+    """``(nodes, sub index -> config number, asset index)`` of ``data``, built once per redraw.
+
+    ``filter_items`` runs before the rows of a redraw and rebuilds the entry (``fresh``); ``draw_item`` reuses it, so
+    a list of n configs costs O(n) per redraw instead of O(n^2).
+    """
+    namespace = bpy.app.driver_namespace
+    key = (data.as_pointer(), len(data.sub_elements))
+    cached = namespace.get(_ROWS_KEY)
+    if not fresh and isinstance(cached, tuple) and cached[0] == key:
+        return cached[1]  # type: ignore[no-any-return]
+    nodes = sub_nodes(data.sub_elements)
+    numbers = {c.index: number for number, c in enumerate(config_nodes(nodes))}
+    rows = (nodes, numbers, catalogs(context).assets)
+    namespace[_ROWS_KEY] = (key, rows)
+    return rows
+
+
 class ANNO_UL_feedback_configs(bpy.types.UIList):
     bl_idname = "ANNO_UL_feedback_configs"
 
@@ -110,11 +131,11 @@ class ANNO_UL_feedback_configs(bpy.types.UIList):
     ) -> None:
         """Draw ``<number>  <first actor> . N GUIDs . M steps``."""
         try:
-            nodes = sub_nodes(data.sub_elements)
+            nodes, numbers, assets = _config_rows(context, data, fresh=False)
             node = nodes[index]
-            number = [c.index for c in config_nodes(nodes)].index(index)
+            number = numbers[index]
             pairs = config_guids(nodes, node)
-            first = guid_label(catalogs(context).assets, pairs[0][0]) if pairs else "no actor"
+            first = guid_label(assets, pairs[0][0]) if pairs else "no actor"
             row = layout.row(align=True)
             row.label(text=f"{number}  {first}  ·  {config_summary(nodes, node)}")
             root = find_asset_root(data.id_data)
@@ -134,8 +155,9 @@ class ANNO_UL_feedback_configs(bpy.types.UIList):
         items = getattr(data, propname)
         flags = [0] * len(items)
         try:
-            for node in config_nodes(sub_nodes(items)):
-                flags[node.index] = self.bitflag_filter_item
+            _nodes, numbers, _assets = _config_rows(context, data, fresh=True)
+            for index in numbers:
+                flags[index] = self.bitflag_filter_item
         except Exception:
             log.exception("feedback config list filter failed")
         return flags, []

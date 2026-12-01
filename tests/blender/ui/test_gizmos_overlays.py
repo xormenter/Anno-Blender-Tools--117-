@@ -99,10 +99,10 @@ def test_batch_building_headless() -> None:
 
     try:
         gpu.init()
-        overlay = blocker_grid_overlay.BlockerGridOverlay()
-        batch = overlay.build_batch(blocker_grid_overlay.grid_lines((0.0, 0.0, 1.0, 1.0), 0.0))
     except Exception as exc:
         pytest.skip(f"no gpu context: {exc}")
+    overlay = blocker_grid_overlay.BlockerGridOverlay()
+    batch = overlay.build_batch(blocker_grid_overlay.grid_lines((0.0, 0.0, 1.0, 1.0), 0.0))
     assert batch is not None
     assert overlay.dirty is False
     overlay.mark_dirty()

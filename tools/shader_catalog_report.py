@@ -1,6 +1,6 @@
 """Print the shader catalog of a game folder: per shader effect, descriptions, parameter count, unresolved refs.
 
-Usage: python tools/shader_catalog_report.py --game "D:\\Anno-Modding\\Anno 117"
+Usage: python tools/shader_catalog_report.py [--game <game folder>]
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from anno117_tools.core.domain.data_path import DataPath
 from anno117_tools.core.errors import MissingFileError
 from anno117_tools.core.materials.shader_catalog import ShaderCatalog
 from anno117_tools.core.vfs.file_source import FileStat
+from tools.dev_paths import add_game_dir_argument
 
 
 class _DiskSource:
@@ -52,7 +53,7 @@ class _DiskSource:
 def main() -> int:
     """Entry point."""
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--game", required=True, type=Path, help="game folder containing data/shaders")
+    add_game_dir_argument(ap)
     args = ap.parse_args()
     cat = ShaderCatalog.build(_DiskSource(args.game))
     out = sys.stdout.write

@@ -18,7 +18,11 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # repo root, for tools.dev_paths
 from typing import Any
+
+from tools.dev_paths import FIXTURES_DIR, bootstrap_blender
 
 BUDGETS: dict[str, float] = {
     "register": 0.1,
@@ -31,12 +35,7 @@ BUDGETS: dict[str, float] = {
 
 def _bootstrap() -> float:
     """Repo root on sys.path, register the add-on; returns the register time in seconds."""
-    root = Path(__file__).resolve().parents[2]
-    sys.path.insert(0, str(root))
-    for candidate in (root / ".blender-deps", root.parent.parent / "anno117-tools" / ".blender-deps"):
-        if candidate.is_dir():
-            sys.path.append(str(candidate))
-            break
+    bootstrap_blender()
     import anno117_tools  # first import (numpy, ~150 modules) is a one-time Blender-startup cost, not register()
 
     start = time.perf_counter()
@@ -53,7 +52,7 @@ def write_fixture(game: Path, models: int, files: int) -> Path:
     from anno117_tools.core.schema.schema_registry import SchemaRegistry
 
     registry = SchemaRegistry.load_default()
-    rdm_source = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "rdm" / "static_tri.rdm"
+    rdm_source = FIXTURES_DIR / "rdm" / "static_tri.rdm"
 
     def orientation(uid: str, pos: tuple[float, float, float]) -> Element:
         fields = (

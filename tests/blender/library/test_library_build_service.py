@@ -159,7 +159,9 @@ def test_a_missing_blender_binary_fails_the_entries_not_the_job(lib_env: LibEnv)
 
 
 def test_deferred_previews_are_rendered_after_the_build(lib_env: LibEnv) -> None:
-    service = LibraryBuildService(lib_env.settings, lib_env.index, cache_root=lib_env.cache_root, register_library=False)
+    service = LibraryBuildService(
+        lib_env.settings, lib_env.index, cache_root=lib_env.cache_root, register_library=False
+    )
     report: BuildReport = run_blocking(service.ensure_built([SOLO]))
     assert report.built == (SOLO,)
     entry = lib_env.index.get(SOLO)

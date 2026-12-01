@@ -6,8 +6,9 @@ from pathlib import Path
 from anno117_tools.core.domain.data_path import DataPath
 from anno117_tools.core.errors import MissingFileError
 from anno117_tools.core.vfs.file_source import FileStat
+from tools.dev_paths import FIXTURES_DIR
 
-FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "materials"
+FIXTURES = FIXTURES_DIR / "materials"
 
 
 class DictSource:

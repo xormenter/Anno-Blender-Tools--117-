@@ -4,8 +4,9 @@ import shutil
 from pathlib import Path
 
 from anno117_tools.core.game_data.condition_catalog import RENDER_CONDITION_LUA, ConditionCatalog
+from tools.dev_paths import FIXTURES_DIR
 
-FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "game_data"
+FIXTURES = FIXTURES_DIR / "game_data"
 
 
 def test_build_reads_lua_and_fills_bits_30_and_31(tmp_path: Path) -> None:

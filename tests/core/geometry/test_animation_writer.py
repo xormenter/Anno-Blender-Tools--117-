@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import numpy as np
@@ -51,11 +50,8 @@ def test_drop_redundant_keys() -> None:
 
 
 @pytest.mark.corpus
-def test_round_trip_game_file() -> None:
-    game = os.environ.get("ANNO117_GAME_DIR")
-    if not game:
-        pytest.skip("ANNO117_GAME_DIR unset")
-    files = sorted(Path(game).rglob("*.rdm"))
+def test_round_trip_game_file(game_dir: Path) -> None:
+    files = sorted(game_dir.rglob("*.rdm"))
     tested = 0
     for path in files:
         if "anim" not in path.parts[-2].lower() and "anim" not in path.name.lower():

@@ -9,8 +9,9 @@ import pytest
 from anno117_tools.core.errors import MissingFileError, ReadError
 from anno117_tools.core.game_data.asset_index import CACHE_VERSION, AssetIndex
 from anno117_tools.core.game_data.asset_record import AssetRecord
+from tools.dev_paths import FIXTURES_DIR
 
-FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "game_data"
+FIXTURES = FIXTURES_DIR / "game_data"
 
 
 def _small_index() -> AssetIndex:

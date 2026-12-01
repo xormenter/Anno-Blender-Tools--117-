@@ -24,6 +24,7 @@ from anno117_tools.bridge.animation.sequence_rows import asset_sequences, model_
 from anno117_tools.bridge.mapping.condition_state import effective_conditions, transformer_subs
 from anno117_tools.bridge.services.import_service import ImportService
 from anno117_tools.bridge.services.project_service import ProjectService
+from tools.dev_paths import anno_toolbox_dir
 
 CHEESE = "data/base/graphics/celtic/buildings/production/food/cheese/food_cheese.cfg"
 
@@ -32,11 +33,7 @@ pytestmark = pytest.mark.corpus
 
 @pytest.fixture
 def cheese() -> Iterator[bpy.types.Object]:
-    game = os.environ.get("ANNO117_GAME_DIR")
-    if not game or not (Path(game) / CHEESE).is_file():
-        pytest.skip("ANNO117_GAME_DIR unset or cheese cfg missing")
-    before = set(bpy.data.objects.keys())
-    root = ImportService(bpy.context).import_now(Path(game) / CHEESE)
+    root, before = _import(CHEESE)
     yield root
     stop_sequence(root)
     for name in [n for n in bpy.data.objects.keys() if n not in before]:  # noqa: SIM118
@@ -117,9 +114,10 @@ def test_model_clips_listed(cheese: bpy.types.Object) -> None:
 def test_pose_matches_toolbox_rig(cheese: bpy.types.Object) -> None:
     import sys
 
-    src = Path(__file__).resolve().parents[4] / "anno-toolbox" / "src"
-    if not (src / "annotoolbox").is_dir():
-        pytest.skip("anno-toolbox checkout not found")
+    toolbox = anno_toolbox_dir()
+    if toolbox is None or not (toolbox / "src" / "annotoolbox").is_dir():
+        pytest.skip("anno-toolbox checkout not configured (ANNO117_TOOLBOX_DIR or anno_toolbox in local_paths.toml)")
+    src = toolbox / "src"
     sys.path.insert(0, str(src))
     from annotoolbox.formats.rdmread import read_rdm  # type: ignore[import-not-found]
     from annotoolbox.models.skinning import CRig  # type: ignore[import-not-found]
@@ -159,11 +157,7 @@ SAMPLE = (
 def test_sample_assets_preview(path: str, light_skip) -> None:
     if path != SAMPLE[0]:
         light_skip()
-    game = os.environ.get("ANNO117_GAME_DIR")
-    if not game or not (Path(game) / path).is_file():
-        pytest.skip("asset missing")
-    before = set(bpy.data.objects.keys())
-    root = ImportService(bpy.context).import_now(Path(game) / path)
+    root, before = _import(path)
     try:
         fs = ProjectService(bpy.context).file_system()
         snapshot = _fields_snapshot(root)
@@ -183,7 +177,6 @@ def test_sample_assets_preview(path: str, light_skip) -> None:
                 play_clip(arm, position, fs)
         stop_sequence(root)
         assert _fields_snapshot(root) == snapshot
-        print("SAMPLE", path.rsplit("/", 1)[-1], report, "armatures", len(arms))
     finally:
         stop_sequence(root)
         for name in [n for n in bpy.data.objects.keys() if n not in before]:  # noqa: SIM118
@@ -223,9 +216,10 @@ GRAPES = "data/base/graphics/roman/buildings/production/field/grapes/modules/gra
 
 
 def _import(path: str) -> tuple[bpy.types.Object, set[str]]:
+    """Import a game asset; skips when ANNO117_GAME_DIR is unset or the asset is missing."""
     game = os.environ.get("ANNO117_GAME_DIR")
     if not game or not (Path(game) / path).is_file():
-        pytest.skip("asset missing")
+        pytest.skip(f"{path} not available")
     before = set(bpy.data.objects.keys())
     return ImportService(bpy.context).import_now(Path(game) / path), before
 
@@ -263,7 +257,6 @@ def test_worker_sequences_animate(path: str, light_skip) -> None:
             bpy.context.scene.frame_set(1 + round(plan.cycle * scene_fps(bpy.context.scene) / 3))
             assert _posed(target) > 5, (sequence.sequence_id, problems)
             played += 1
-        print("WORKER", path.rsplit("/", 1)[-1], len(sequences), "sequences, played", played)
         assert played
     finally:
         _remove(root, before)
@@ -280,11 +273,11 @@ def test_realized_worker_subfiles_follow_building() -> None:
         start_sequence(root, sequence.uid, fs)
         files = [o for o in root.children_recursive if o.anno.kind == kinds.FILE and o.instance_type == "COLLECTION"]
         workers = [f for f in files if "field_worker" in f.anno.element.uid + f.name]
+        assert workers, "the grapes field should contain worker sub-files"
         for file_obj in files:
             _realize_one(bpy.context, file_obj)
         subs = [o for o in root.children_recursive if o.get("anno117_realized") and o.anno.kind == kinds.ASSET]
         playing = [s for s in subs if s.anno.asset.active_sequence_uid]
-        print("GRAPES files", len(files), "workers", len(workers), "subs", len(subs), "playing", len(playing))
         assert playing, "no realized worker plays its sequence"
         bpy.context.scene.frame_set(20)
         for sub in playing:
@@ -315,7 +308,6 @@ def test_realized_props_stay_hidden_by_their_file() -> None:
         leaked = [
             o.name for f in hidden_files for o in f.children_recursive if o.type == "MESH" and not o.hide_viewport
         ]
-        print("MUSCULAR files", len(files), "hidden", len(hidden_files), "leaked", len(leaked))
         assert not leaked, leaked[:5]
     finally:
         _remove(root, before)

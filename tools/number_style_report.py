@@ -1,6 +1,6 @@
 """Corpus check: which float text style (SHORTEST / FIXED6) do game files use?
 
-Usage: python tools/number_style_report.py --game "D:\\Anno-Modding\\Anno 117" --sample 2000
+Usage: python tools/number_style_report.py [--game <game folder>] --sample 2000
 Requires tagtree.tag_reader.read_tree (T01).
 """
 
@@ -9,12 +9,15 @@ from __future__ import annotations
 import argparse
 import logging
 import random
+import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # repo root, for tools.dev_paths
 from anno117_tools.core.domain.asset_document import FloatStyle
 from anno117_tools.core.tagtree.number_formatter import float_text_matches, parse_float
 from anno117_tools.core.tagtree.tag_node import TagNode
 from anno117_tools.core.tagtree.tag_reader import read_tree
+from tools.dev_paths import add_game_dir_argument
 
 log = logging.getLogger("number_style_report")
 EXTENSIONS = {".cfg", ".ifo", ".fc"}
@@ -40,7 +43,7 @@ def classify(root: TagNode) -> str | None:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--game", required=True, type=Path)
+    add_game_dir_argument(parser)
     parser.add_argument("--sample", type=int, default=2000)
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")

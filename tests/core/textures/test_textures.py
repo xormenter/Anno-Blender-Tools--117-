@@ -181,9 +181,10 @@ def test_raw_formats() -> None:
 
 def test_backends_and_missing_texconv() -> None:
     assert EncoderBackend.NUMPY in available_backends()
-    assert find_texconv("Z:/nope/texconv.exe") is None
+    missing = "Z:/nope/texconv.exe"  # fake path
+    assert find_texconv(missing) is None
     with pytest.raises(UnsupportedError):
-        bc_encoder.encode_texconv(np.zeros((4, 4, 4), np.uint8), DxgiFormat.BC7_UNORM, "Z:/nope/texconv.exe")
+        bc_encoder.encode_texconv(np.zeros((4, 4, 4), np.uint8), DxgiFormat.BC7_UNORM, missing)
 
 
 def test_missing_etcpak(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -241,13 +242,24 @@ def test_run_jobs_failure_is_isolated(tmp_path: Path) -> None:
     assert res[1].path is not None
 
 
+def _noisy(size: int) -> np.ndarray:
+    rng = np.random.default_rng(1)
+    noise = rng.integers(-20, 20, (size, size, 4))
+    return np.clip(gradient(size, size).astype(np.int16) + noise, 0, 255).astype(np.uint8)
+
+
+@pytest.mark.skipif(not HAS_ETCPAK, reason="etcpak missing")
+def test_noisy_bc7_with_full_mips(tmp_path: Path) -> None:
+    encode_texture_job(TextureJob("diffuse", tmp_path / "noisy", rgba=_noisy(256)))
+    assert (tmp_path / "noisy_0.dds").stat().st_size > 256 * 256  # BC7 top level alone is 1 byte per pixel
+
+
+@pytest.mark.slow
 @pytest.mark.skipif(not HAS_ETCPAK, reason="etcpak missing")
 def test_timing_2048_bc7(tmp_path: Path) -> None:
-    rng = np.random.default_rng(1)
-    img = np.clip(gradient(2048, 2048).astype(np.int16) + rng.integers(-20, 20, (2048, 2048, 4)), 0, 255).astype(
-        np.uint8
-    )
+    img = _noisy(2048)
     t = time.perf_counter()
     encode_texture_job(TextureJob("diffuse", tmp_path / "big", rgba=img))
-    print(f"BC7 2048 full mips: {time.perf_counter() - t:.2f}s")
+    elapsed = time.perf_counter() - t
     assert (tmp_path / "big_0.dds").stat().st_size > 4_000_000
+    assert elapsed < 60, f"BC7 2048 with full mips took {elapsed:.1f}s"

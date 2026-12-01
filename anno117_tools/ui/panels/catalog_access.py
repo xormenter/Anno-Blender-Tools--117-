@@ -37,15 +37,16 @@ def catalogs(context: Context) -> Catalogs:
     """The catalogs of the configured game folder.
 
     The data is read through ``ProjectService`` and cached as JSON in the cache folder. The loaded objects are kept
-    in ``bpy.app.driver_namespace`` (Blender's per-session dictionary, not module state) until the game folder
-    changes. Never raises.
+    in ``bpy.app.driver_namespace`` (Blender's per-session dictionary, not module state) until the game or cache
+    folder changes or :func:`reset_catalogs` runs (the Reload Catalogs button retries failed loads). Never raises.
     """
     project = ProjectService(context)
     game = str(project.game_dir or "")
+    key = (game, str(project.settings.cache_dir))
     namespace = bpy.app.driver_namespace
     cached = namespace.get(CATALOGS_KEY)
-    if isinstance(cached, Catalogs) and cached.game_dir == game:
-        return cached
+    if isinstance(cached, tuple) and len(cached) == 2 and cached[0] == key and isinstance(cached[1], Catalogs):
+        return cached[1]
     assets: AssetIndex | None = None
     sequences: SequenceCatalog | None = None
     conditions = ConditionCatalog.fallback()
@@ -66,5 +67,10 @@ def catalogs(context: Context) -> Catalogs:
         except Exception:
             log.exception("condition catalog of %s failed", game)
     result = Catalogs(game, assets, sequences, conditions)
-    namespace[CATALOGS_KEY] = result
+    namespace[CATALOGS_KEY] = (key, result)
     return result
+
+
+def reset_catalogs() -> None:
+    """Forget the loaded catalogs; the next :func:`catalogs` call loads them again."""
+    bpy.app.driver_namespace.pop(CATALOGS_KEY, None)

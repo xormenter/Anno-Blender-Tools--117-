@@ -26,6 +26,7 @@ from ...core.vfs.directory_source import DirectorySource
 from ...core.vfs.layered_file_system import LayeredFileSystem
 from ...core.vfs.path_resolver import model_path_candidates, texture_candidates
 from ..jobs.job import CancelToken, Job, JobGenerator, Progress
+from ..timer_registry import add_timer
 from .asset_library_registration import register_asset_library, write_library_catalogs
 from .library_linker import cache_blend_path
 
@@ -262,7 +263,7 @@ class LibraryBuildService:
                 process = subprocess.Popen(command, stdout=sink, stderr=subprocess.STDOUT, creationflags=flags)
             log.info("preview worker started for %d entries", len(paths))
             if not bpy.app.background:
-                bpy.app.timers.register(lambda: _refresh_when_done(process), first_interval=PREVIEW_POLL_SECONDS)
+                add_timer(__name__, lambda: _refresh_when_done(process), PREVIEW_POLL_SECONDS)
         except OSError:
             log.exception("cannot start the preview worker")
 

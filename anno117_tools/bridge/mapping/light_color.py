@@ -42,7 +42,9 @@ def graph_keys(data: Any) -> list[tuple[float, Rgba]]:
 
 
 def light_rgb(data: Any, mode: str, t: float) -> tuple[float, float, float]:
-    """TIME mode: the ColorGraph at ``t`` when it has keys. Otherwise Diffuse, else the lowest ColorGraph key, else white.
+    """TIME mode: the ColorGraph at ``t`` when it has keys.
+
+    Otherwise Diffuse, else the lowest ColorGraph key, else white.
 
     Diffuse is a required field of every LIGHT, so in TIME mode it must not win over the graph.
     """

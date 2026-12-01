@@ -23,12 +23,14 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # repo root, for tools.dev_paths
 from anno117_tools.core.codecs.document_codec import DocumentCodec
 from anno117_tools.core.domain.asset_document import FileType
 from anno117_tools.core.domain.element import Element
 from anno117_tools.core.errors import SchemaError
 from anno117_tools.core.schema.schema_registry import SchemaRegistry
 from anno117_tools.core.tagtree.tree_compare import CompareLevel, compare_bytes
+from tools.dev_paths import add_game_dir_argument, blender_exe
 
 log = logging.getLogger("roundtrip_corpus")
 
@@ -182,7 +184,6 @@ def render_report(results: dict[str, list[FileResult]], args: argparse.Namespace
 
 
 MODE = {True: "blender", False: "core-only"}
-BLENDER_EXE = Path("C:/Program Files/Blender Foundation/Blender 5.3/blender.exe")
 WORKER = Path(__file__).with_name("blender_roundtrip_worker.py")
 
 
@@ -238,7 +239,7 @@ def run_blender(args: argparse.Namespace, cfgs: list[str]) -> dict[str, list[Fil
 def main(argv: list[str] | None = None) -> int:
     """Entry point; returns 0 when every checked file is IDENTICAL or EQUIVALENT (skipped files are ignored)."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--game", required=True, type=Path)
+    add_game_dir_argument(parser)
     parser.add_argument("--types", default="cfg,ifo,fc")
     parser.add_argument("--sample", type=int, default=200, help="files per type, 0 = all")
     parser.add_argument("--seed", type=int, default=117)
@@ -248,7 +249,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--blender", action="store_true", help="import + export through headless Blender")
     parser.add_argument("--batch-size", type=int, default=25, help="cfgs per Blender process")
     parser.add_argument("--force-rdm", type=int, default=0, help="Blender mode: forced rdm re-exports")
-    parser.add_argument("--blender-exe", type=Path, default=BLENDER_EXE)
+    parser.add_argument("--blender-exe", type=Path, default=blender_exe(), help="default: configured or detected")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     logging.getLogger("anno117_tools").setLevel(logging.ERROR)

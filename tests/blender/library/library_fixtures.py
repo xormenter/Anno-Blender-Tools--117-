@@ -10,6 +10,8 @@ from pathlib import Path
 
 import pytest
 
+from tools.dev_paths import FIXTURES_DIR
+
 sys.path.insert(0, str(Path(__file__).parent.parent / "mapping"))
 
 from asset_fixtures import make_asset
@@ -24,7 +26,7 @@ from anno117_tools.core.schema.schema_registry import SchemaRegistry
 from anno117_tools.core.vfs.directory_source import DirectorySource
 from anno117_tools.core.vfs.layered_file_system import LayeredFileSystem
 
-RDM_FIXTURE = Path(__file__).parents[2] / "fixtures" / "rdm" / "static_tri.rdm"
+RDM_FIXTURE = FIXTURES_DIR / "rdm" / "static_tri.rdm"
 FOLDER = "data/base/graphics/props"
 RDM = DataPath.of(f"{FOLDER}/tri.rdm")
 LEAF = DataPath.of(f"{FOLDER}/leaf.cfg")

@@ -77,4 +77,4 @@ def test_warm_import_of_a_vanilla_building_with_sub_files(tmp_path: Path, monkey
     started = time.perf_counter()
     service.import_now(chosen)
     warm = time.perf_counter() - started
-    print(f"\n{chosen.text}: cold {cold:.1f} s, warm {warm:.2f} s")
+    assert warm <= cold, f"{chosen.text}: cold {cold:.1f} s, warm {warm:.2f} s (the cache should make it faster)"

@@ -19,7 +19,8 @@ FINGERPRINT = "0123456789ab"
 
 def test_cache_relative_patterns() -> None:
     assert cache_relative(f"//../cache/{FINGERPRINT}/cfg/data/a/x.cfg.blend") == "data/a/x.cfg.blend"
-    assert cache_relative(f"C:\\Users\\me\\{FINGERPRINT}\\cfg\\data\\a\\x.cfg.blend") == "data/a/x.cfg.blend"
+    windows_cache = f"C:\\Users\\me\\{FINGERPRINT}"  # fake path
+    assert cache_relative(windows_cache + "\\cfg\\data\\a\\x.cfg.blend") == "data/a/x.cfg.blend"
     assert cache_relative("//anno-cache/cfg/data/a/x.cfg.blend") == "data/a/x.cfg.blend"
     assert cache_relative("//libs/other.blend") is None
     assert data_path_of("data/a/x.cfg.blend").text == "data/a/x.cfg"

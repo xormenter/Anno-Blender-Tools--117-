@@ -7,11 +7,13 @@ from __future__ import annotations
 
 import argparse
 import logging
-import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # repo root, for tools.dev_paths
+from tools.dev_paths import blender_exe
 
 log = logging.getLogger("build_extension")
 
@@ -26,7 +28,6 @@ PLATFORM_TAGS: tuple[str, ...] = (
     "manylinux2014_x86_64",
     "manylinux_2_17_aarch64",
 )
-DEFAULT_BLENDER = r"C:\Program Files\Blender Foundation\Blender 5.3\blender.exe"
 IGNORE = ("__pycache__", "*.pyc", ".pytest_cache", ".mypy_cache", ".ruff_cache", "tests", "tools", "wheels")
 
 
@@ -98,7 +99,7 @@ def stage(build_dir: Path, wheels: list[Path]) -> Path:
 def main(argv: list[str] | None = None) -> int:
     """Entry point."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--blender", default=os.environ.get("BLENDER", DEFAULT_BLENDER))
+    parser.add_argument("--blender", default=blender_exe(), help="default: the configured / detected Blender")
     parser.add_argument("--no-validate", action="store_true")
     parser.add_argument("--offline", action="store_true", help="use cached wheels only")
     args = parser.parse_args(argv)

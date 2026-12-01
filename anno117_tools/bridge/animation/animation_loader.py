@@ -12,7 +12,7 @@ from typing import Any
 
 import bpy
 
-from ...core.geometry.rdm_mesh_reader import read_rdm_animations
+from ...core.geometry.rdm_mesh_reader import read_rdm_animations_cached
 from ...core.vfs.path_resolver import model_path_candidates
 from .action_builder import build_action, rig_signature
 from .sequence_rows import model_clips
@@ -61,7 +61,7 @@ def load_clip(model: Any, position: int, fs: Any, fps: float) -> Any:
     path = next((p for p in model_path_candidates(file) if fs.exists(p)), None)
     if path is None:
         raise FileNotFoundError(f"animation not found: {file}")
-    decoded = read_rdm_animations(fs.read(path))
+    decoded = read_rdm_animations_cached(fs.read(path))
     if not decoded:
         raise ValueError(f"{file} holds no animation")
     clip = decoded[0]

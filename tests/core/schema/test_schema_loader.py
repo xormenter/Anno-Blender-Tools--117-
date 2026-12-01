@@ -16,8 +16,9 @@ from anno117_tools.core.schema.schema_loader import (
     parse_element,
     read_json,
 )
+from tools.dev_paths import FIXTURES_DIR
 
-FIXTURE = Path(__file__).resolve().parents[2] / "fixtures" / "schema" / "test_graphics.json"
+FIXTURE = FIXTURES_DIR / "schema" / "test_graphics.json"
 
 
 def _write(path: Path, doc: Any) -> Path:

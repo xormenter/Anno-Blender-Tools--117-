@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from anno117_tools.core.schema.schema_registry import SchemaRegistry
+from tools.dev_paths import FIXTURES_DIR
 
-FIXTURES = Path(__file__).parents[2] / "fixtures"
+FIXTURES = FIXTURES_DIR
 REG = SchemaRegistry.load_files(
     [
         FIXTURES / "schema" / "test_graphics.json",

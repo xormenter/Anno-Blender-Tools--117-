@@ -1,3 +1,5 @@
+import os
+
 import numpy as np
 from hypothesis import given, settings
 from hypothesis import strategies as st
@@ -67,7 +69,7 @@ def test_parse() -> None:
     assert format_int(-5) == "-5"
 
 
-@settings(max_examples=10000, deadline=None)
+@settings(max_examples=10000 if os.environ.get("ANNO117_TESTS", "").lower() == "full" else 1000, deadline=None)
 @given(st.floats(width=32, allow_nan=False, allow_infinity=False))
 def test_shortest_property(v: float) -> None:
     text = format_float(v, S)

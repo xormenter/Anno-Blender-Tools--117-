@@ -20,7 +20,8 @@ ALWAYS run pytest, ruff, mypy and lint-imports through `.venv\Scripts\...` (neve
 .venv\Scripts\python -m ruff format anno117_tools tests tools
 .venv\Scripts\python -m mypy anno117_tools/core
 .venv\Scripts\lint-imports
-"C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --factory-startup --python-exit-code 1 -P tools/run_blender_tests.py -- tests/blender -q
+.venv\Scripts\python tools/run_blender_tests.py tests/blender -q
 ```
+Paths outside the repo (game folder, Blender, anno-toolbox) come only from `tools/dev_paths.py` (environment variable or gitignored `local_paths.toml`, see README). Never hard-code such a path in tests or tools; use `game_dir` (fixture), `dev_paths.FIXTURES_DIR` / `REPO_ROOT` for repo paths.
 Corpus tests (`@pytest.mark.corpus`) run in light mode by default (a few game files each). Set `ANNO117_TESTS=full` for larger samples (capped at a few dozen files); `-m "not corpus"` skips them.
 Game files are read-only and never copied into the repo; corpus tests need `ANNO117_GAME_DIR` (`@pytest.mark.corpus`).

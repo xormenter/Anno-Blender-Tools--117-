@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import itertools
 from dataclasses import replace
-from pathlib import Path
 
 import pytest
 from hypothesis import HealthCheck, given, settings
@@ -22,8 +21,9 @@ from anno117_tools.core.tagtree.tag_node import TagNode
 from anno117_tools.core.tagtree.tag_reader import read_tree
 from anno117_tools.core.tagtree.tag_style import TagStyle, apply_style
 from anno117_tools.core.tagtree.tag_writer import write_tree
+from tools.dev_paths import FIXTURES_DIR
 
-SCHEMA = Path(__file__).parents[2] / "fixtures" / "schema" / "test_graphics.json"
+SCHEMA = FIXTURES_DIR / "schema" / "test_graphics.json"
 REG = SchemaRegistry.load_files([SCHEMA])
 CODEC = ElementCodec(REG)
 ROOT = REG.spec("CFG_FILE")

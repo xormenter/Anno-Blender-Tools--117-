@@ -25,8 +25,9 @@ from anno117_tools.vendor.annotoolbox_formats.rdmwrite import (
     write_file,
     write_rdm,
 )
+from tools.dev_paths import FIXTURES_DIR, REPO_ROOT
 
-FIXTURES: Path = Path(__file__).resolve().parents[2] / "fixtures" / "rdm"
+FIXTURES: Path = FIXTURES_DIR / "rdm"
 
 
 def _triangle(attributes: tuple, stride: int, extra: bytes = b"") -> SRdmMeshData:
@@ -52,7 +53,7 @@ def static_rdm() -> bytes:
     """A 1-triangle static rdm with the 117 extras (third export string, LOD floats)."""
     return write_rdm(
         _triangle(FORMAT_P4H_N4B_G4B_B4B_T2H, 24),
-        export_path="D:/Projects/tri_lod0.fbx",
+        export_path="D:/Projects/tri_lod0.fbx",  # fake path
         header1_floats=(0.5, 0.25),
     )
 
@@ -96,7 +97,7 @@ def test_fixture_matches_writer(name: str) -> None:
 def test_static_fields_kept() -> None:
     rdm = read_rdm(static_rdm())
     assert rdm.header1_size == 0x34
-    assert rdm.export_path == "D:/Projects/tri_lod0.fbx"
+    assert rdm.export_path == "D:/Projects/tri_lod0.fbx"  # fake path
     assert rdm.header1_floats == (0.5, 0.25)
     assert rdm.materials == [SMaterial("mat_ä", "", 0xFFFFFFFF)]
     assert rdm.meshes[0].indices == [0, 1, 2]
@@ -167,9 +168,7 @@ def test_corpus_byte_identical() -> None:
     """300 random game rdms, stratified over static, skinned, anim, cloth and plant, come back byte-identical."""
     import importlib.util
 
-    spec = importlib.util.spec_from_file_location(
-        "rdm_rt", Path(__file__).resolve().parents[3] / "tools" / "rdm_roundtrip_corpus.py"
-    )
+    spec = importlib.util.spec_from_file_location("rdm_rt", REPO_ROOT / "tools" / "rdm_roundtrip_corpus.py")
     assert spec and spec.loader
     tool = importlib.util.module_from_spec(spec)
     import sys

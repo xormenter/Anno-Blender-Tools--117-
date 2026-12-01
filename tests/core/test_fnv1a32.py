@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 import random
 from pathlib import Path
 
@@ -36,12 +35,9 @@ def test_matches_vendored_reference() -> None:
 
 
 @pytest.mark.corpus
-def test_corpus_bonehash_matches_rdm_joints() -> None:
+def test_corpus_bonehash_matches_rdm_joints(game_dir: Path) -> None:
     """Opt-in: BoneHash values of up to 50 sampled vanilla cfgs with BONELINK vs the joints of the linked rdm."""
-    game = os.environ.get("ANNO117_GAME_DIR")
-    if not game:
-        pytest.skip("ANNO117_GAME_DIR is not set")
-    root = Path(game)
+    root = game_dir
     fs = LayeredFileSystem([DirectorySource(root, "game")])
     registry = SchemaRegistry.load_default()
     files = sorted((root / "data").rglob("*.cfg"))
@@ -79,5 +75,4 @@ def test_corpus_bonehash_matches_rdm_joints() -> None:
                     hashes = {fnv1a32(j.name.rstrip(b"\0")) for s in content.skeletons for j in s.joints}
                     resolvable += 1
                     matched += h in hashes
-    print(f"CORPUS bonelink cfgs={cfgs} links={links} resolvable={resolvable} matched={matched}")
-    assert resolvable == 0 or matched / resolvable > 0.9
+    assert resolvable == 0 or matched / resolvable > 0.9, f"cfgs={cfgs} links={links} matched={matched}/{resolvable}"

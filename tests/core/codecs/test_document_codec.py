@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 import random
 from pathlib import Path
 
@@ -141,14 +140,11 @@ def test_stats_are_filled() -> None:
 
 
 @pytest.mark.corpus
-def test_corpus_cfg_sample_identical() -> None:
-    game = os.environ.get("ANNO117_GAME_DIR")
-    if not game:
-        pytest.skip("ANNO117_GAME_DIR is not set")
+def test_corpus_cfg_sample_identical(game_dir: Path) -> None:
     from anno117_tools.core.schema.schema_registry import SchemaRegistry
 
     codec = DocumentCodec(SchemaRegistry.load_default())
-    files = sorted(Path(game).rglob("*.cfg"))
+    files = sorted(game_dir.rglob("*.cfg"))
     for path in random.Random(117).sample(files, min(50, len(files))):
         data = path.read_bytes()
         assert codec.write(codec.read(data, FileType.CFG)) == data, path

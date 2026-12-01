@@ -5,7 +5,8 @@ Run inside Blender (headless), from the repo root:
       [--cfg <absolute cfg path>] [--game-dir <game folder>] [--cache-dir <short folder, wiped first>] \
       [--out <folder for prof.out / summary.txt>] [--top 40] [--warm]
 
-Defaults: the Anno 117 residence_tier04_estate05 cfg, D:/Anno-Modding/Anno 117 as game folder, ``<tmp>/anno_prof_cache``
+Defaults: the Anno 117 residence_tier04_estate05 cfg, the configured game_dir (tools/dev_paths.py),
+``<tmp>/anno_prof_cache``
 as cache folder (wiped first = cold library). Keep the cache path SHORT: the cache embeds the full data path and
 Windows fails above 260 characters. ``--warm`` imports a second time without wiping the cache.
 The wiped cache folder is deleted afterwards. Results: ``summary.txt`` (timings, top cumulative functions) and
@@ -24,16 +25,16 @@ import tempfile
 import time
 from pathlib import Path
 
-DEFAULT_CFG = (
-    "D:/Anno-Modding/Anno 117/data/base/graphics/roman/buildings/residences/"
-    "residence_tier04_estate05/residence_tier04_estate05.cfg"
-)
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # repo root, for tools.dev_paths
+from tools.dev_paths import add_game_dir_argument, bootstrap_blender
+
+DEFAULT_CFG = "data/base/graphics/roman/buildings/residences/residence_tier04_estate05/residence_tier04_estate05.cfg"
 
 
 def _args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--cfg", default=DEFAULT_CFG)
-    parser.add_argument("--game-dir", default="D:/Anno-Modding/Anno 117")
+    parser.add_argument("--cfg", default=None, help="absolute cfg path (default: DEFAULT_CFG in the game folder)")
+    add_game_dir_argument(parser, "--game-dir")
     parser.add_argument("--cache-dir", default=str(Path(tempfile.gettempdir()) / "anno_prof_cache"))
     parser.add_argument("--out", default=str(Path(tempfile.gettempdir()) / "anno_prof_out"))
     parser.add_argument("--top", type=int, default=40)
@@ -43,15 +44,11 @@ def _args() -> argparse.Namespace:
 
 def main() -> None:
     args = _args()
-    root = Path(__file__).resolve().parents[2]
-    sys.path.insert(0, str(root))
-    deps = root / ".blender-deps"
-    if deps.is_dir():
-        sys.path.append(str(deps))
+    bootstrap_blender()
     cache, out = Path(args.cache_dir), Path(args.out)
     shutil.rmtree(cache, ignore_errors=True)
     out.mkdir(parents=True, exist_ok=True)
-    os.environ["ANNO117_GAME_DIR"] = args.game_dir
+    os.environ["ANNO117_GAME_DIR"] = str(args.game_dir)
     os.environ["ANNO117_CACHE_DIR"] = str(cache)
 
     import bpy
@@ -62,7 +59,7 @@ def main() -> None:
     start = time.perf_counter()
     anno117_tools.register()
     lines = [f"register {time.perf_counter() - start:.2f} s"]
-    cfg = Path(args.cfg)
+    cfg = Path(args.cfg) if args.cfg else args.game_dir / DEFAULT_CFG
     runs = [("cold", True)] + ([("warm", False)] if args.warm else [])
     profile = cProfile.Profile()
     for label, first in runs:

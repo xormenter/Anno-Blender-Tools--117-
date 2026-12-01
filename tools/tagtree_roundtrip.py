@@ -13,8 +13,10 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # repo root, for tools.dev_paths
 from anno117_tools.core.tagtree.tag_reader import read_tree
 from anno117_tools.core.tagtree.tag_writer import write_tree
+from tools.dev_paths import add_game_dir_argument
 
 log = logging.getLogger("tagtree_roundtrip")
 
@@ -40,7 +42,7 @@ def check(path: Path) -> str | None:
 def main(argv: list[str] | None = None) -> int:
     """Entry point; returns 0 when there are no mismatches."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--game", required=True, type=Path)
+    add_game_dir_argument(parser)
     parser.add_argument("--types", default="cfg,ifo,fc")
     parser.add_argument("--sample", type=int, default=200, help="files per type, 0 = all")
     parser.add_argument("--seed", type=int, default=1)

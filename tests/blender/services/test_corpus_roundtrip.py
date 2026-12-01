@@ -26,26 +26,14 @@ def test_corpus_roundtrip_with_models(tmp_path: Path, monkeypatch: pytest.Monkey
     bad: list[str] = []
     for cfg in corpus_sample(files, light=2, full=10):
         root = ImportService(bpy.context).import_now(cfg)
-        issues = (
-            [i.code for i in bpy.context.scene.anno_project.issues]
-            if hasattr(bpy.context.scene.anno_project, "issues")
-            else []
-        )
         meshes = [
             o
             for o in root.children_recursive
             if o.type == "MESH" and not o.data.get("anno_placeholder") and len(o.data.vertices) and not o.vertex_groups
         ]
-        placeholders = sum(1 for o in root.children_recursive if o.type == "MESH" and o.data.get("anno_placeholder"))
-        report = ExportService(bpy.context).export_now(root)
+        ExportService(bpy.context).export_now(root)
         out = mod.joinpath(*root.anno.asset.data_path.split("/"))
-        rdms = [p for p in report.written if p.suffix == ".rdm"]
         same = out.is_file() and out.read_bytes() == cfg.read_bytes()
-        print(
-            f"RT {cfg.name} meshes={len(meshes)} placeholders={placeholders} same={same}"
-            f" rdm_written={len(rdms)} issues={issues}"
-            f" report={[i.code for i in report.issues]}"
-        )
         if not same:
             bad.append(cfg.name)
         for obj in [root, *root.children_recursive]:
@@ -63,7 +51,7 @@ def test_corpus_roundtrip_with_models(tmp_path: Path, monkeypatch: pytest.Monkey
             for v in target.data.vertices:
                 v.co.x += 0.25
             written = [p.name for p in ExportService(bpy.context).export_now(edited_root).written]
-            print(f"RT edit {cfg.name} mesh={target.name} written={written}")
+            assert any(name.endswith(".rdm") for name in written), (cfg.name, target.name, written)
             for obj in [edited_root, *edited_root.children_recursive]:
                 bpy.data.objects.remove(obj)
     bpy.context.scene.anno_project.mod_root = ""

@@ -16,13 +16,14 @@ from anno117_tools.core.domain.asset_document import ModelAsset
 from anno117_tools.core.domain.data_path import DataPath
 from anno117_tools.core.domain.element import ChildList, Element, FieldValue, RawFragment
 from anno117_tools.core.schema.schema_registry import SchemaRegistry
+from tools.dev_paths import FIXTURES_DIR
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "mapping"))
 
 from asset_fixtures import make_asset
 from part_helpers import item
 
-RDM_FIXTURE = Path(__file__).parents[2] / "fixtures" / "rdm" / "static_tri.rdm"
+RDM_FIXTURE = FIXTURES_DIR / "rdm" / "static_tri.rdm"
 CFG = DataPath.of("data/base/test/asset.cfg")
 RDM = DataPath.of("data/base/test/tri.rdm")
 

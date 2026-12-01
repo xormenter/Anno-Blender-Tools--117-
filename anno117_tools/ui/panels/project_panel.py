@@ -45,7 +45,9 @@ class ANNO_PT_project(bpy.types.Panel):
             for label, ok, detail in checklist(context):
                 row = layout.row()
                 row.label(text=f"{label}: {detail}", icon="CHECKMARK" if ok else "ERROR")
-            draw_operator(layout, "anno.setup_game_folder", text="Set up", icon="PREFERENCES")
+            row = layout.row(align=True)
+            draw_operator(row, "anno.setup_game_folder", text="Set up", icon="PREFERENCES")
+            draw_operator(row, "anno.reload_catalogs", text="Reload catalogs", icon="FILE_REFRESH")
             layout.prop(context.scene.anno_project, "mod_root", text="Mod folder")
             row = layout.row(align=True)
             row.prop(context.scene.anno_project, "light_preview_mode", text="Lights")

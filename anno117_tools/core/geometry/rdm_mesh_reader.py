@@ -6,6 +6,7 @@ formats/rdmglb.py.
 
 from __future__ import annotations
 
+import functools
 import logging
 from dataclasses import dataclass
 
@@ -197,3 +198,9 @@ def read_rdm_animations(data: bytes) -> list[AnimationClip]:
             tracks.append((track.joint, times, rotations, positions_to_blender(raw).astype(np.float64)))
         clips.append(AnimationClip(anim.name, max(anim.duration_ms, 0) / 1000.0, int(anim.frame_rate), tuple(tracks)))
     return clips
+
+
+@functools.lru_cache(maxsize=128)
+def read_rdm_animations_cached(data: bytes) -> tuple[AnimationClip, ...]:
+    """``read_rdm_animations`` memoised on the file bytes (measuring and loading a clip decode it once). Read-only."""
+    return tuple(read_rdm_animations(data))

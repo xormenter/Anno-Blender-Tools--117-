@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-import os
 import random
-import time
 from pathlib import Path
 
 import bpy
@@ -141,11 +139,8 @@ def test_material_count_change_drops_lod_infos(model_ctx: BuildContext) -> None:
 
 
 @pytest.mark.corpus
-def test_corpus_building_cfgs(corpus_sample) -> None:
-    game = os.environ.get("ANNO117_GAME_DIR")
-    if not game:
-        pytest.skip("ANNO117_GAME_DIR unset")
-    root_dir = Path(game)
+def test_corpus_building_cfgs(corpus_sample, game_dir: Path) -> None:
+    root_dir = game_dir
     files = [p for p in (root_dir / "data/base/graphics").rglob("*.cfg") if "buildings" in p.parts]
     files = [p for p in files if p.stat().st_size < 1_500_000]
     random.Random(26).shuffle(files)
@@ -153,8 +148,6 @@ def test_corpus_building_cfgs(corpus_sample) -> None:
     bpy.context.scene.collection.children.link(collection)
     registry = SchemaRegistry.load_default()
     fs = LayeredFileSystem([DirectorySource(root_dir, "game")])
-    models = meshes_total = missing = 0
-    started = time.perf_counter()
     for path in corpus_sample(files, light=2, full=12):
         ctx = BuildContext(
             registry=registry,
@@ -165,11 +158,7 @@ def test_corpus_building_cfgs(corpus_sample) -> None:
         )
         asset = read_asset(fs, DataPath.of(path.relative_to(root_dir).as_posix()), registry)
         root = AssetMapper().build_asset(asset, ctx)
-        models += sum(1 for o in bpy.data.objects if o.anno.kind in (kinds.MODEL, kinds.CLOTH))
-        meshes_total += len(ctx.meshes)
-        missing += sum(1 for i in ctx.issues if i.code.startswith("mesh."))
         ex = extract_ctx(ctx)
         AssetMapper().extract_asset(root, ex)
         assert ex.mesh_exports == [], path
         ctx.remove_created()
-    print(f"CORPUS models={models} meshes={meshes_total} mesh_issues={missing} s={time.perf_counter() - started:.1f}")

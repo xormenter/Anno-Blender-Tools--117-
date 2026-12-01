@@ -24,7 +24,7 @@ from ...core.game_data.asset_index import AssetIndex
 from ...core.game_data.asset_record import DEFAULT_ROTATION_SPEED, AssetRecord
 from ...core.game_data.modops_overlay import ModOpsOverlay
 from ...core.game_data.unit_resolver import UnitResolver
-from ...core.geometry.rdm_mesh_reader import read_rdm_animations
+from ...core.geometry.rdm_mesh_reader import read_rdm_animations_cached
 from ...core.vfs.path_resolver import model_path_candidates
 from ..services.project_service import ProjectService
 from .feedback_model import read_configs, read_dummies, read_splines
@@ -125,7 +125,7 @@ def _clip_measure(fs: FileSource, clip_path: str) -> tuple[float, float] | None:
         if path is None:
             log.warning("animation not found: %s", clip_path)
         else:
-            decoded = read_rdm_animations(fs.read(path))
+            decoded = read_rdm_animations_cached(fs.read(path))
             if decoded:
                 measured = (float(decoded[0].duration), _root_distance(decoded[0]))
     except Exception:

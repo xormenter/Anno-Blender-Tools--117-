@@ -23,17 +23,14 @@ ASSETS = (
 )
 
 
-def test_vanilla_assets_have_no_joint_mismatch() -> None:
-    game = os.environ.get("ANNO117_GAME_DIR")
-    if not game:
-        pytest.skip("ANNO117_GAME_DIR unset")
+def test_vanilla_assets_have_no_joint_mismatch(game_dir: Path) -> None:
     registry = SchemaRegistry.load_default()
-    source = DirectorySource(Path(game), "game")
+    source = DirectorySource(game_dir, "game")
     for text in ASSETS if os.environ.get("ANNO117_TESTS", "").lower() == "full" else ASSETS[:2]:
-        if not (Path(game) / text).is_file():
+        if not (game_dir / text).is_file():
             continue
         asset = read_asset(source, DataPath.of(text), registry)
-        target = ValidationTarget(asset, registry, None, Path(game))
+        target = ValidationTarget(asset, registry, None, game_dir)
         assert list(JointMismatchRule().check(target)) == [], text
         for issue in ElementVsClipRule().check(target):  # INFO only: it may legitimately fire, but must be well formed
             assert issue.code == "seq.element_vs_clip" and issue.element_uid

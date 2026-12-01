@@ -18,7 +18,11 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # repo root, for tools.dev_paths
 from typing import Any
+
+from tools.dev_paths import bootstrap_blender, game_dir, require
 
 log = logging.getLogger("blender_roundtrip_worker")
 SIBLINGS = (".cfg", ".ifo", ".fc")
@@ -26,12 +30,7 @@ SIBLINGS = (".cfg", ".ifo", ".fc")
 
 def _bootstrap() -> None:
     """Put the repo root (and .blender-deps) on sys.path and register the add-on."""
-    root = Path(__file__).resolve().parent.parent
-    sys.path.insert(0, str(root))
-    for candidate in (root / ".blender-deps", root.parent.parent / "anno117-tools" / ".blender-deps"):
-        if candidate.is_dir():
-            sys.path.append(str(candidate))
-            break
+    bootstrap_blender()
     import anno117_tools
 
     anno117_tools.register()
@@ -193,10 +192,10 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--list", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
-    parser.add_argument("--game", type=Path, default=None)
+    parser.add_argument("--game", type=Path, default=None, help="default: the configured game_dir")
     parser.add_argument("--force-rdm", type=int, default=0)
     args = parser.parse_args(argv)
-    game = args.game or Path(os.environ["ANNO117_GAME_DIR"])
+    game = require(args.game or game_dir(), "game_dir")
     os.environ["ANNO117_GAME_DIR"] = str(game)
     _bootstrap()
     files = [line.strip() for line in args.list.read_text(encoding="utf-8").splitlines() if line.strip()]

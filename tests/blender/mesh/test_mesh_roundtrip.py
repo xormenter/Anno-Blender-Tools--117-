@@ -73,5 +73,4 @@ def test_performance_200k() -> None:
     c = extract_corners(obj, dg)
     weld(c, VertexFormat.parse("P4h_N4b_G4b_B4b_T2h"))
     t_ext = time.perf_counter() - t0
-    print(f"PERF tris={a.triangle_count} build={t_build:.3f}s extract+weld={t_ext:.3f}s")
-    assert t_build < 0.5 and t_ext < 1.5
+    assert t_build < 0.5 and t_ext < 1.5, f"tris={a.triangle_count} build={t_build:.3f}s extract+weld={t_ext:.3f}s"

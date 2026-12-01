@@ -7,8 +7,9 @@ import pytest
 
 from anno117_tools.core.errors import MissingFileError, ReadError
 from anno117_tools.core.game_data.sequence_catalog import SequenceCatalog, SequenceId
+from tools.dev_paths import FIXTURES_DIR
 
-FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "game_data"
+FIXTURES = FIXTURES_DIR / "game_data"
 R3_EXAMPLE = 251733507
 
 

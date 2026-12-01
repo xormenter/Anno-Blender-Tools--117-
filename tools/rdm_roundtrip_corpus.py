@@ -2,7 +2,7 @@
 
 Usage::
 
-    python tools/rdm_roundtrip_corpus.py --game "D:/Anno-Modding/Anno 117" --sample 2000 --seed 2026 \
+    python tools/rdm_roundtrip_corpus.py [--game <game folder>] --sample 2000 --seed 2026 \
         [--kinds static,skinned,anim,cloth,plant] [--details 20]
 
 Reports byte-identical, field-equal (``read_rdm(write) == read_rdm(orig)``), different, errors and, for every file
@@ -25,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from anno117_tools.vendor.annotoolbox_formats.rdmread import SRdmFile, read_rdm
 from anno117_tools.vendor.annotoolbox_formats.rdmwrite import write_file
+from tools.dev_paths import add_game_dir_argument
 
 log = logging.getLogger("rdm_roundtrip_corpus")
 
@@ -141,7 +142,7 @@ def run_sample(files: list[Path], count: int, seed: int, kinds: set[str]) -> lis
 def main(argv: list[str] | None = None) -> int:
     """Command line entry point; returns 0 when every file is byte-identical or field-equal."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--game", required=True, type=Path)
+    add_game_dir_argument(parser)
     parser.add_argument("--sample", type=int, default=200)
     parser.add_argument("--seed", type=int, default=2026)
     parser.add_argument("--kinds", default=",".join(KINDS))

@@ -12,8 +12,9 @@ from anno117_tools.core.schema.element_spec import RAW_SPEC_NAME, ElementSpec
 from anno117_tools.core.schema.field_spec import FieldKind, FieldSpec, VectorStyle
 from anno117_tools.core.schema.list_spec import ListSpec
 from anno117_tools.core.schema.schema_registry import SchemaRegistry
+from tools.dev_paths import FIXTURES_DIR
 
-FIXTURE = Path(__file__).resolve().parents[2] / "fixtures" / "schema" / "test_graphics.json"
+FIXTURE = FIXTURES_DIR / "schema" / "test_graphics.json"
 
 
 def _write(path: Path, doc: Any) -> Path:
@@ -256,3 +257,10 @@ def test_validate_accepts_known_enum_and_raw_item() -> None:
         enums={"Shape": ((0, "Round", ""),)},
     )
     assert registry.validate() == []
+
+
+def test_default_registry_is_consistent() -> None:
+    registry = SchemaRegistry.load_default()
+    assert registry.validate() == []
+    roots = {ft: registry.root_spec(ft).name for ft in (FileType.CFG, FileType.IFO, FileType.FC)}
+    assert roots == {FileType.CFG: "CFG_FILE", FileType.IFO: "IFO_FILE", FileType.FC: "FC_FILE"}

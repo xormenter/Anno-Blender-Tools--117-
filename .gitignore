@@ -10,3 +10,4 @@ dist/
 /scratch/
 anno117_tools/wheels/
 build/
+/local_paths.toml

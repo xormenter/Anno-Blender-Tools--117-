@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Any
 
 import bpy
@@ -24,19 +24,26 @@ class DuplicateWatcher:
 
     def __init__(self) -> None:
         self.snapshot: dict[str, str] = {}
+        self.names: set[str] = set()
         self.count = -1
 
     def reset(self) -> None:
         """Forget the snapshot (file load); the next check treats every uid as unseen."""
         self.snapshot = {}
+        self.names = set()
         self.count = -1
 
-    def check(self, force: bool = False) -> int:
-        """Fix duplicated uids if the object count changed (or ``force``). Returns the number of fixed copies."""
+    def needs_check(self, updated_names: Iterable[str]) -> bool:
+        """Whether the object count changed or an updated object is unknown (a copy or rename at equal count)."""
+        return len(bpy.data.objects) != self.count or any(n not in self.names for n in updated_names)
+
+    def check(self, force: bool = False, updated_names: Iterable[str] = ()) -> int:
+        """Fix duplicated uids if :meth:`needs_check` (or ``force``). Returns the number of fixed copies."""
         objects = bpy.data.objects
-        if not force and len(objects) == self.count:
+        if not force and not self.needs_check(updated_names):
             return 0
         self.count = len(objects)
+        self.names = {o.name for o in objects}
         groups: dict[str, list[Any]] = {}
         for obj in objects:
             if obj.anno.kind == "NONE":
@@ -85,9 +92,12 @@ def _sort_key(obj: Any) -> tuple[int, str]:
 
 def _make_depsgraph_handler(watcher: DuplicateWatcher) -> Callable[..., None]:
     @persistent  # type: ignore[untyped-decorator]
-    def anno_duplicate_depsgraph(*_args: Any) -> None:
+    def anno_duplicate_depsgraph(_scene: Any = None, depsgraph: Any = None) -> None:
         try:
-            watcher.check()
+            names: list[str] = []
+            if depsgraph is not None:
+                names = [u.id.original.name for u in depsgraph.updates if isinstance(u.id, bpy.types.Object)]
+            watcher.check(updated_names=names)
         except Exception:
             log.exception("duplicate uid check failed")
 

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import math
-import os
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -49,16 +48,13 @@ Importer = Callable[[str], bpy.types.Object]
 
 
 @pytest.fixture
-def importer() -> Iterator[Importer]:
-    game = os.environ.get("ANNO117_GAME_DIR")
-    if not game:
-        pytest.skip("ANNO117_GAME_DIR unset")
+def importer(game_dir: Path) -> Iterator[Importer]:
     before = set(bpy.data.objects.keys())
 
     def load(rel: str) -> bpy.types.Object:
-        if not (Path(game) / rel).is_file():
+        if not (game_dir / rel).is_file():
             pytest.skip(f"{rel} missing")
-        return ImportService(bpy.context).import_now(Path(game) / rel)
+        return ImportService(bpy.context).import_now(game_dir / rel)
 
     yield load
     for name in [n for n in bpy.data.objects.keys() if n not in before]:  # noqa: SIM118

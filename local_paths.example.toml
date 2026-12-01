@@ -1,0 +1,12 @@
+# Machine-specific paths for tests and dev tools. Copy to local_paths.toml (gitignored) and adjust.
+# Each key can also be set with the environment variable in brackets, which wins over this file.
+# All keys are optional: tests that need a missing path are skipped.
+
+# Unpacked Anno 117 game folder, the one that contains data/   [ANNO117_GAME_DIR]
+# game_dir = "D:/Games/Anno 117"
+
+# Blender 5.3 executable; default: `blender` on PATH, else the standard install folder   [BLENDER]
+# blender = "C:/Program Files/Blender Foundation/Blender 5.3/blender.exe"
+
+# anno-toolbox checkout (repository root), used to compare poses against its reference rig   [ANNO117_TOOLBOX_DIR]
+# anno_toolbox = "C:/src/anno-toolbox"

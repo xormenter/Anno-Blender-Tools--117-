@@ -24,6 +24,7 @@ from ..animation import preview_driver
 from ..animation.animation_loader import DURATION, clip_action, load_clip, scene_fps
 from ..animation.preview_driver import FIRST_FRAME, plan_of
 from ..animation.sequence_rows import asset_sequences, model_clips
+from ..timer_registry import add_timer, cancel_timers
 from . import actor_builder
 from .feedback_model import read_configs
 from .feedback_nodes import find_feedback_group
@@ -104,21 +105,54 @@ def _restore_range(root: Any, scene: Any) -> None:
 
 
 # ------------------------------------------------------------------------------------------------ NLA clips
-def _clip_info(fs: Any, fps: float, objects: dict[str, Any]) -> Callable[[str, int], tuple[float, float, int] | None]:
+class _StripCache:
+    """Lookups shared by every actor of one ``apply``: actors of the same unit share its sequences, plans, clip lists
+    and Actions (the actor objects are copies of the unit's objects, so their clip configs are the same). Without it
+    each actor re-parsed the unit's sequences from the element properties (seconds per building)."""
+
+    __slots__ = ("actions", "clips", "fps", "fs", "plans", "sequences")
+
+    def __init__(self, fs: Any, fps: float) -> None:
+        self.fs = fs
+        self.fps = fps
+        self.sequences: dict[str, dict[int, Any]] = {}
+        self.plans: dict[tuple[str, int], PlaybackPlan | None] = {}
+        self.clips: dict[tuple[str, str], list[tuple[str, float, int]]] = {}
+        self.actions: dict[tuple[str, str, int], Any] = {}
+
+    def model_clips(self, cfg: str, model: Any) -> list[tuple[str, float, int]]:
+        key = (cfg, str(model.get(actor_builder.SOURCE_KEY, model.name)))
+        found = self.clips.get(key)
+        if found is None:
+            found = self.clips[key] = model_clips(model)
+        return found
+
+    def action(self, cfg: str, model: Any, position: int, load: bool) -> Any:
+        """The Action of clip ``position`` of ``model`` (loaded from the game files when ``load``)."""
+        key = (cfg, str(model.get(actor_builder.SOURCE_KEY, model.name)), position)
+        if key in self.actions:
+            return self.actions[key]
+        action = clip_action(model, position, self.fps)
+        if action is None and load and self.fs is not None:
+            try:
+                action = load_clip(model, position, self.fs, self.fps)
+            except Exception as exc:
+                log.warning("clip %d of %s: %s", position, model.name, exc)
+        self.actions[key] = action
+        return action
+
+
+def _clip_info(
+    cache: _StripCache, cfg: str, objects: dict[str, Any]
+) -> Callable[[str, int], tuple[float, float, int] | None]:
     def info(target: str, position: int) -> tuple[float, float, int] | None:
         model = objects.get(target)
         if model is None or model.type != "ARMATURE":
             return None
-        clips = model_clips(model)
+        clips = cache.model_clips(cfg, model)
         if not 0 <= position < len(clips):
             return None
-        action = clip_action(model, position, fps)
-        if action is None and fs is not None:
-            try:
-                action = load_clip(model, position, fs, fps)
-            except Exception as exc:
-                log.warning("clip %d of %s: %s", position, target, exc)
-                return None
+        action = cache.action(cfg, model, position, True)
         if action is None:
             return None
         return float(action.get(DURATION, 0.0)), clips[position][1], clips[position][2]
@@ -144,36 +178,42 @@ def _file_system(context: Any) -> Any:
         return None
 
 
-def _unit_sequence(context: Any, cfg: str, sequence_id: int) -> Any:
+def _unit_sequences(context: Any, cache: _StripCache, cfg: str) -> dict[int, Any]:
+    """The sequences of the unit library entry of ``cfg`` by sequence id (first wins), cached per apply."""
+    found = cache.sequences.get(cfg)
+    if found is not None:
+        return found
+    found = {}
     unit = actor_builder.unit_collection(context, cfg)
-    if unit is None:
-        return None
-    unit_root = next((o for o in unit.all_objects if str(o.anno.kind) == kinds.ASSET), None)
-    if unit_root is None:
-        return None
-    return next((s for s in asset_sequences(unit_root) if s.sequence_id == sequence_id), None)
+    unit_root = None if unit is None else next((o for o in unit.all_objects if str(o.anno.kind) == kinds.ASSET), None)
+    if unit_root is not None:
+        for sequence in asset_sequences(unit_root):
+            found.setdefault(sequence.sequence_id, sequence)
+    cache.sequences[cfg] = found
+    return found
 
 
-def _build_strips(context: Any, timeline: Any, made: dict[str, Any], fs: Any, fps: float) -> None:
+def _build_strips(context: Any, timeline: Any, made: dict[str, Any], cache: _StripCache) -> None:
     _clear_strips(made)
     if not made["src"]:
         return
-    plans: dict[int, PlaybackPlan | None] = {}
-    info = _clip_info(fs, fps, made["src"])
+    cfg = timeline.unit_cfg
+    info = _clip_info(cache, cfg, made["src"])
     names = ConditionCatalog.fallback()
+    fps = cache.fps
     for segment in timeline.segments:
         sid = segment.sequence_id
         if sid < 0:
             continue
-        if sid not in plans:
-            sequence = _unit_sequence(context, timeline.unit_cfg, sid)
-            plans[sid] = PlaybackPlan.build(sequence, info, names.name) if sequence is not None else None
-        plan = plans[sid]
+        if (cfg, sid) not in cache.plans:
+            sequence = _unit_sequences(context, cache, cfg).get(sid)
+            cache.plans[cfg, sid] = PlaybackPlan.build(sequence, info, names.name) if sequence is not None else None
+        plan = cache.plans[cfg, sid]
         if plan is None:
             continue
         for target, position, start, _end, length, playback, repeats in plan.clips:
             model = made["src"].get(target)
-            action = clip_action(model, position, fps) if model is not None else None
+            action = cache.action(cfg, model, position, False) if model is not None else None
             if action is None:
                 continue
             begin = segment.start + start
@@ -299,14 +339,13 @@ def apply(root: Any, result: SimResult) -> None:
         context, root, result, lambda name=root.name: _units_ready(name)
     )
     hidden = {int(h.config_key) for h in props.hidden if h.hidden}
-    fps = scene_fps(scene)
-    fs = _file_system(context)
+    cache = _StripCache(_file_system(context), scene_fps(scene))
     entries = []
     for timeline in result.timelines:
         key = (timeline.config_key, timeline.actor)
         made = actors[key]
         try:
-            _build_strips(context, timeline, made, fs, fps)
+            _build_strips(context, timeline, made, cache)
         except Exception:
             log.exception("clips of feedback actor %s failed", key)
         entries.append(_entry(key, timeline, made, timeline.config_key in hidden))
@@ -420,6 +459,7 @@ def schedule_resim(root: Any) -> None:
         target = _root(name)
         st = _state(name)
         if target is None or not st["pending"]:
+            st["pending"] = False
             return
         try:
             if target.anno_feedback_preview.show:
@@ -429,7 +469,7 @@ def schedule_resim(root: Any) -> None:
         finally:
             st["pending"] = False
 
-    bpy.app.timers.register(run, first_interval=DEBOUNCE)
+    add_timer(__name__, run, DEBOUNCE)
 
 
 def schedule_show(root: Any) -> None:
@@ -445,7 +485,7 @@ def schedule_show(root: Any) -> None:
         except Exception:
             log.exception("feedback preview toggle of %s failed", name)
 
-    bpy.app.timers.register(run, first_interval=0.0)
+    add_timer(__name__, run)
 
 
 def schedule_visibility(root: Any) -> None:
@@ -460,9 +500,10 @@ def schedule_visibility(root: Any) -> None:
         for entry in _state(name)["entries"]:
             entry["hidden"] = entry["config"] in hidden
             entry["visible"] = None
-        update(bpy.context.scene)
+        scenes = target.users_scene
+        update(scenes[0] if scenes else bpy.context.scene)
 
-    bpy.app.timers.register(run, first_interval=0.0)
+    add_timer(__name__, run)
 
 
 # ---------------------------------------------------------------------------------------------- handlers
@@ -482,20 +523,20 @@ def on_depsgraph(depsgraph: Any) -> None:
     if not shown:
         return
     roots: set[str] = set()
+    owners: list[Any] = []
+    curves: set[Any] = set()
     for change in depsgraph.updates:
         data = change.id
         if isinstance(data, bpy.types.Curve):
-            owners = [
-                o for o in bpy.data.objects if o.data == data.original and str(o.anno.kind) == kinds.FEEDBACK_SPLINE
-            ]
+            curves.add(data.original)
         elif isinstance(data, bpy.types.Object) and str(data.original.anno.kind) in _KINDS:
-            owners = [data.original]
-        else:
-            continue
-        for owner in owners:
-            root = _owner_of(owner)
-            if root is not None and root.name in shown:
-                roots.add(root.name)
+            owners.append(data.original)
+    if curves:  # one scan for all changed curves instead of one per curve
+        owners += [o for o in bpy.data.objects if o.data in curves and str(o.anno.kind) == kinds.FEEDBACK_SPLINE]
+    for owner in owners:
+        root = _owner_of(owner)
+        if root is not None and root.name in shown:
+            roots.add(root.name)
     for name in roots:
         schedule_resim(_root(name))
 
@@ -536,6 +577,7 @@ def register_extra() -> None:
 
 
 def unregister_extra() -> None:
+    cancel_timers(__name__)
     for handlers in (
         bpy.app.handlers.frame_change_post,
         bpy.app.handlers.load_post,

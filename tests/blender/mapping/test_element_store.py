@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from types import SimpleNamespace
+from typing import Any
 
 from mapping_helpers import make_extract_ctx, new_data
 
@@ -146,7 +147,13 @@ def test_store_300_elements_fast(build_ctx: BuildContext) -> None:
     element = Element(
         "MODEL", "m", fields=(FieldValue("Name", "x"), FieldValue("P", (1.0, 2.0, 3.0))), order=("Name", "P")
     )
-    start = time.perf_counter()
-    for obj in objs:
-        store_element(element, obj.anno.element, build_ctx)
-    assert time.perf_counter() - start < 0.2
+
+    def timed(batch: list[Any]) -> float:
+        start = time.perf_counter()
+        for obj in batch:
+            store_element(element, obj.anno.element, build_ctx)
+        return time.perf_counter() - start
+
+    small, large = timed(objs[:30]), timed(objs)
+    # linear: 10x the objects should cost about 10x; a generous factor keeps this stable on slow machines
+    assert large < max(small, 0.005) * 30, f"30 stores {small:.4f}s, 300 stores {large:.4f}s"

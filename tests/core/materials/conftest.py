@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 import sys
 from pathlib import Path
 
@@ -28,8 +27,5 @@ def stub_source() -> DictSource:
 
 
 @pytest.fixture
-def game_source() -> DiskSource:
-    root = os.environ.get("ANNO117_GAME_DIR")
-    if not root:
-        pytest.skip("ANNO117_GAME_DIR not set")
-    return DiskSource(Path(root))
+def game_source(game_dir: Path) -> DiskSource:
+    return DiskSource(game_dir)

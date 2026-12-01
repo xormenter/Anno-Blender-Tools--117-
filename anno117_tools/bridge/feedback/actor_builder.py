@@ -153,9 +153,8 @@ def clear(root: Any) -> None:
     collection = collection_of(root)
     if collection is None:
         return
-    for obj in list(collection.objects):
-        bpy.data.objects.remove(obj, do_unlink=True)
-    bpy.data.collections.remove(collection)
+    # one batch: removing objects one by one is quadratic in Blender (20 s for ~1000 actor objects)
+    bpy.data.batch_remove([*collection.objects, collection])
 
 
 def build(
@@ -183,8 +182,13 @@ def build(
             _mark(obj, root)
         actors[(timeline.config_key, timeline.actor)] = made
     _build_missing_units(context, collection, units_ready)
-    if units_ready is not None and collection.get(SIGNATURE_KEY) is None:
-        return build(context, root, result)  # the build finished synchronously (no window): use the units now
+    try:
+        stale = collection.get(SIGNATURE_KEY) is None
+    except ReferenceError:  # units_ready already rebuilt the actors (and removed this collection)
+        stale = True
+    if units_ready is not None and stale:
+        # the build finished synchronously (no window): use the units now
+        return find(root, result) or build(context, root, result)
     return actors
 
 
@@ -212,10 +216,14 @@ def find(root: Any, result: SimResult) -> dict[tuple[int, int], dict[str, Any]] 
     collection = collection_of(root)
     if collection is None or collection.get(SIGNATURE_KEY) != signature(result):
         return None
+    by_actor: dict[str, list[Any]] = {}
+    for obj in collection.objects:  # "Actor 12.3" (holder / arrow) or "Actor 12.3 <source name>"
+        head = obj.name.split(" ", 2)
+        if len(head) >= 2:
+            by_actor.setdefault(" ".join(head[:2]), []).append(obj)
     actors: dict[tuple[int, int], dict[str, Any]] = {}
     for timeline in result.timelines:
-        prefix = f"Actor {timeline.config_key}.{timeline.actor} "
-        parts = [o for o in collection.objects if o.name.startswith(prefix) or o.name == prefix.strip()]
+        parts = by_actor.get(f"Actor {timeline.config_key}.{timeline.actor}", [])
         if not parts:
             return None
         holder = next((o for o in parts if o.parent is None or o.parent not in parts), parts[0])

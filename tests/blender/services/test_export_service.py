@@ -120,7 +120,8 @@ def test_corpus_import_export_timing(tmp_path: Path, monkeypatch: pytest.MonkeyP
     files = list((game / "data" / "base" / "graphics" / "roman").rglob("*.cfg"))
     random.Random(27).shuffle(files)
     files = [f for f in files[:3000] if f.with_suffix(".ifo").is_file() and 30_000 <= f.stat().st_size <= 300_000]
-    same = tried = 0
+    different: list[str] = []
+    tried = 0
     for cfg in corpus_sample(files, light=2, full=8):
         t0 = time.perf_counter()
         root = ImportService(bpy.context).import_now(cfg)
@@ -130,12 +131,11 @@ def test_corpus_import_export_timing(tmp_path: Path, monkeypatch: pytest.MonkeyP
         data_path = root.anno.asset.data_path
         out = mod.joinpath(*data_path.split("/"))
         tried += 1
-        same += out.read_bytes() == cfg.read_bytes()
-        print(
-            f"CORPUS {cfg.name} {cfg.stat().st_size} B objects={len(root.children_recursive)} "
-            f"import={t1 - t0:.2f}s export={t2 - t1:.2f}s written={len(report.written)}"
-        )
+        if out.read_bytes() != cfg.read_bytes():
+            different.append(
+                f"{cfg.name} (import {t1 - t0:.2f}s, export {t2 - t1:.2f}s, {len(report.written)} written)"
+            )
         for obj in [root, *root.children_recursive]:
             bpy.data.objects.remove(obj)
     bpy.context.scene.anno_project.mod_root = ""
-    assert tried and same == tried
+    assert tried and not different, different

@@ -15,6 +15,7 @@ from anno117_tools.core.library.dependency_scanner import scan_dependencies
 from anno117_tools.core.library.library_index import EntryStatus, LibraryIndex
 from anno117_tools.core.vfs.directory_source import DirectorySource
 from anno117_tools.core.vfs.layered_file_system import LayeredFileSystem
+from tools.dev_paths import REPO_ROOT
 
 G = "data/base/graphics"
 
@@ -208,7 +209,7 @@ def test_library_epoch() -> None:
 
 
 def test_addon_version_matches_manifest() -> None:
-    root = Path(__file__).resolve().parents[3]
+    root = REPO_ROOT
     manifest = tomllib.loads((root / "anno117_tools" / "blender_manifest.toml").read_text(encoding="utf-8"))
     pyproject = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
     assert manifest["version"] == ADDON_VERSION
@@ -241,9 +242,10 @@ def test_corpus_refresh_timing(tmp_path: Path) -> None:
     t1 = time.perf_counter()
     second = idx.refresh(fs, paths)
     t2 = time.perf_counter()
-    print(f"CORPUS n={len(paths)} first={t1 - t0:.1f}s second={t2 - t1:.1f}s")
     assert first.added == idx.count() and second.unchanged == idx.count()
-    assert t1 - t0 < 60 and t2 - t1 < 15  # targets 30 s / 2 s: see report (VFS stat cost)
+    assert t1 - t0 < 60 and t2 - t1 < 15, (
+        f"n={len(paths)} first={t1 - t0:.1f}s second={t2 - t1:.1f}s"
+    )  # targets 30 s / 2 s: see report (VFS stat cost)
 
 
 def test_dependants_reverse_of_dependencies(tmp_path):

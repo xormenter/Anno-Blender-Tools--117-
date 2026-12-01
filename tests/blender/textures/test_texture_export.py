@@ -146,5 +146,6 @@ def test_encode_timing_1024(tmp_path: Path) -> None:
     _export(ctx, image, "diffuse")
     start = time.perf_counter()
     planned = texture_step.plan_textures(ctx)
-    print(f"ENCODE_1024_SECONDS={time.perf_counter() - start:.2f}")
+    elapsed = time.perf_counter() - start
     assert len(planned) == 1
+    assert elapsed < 60, f"encoding a 1024 texture took {elapsed:.1f}s"

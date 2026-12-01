@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import os
 import random
-import sys
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -253,11 +251,8 @@ def test_feedback_area_edit(env: Env) -> None:
 
 
 @pytest.mark.corpus
-def test_corpus_sample(env: Env, corpus_sample) -> None:
-    game = os.environ.get("ANNO117_GAME_DIR")
-    if not game:
-        pytest.skip("ANNO117_GAME_DIR unset")
-    files = [p for p in Path(game).rglob("*.ifo") if p.stat().st_size < 3_000_000]
+def test_corpus_sample(env: Env, corpus_sample, game_dir: Path) -> None:
+    files = [p for p in game_dir.rglob("*.ifo") if p.stat().st_size < 3_000_000]
     random.Random(24).shuffle(files)
     counts = {0: 0, 1: 0, 2: 0}
     bad: list[str] = []
@@ -273,5 +268,4 @@ def test_corpus_sample(env: Env, corpus_sample) -> None:
         counts[min(level, 2)] += 1
         if level > 1:
             bad.append(str(path))
-    print("CORPUS", counts, bad[:5], file=sys.stderr)
-    assert not bad
+    assert not bad, (counts, bad[:5])

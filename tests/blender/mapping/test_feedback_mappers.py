@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import random
 import time
 from collections.abc import Iterator
@@ -186,13 +185,12 @@ def test_id_counter_and_raw_copies(ctx: BuildContext) -> None:
 
 
 @pytest.mark.corpus
-def test_corpus_sample(corpus_sample) -> None:
-    game = Path(os.environ["ANNO117_GAME_DIR"])
-    files = list((game / "data" / "base" / "graphics").rglob("*.fc"))
+def test_corpus_sample(corpus_sample, game_dir: Path) -> None:
+    files = list((game_dir / "data" / "base" / "graphics").rglob("*.fc"))
     random.Random(25).shuffle(files)
     files = [f for f in files if f.stat().st_size <= MAX_CORPUS_BYTES]
     sample = corpus_sample(files, light=4, full=30)
-    same = 0
+    different: list[str] = []
     for f in sample:
         data = f.read_bytes()
         gen = new_ctx()
@@ -201,11 +199,9 @@ def test_corpus_sample(corpus_sample) -> None:
         out = extract(one, fb, doc)
         gen.close()
         bpy.data.orphans_purge(do_recursive=True)
-        same += out == data
         if out != data:
-            print("CORPUS_DIFF", f.name, flush=True)
-    print(f"CORPUS fc identical {same}/{len(sample)}")
-    assert same == len(sample)
+            different.append(f.name)
+    assert not different, f"{len(different)}/{len(sample)} fc files differ: {different[:5]}"
 
 
 def large_fc_bytes(dummies: int) -> bytes:
@@ -241,9 +237,8 @@ def test_large_fc_builds_in_seconds(ctx: BuildContext) -> None:
 
 
 @pytest.mark.corpus
-def test_coliseum_small_builds_in_seconds(ctx: BuildContext) -> None:
-    game = Path(os.environ.get("ANNO117_GAME_DIR", r"D:\Anno-Modding\Anno 117"))
-    files = list((game / "data").rglob("coliseum_small.fc"))
+def test_coliseum_small_builds_in_seconds(ctx: BuildContext, game_dir: Path) -> None:
+    files = list((game_dir / "data").rglob("coliseum_small.fc"))
     if not files:
         pytest.skip("coliseum_small.fc not available")
     data = files[0].read_bytes()

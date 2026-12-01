@@ -1,16 +1,13 @@
 from __future__ import annotations
 
 import collections
-import os
-import random
-import re
 from pathlib import Path
 
 import pytest
 
 from anno117_tools.core.codecs.codec_context import DecodeContext, EncodeContext
 from anno117_tools.core.codecs.element_codec import ElementCodec
-from anno117_tools.core.domain.asset_document import FileType, FloatStyle
+from anno117_tools.core.domain.asset_document import FloatStyle
 from anno117_tools.core.domain.element import Element
 from anno117_tools.core.schema.field_spec import FieldKind, VectorStyle
 from anno117_tools.core.schema.schema_registry import SchemaRegistry
@@ -18,6 +15,7 @@ from anno117_tools.core.tagtree.tag_reader import read_tree
 from anno117_tools.core.tagtree.tag_style import TagStyle, apply_style
 from anno117_tools.core.tagtree.tag_writer import write_tree
 from anno117_tools.core.tagtree.tree_compare import CompareLevel, compare_bytes
+from tests.core.schema._schema_helpers import count_raw_tags, sample_game_files
 
 REG = SchemaRegistry.load_default()
 CODEC = ElementCodec(REG)
@@ -112,11 +110,6 @@ def roundtrip(data: bytes) -> tuple[Element, bytes]:
     return element, write_tree(tree)
 
 
-def test_registry_is_consistent() -> None:
-    assert REG.validate() == []
-    assert REG.root_spec(FileType.IFO).name == "IFO_FILE"
-
-
 def test_root_lists_and_fields() -> None:
     root = REG.spec("IFO_FILE")
     assert root.tag == "Info"
@@ -201,30 +194,17 @@ def test_synthetic_heightmap_cells_roundtrip() -> None:
     assert b"<i />" in out
 
 
-def _sample_files(ext: str, count: int, seed: int) -> list[Path]:
-    game = Path(os.environ["ANNO117_GAME_DIR"])
-    files = sorted(game.joinpath("data").rglob(f"*.{ext}"))
-    random.Random(seed).shuffle(files)
-    return [f for f in files if f.stat().st_size < 3_000_000][:count]
-
-
 @pytest.mark.corpus
-def test_corpus_roundtrip_ifo_equivalent() -> None:
+def test_corpus_roundtrip_ifo_equivalent(game_dir: Path) -> None:
     levels: collections.Counter[str] = collections.Counter()
     raw_tags: collections.Counter[str] = collections.Counter()
     worst: list[str] = []
-    for path in _sample_files("ifo", 200, 16):
+    for path in sample_game_files(game_dir, "ifo", 200, 16, max_size=3_000_000):
         data = path.read_bytes()
         element, out = roundtrip(data)
         level = compare_bytes(data, out).level
         levels[level.name] += 1
         if level > CompareLevel.EQUIVALENT:
             worst.append(str(path))
-        stack = [element]
-        while stack:
-            current = stack.pop()
-            for fragment in current.raw:
-                match = re.match(rb"\s*<([^>/\s]+)", fragment.data)
-                raw_tags[f"{current.spec}.{match.group(1).decode('latin-1') if match else '?'}"] += 1
-            stack.extend(item for child in current.lists for item in child.items)
+        count_raw_tags(element, raw_tags)
     assert not worst, (dict(levels), worst[:3], raw_tags.most_common(8))

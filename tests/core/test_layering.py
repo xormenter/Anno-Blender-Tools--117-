@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import re
-from pathlib import Path
 
-PKG = Path(__file__).resolve().parents[2] / "anno117_tools"
+from tools.dev_paths import REPO_ROOT
+
+PKG = REPO_ROOT / "anno117_tools"
 ALLOWED = {
     "core/geometry/animation_writer.py",
     "core/geometry/rdm_mesh_reader.py",

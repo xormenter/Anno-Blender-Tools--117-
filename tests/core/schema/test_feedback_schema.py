@@ -1,22 +1,20 @@
 from __future__ import annotations
 
 import collections
-import os
-import random
-import re
 from pathlib import Path
 
 import pytest
 
 from anno117_tools.core.codecs.codec_context import DecodeContext, EncodeContext
 from anno117_tools.core.codecs.element_codec import ElementCodec
-from anno117_tools.core.domain.asset_document import FileType, FloatStyle
+from anno117_tools.core.domain.asset_document import FloatStyle
 from anno117_tools.core.domain.element import Element, ElementRef
 from anno117_tools.core.schema.field_spec import FieldKind, VectorStyle
 from anno117_tools.core.schema.schema_registry import SchemaRegistry
 from anno117_tools.core.tagtree.tag_reader import read_tree
 from anno117_tools.core.tagtree.tag_style import TagStyle, apply_style
 from anno117_tools.core.tagtree.tag_writer import write_tree
+from tests.core.schema._schema_helpers import count_raw_tags, sample_game_files
 
 REG = SchemaRegistry.load_default()
 CODEC = ElementCodec(REG)
@@ -151,11 +149,6 @@ def roundtrip(data: bytes, style: FloatStyle = FloatStyle.SHORTEST) -> tuple[Ele
     return element, write_tree(node)
 
 
-def test_registry_is_consistent() -> None:
-    assert REG.validate() == []
-    assert REG.root_spec(FileType.FC).name == "FC_FILE"
-
-
 def test_root_and_element_names() -> None:
     root = REG.spec("FC_FILE")
     assert {lst.key: lst.item_specs for lst in root.lists} == {
@@ -267,29 +260,16 @@ def test_synthetic_steps_and_references() -> None:
     assert any(b"<SplineData>" in raw.data for raw in element.raw)
 
 
-def _sample_files(ext: str, count: int, seed: int) -> list[Path]:
-    game = Path(os.environ["ANNO117_GAME_DIR"])
-    files = sorted(game.joinpath("data").rglob(f"*.{ext}"))
-    random.Random(seed).shuffle(files)
-    return files[:count]
-
-
 @pytest.mark.corpus
-def test_corpus_roundtrip_fc_identical() -> None:
+def test_corpus_roundtrip_fc_identical(game_dir: Path) -> None:
     raw_tags: collections.Counter[str] = collections.Counter()
     different: list[str] = []
-    for path in _sample_files("fc", 200, 16):
+    for path in sample_game_files(game_dir, "fc", 200, 16):
         data = path.read_bytes()
         element, out = roundtrip(data)
         if out != data:
             element, out = roundtrip(data, FloatStyle.FIXED6)
         if out != data:
             different.append(str(path))
-        stack = [element]
-        while stack:
-            current = stack.pop()
-            for fragment in current.raw:
-                match = re.match(rb"\s*<([^>/\s]+)", fragment.data)
-                raw_tags[f"{current.spec}.{match.group(1).decode('latin-1') if match else '?'}"] += 1
-            stack.extend(item for child in current.lists for item in child.items)
+        count_raw_tags(element, raw_tags)
     assert not different, (different[:3], raw_tags.most_common(8))

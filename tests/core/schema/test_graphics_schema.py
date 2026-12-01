@@ -29,10 +29,6 @@ CONFIG_TYPES = [
 ]
 
 
-def test_registry_is_consistent() -> None:
-    assert SchemaRegistry.load_default().validate() == []
-
-
 def test_all_config_types_present() -> None:
     reg = SchemaRegistry.load_default()
     assert len(CONFIG_TYPES) == 21

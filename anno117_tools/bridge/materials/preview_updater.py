@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any
 
 import bpy
@@ -54,13 +55,18 @@ class PreviewUpdater:
         except Exception:
             log.exception("preview refresh of material %s failed", mat.name)
 
-    def refresh_changed(self) -> int:
-        """Refresh generated materials whose element changed; apply night/player colour changes. Returns rebuilds."""
+    def refresh_changed(self, candidates: Iterable[Any] | None = None) -> int:
+        """Refresh generated materials whose element changed; apply night/player colour changes. Returns rebuilds.
+
+        ``candidates`` limits the hash check to these materials (the ones a depsgraph update touched); a change of
+        the scene preview state always checks every material. ``None`` checks every material.
+        """
         state = scene_state()
         state_changed = state != self._state
         self._state = state
+        materials: Iterable[Any] = bpy.data.materials if candidates is None or state_changed else candidates
         rebuilt = 0
-        for mat in bpy.data.materials:
+        for mat in materials:
             try:
                 if not mat.anno.generated_tree:
                     continue
@@ -81,9 +87,16 @@ def refresh_material(mat: bpy.types.Material, catalog: ShaderCatalog | None = No
 
 def _make_handler(updater: PreviewUpdater) -> Any:
     @persistent  # type: ignore[untyped-decorator]
-    def anno_preview_depsgraph(scene: object, depsgraph: object = None) -> None:
+    def anno_preview_depsgraph(scene: object, depsgraph: Any = None) -> None:
         try:
-            updater.refresh_changed()
+            screen = getattr(bpy.context, "screen", None)
+            if screen is not None and screen.is_animation_playing:
+                return
+            candidates = None
+            if depsgraph is not None:
+                # Only touched materials can have a new field hash; a preview-state change still checks all.
+                candidates = {u.id.original for u in depsgraph.updates if isinstance(u.id, bpy.types.Material)}
+            updater.refresh_changed(candidates)
         except Exception:
             log.exception("preview depsgraph handler failed")
 

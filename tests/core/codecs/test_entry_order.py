@@ -1,15 +1,14 @@
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
 from anno117_tools.core.codecs.entry_order import present_entries, resolve_entry_order
 from anno117_tools.core.domain.element import ChildList, Element, FieldValue, RawFragment
 from anno117_tools.core.schema.element_spec import ElementSpec
 from anno117_tools.core.schema.schema_registry import SchemaRegistry
+from tools.dev_paths import FIXTURES_DIR
 
-SCHEMA = Path(__file__).parents[2] / "fixtures" / "schema" / "test_graphics.json"
+SCHEMA = FIXTURES_DIR / "schema" / "test_graphics.json"
 
 
 @pytest.fixture(scope="module")
