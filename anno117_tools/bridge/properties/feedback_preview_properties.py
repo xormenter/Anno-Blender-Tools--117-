@@ -57,10 +57,13 @@ class AnnoFeedbackPreviewProperties(bpy.types.PropertyGroup):
         default=True,
         update=_resim,
     )  # type: ignore[valid-type]
-    show_waiting: BoolProperty(
-        name="Show Waiting Units",
-        description="Show units at their spot before the game lets them appear, so the preview starts full",
-        default=True,
+    sequence_fallback: BoolProperty(
+        name="Sequence Fallback",
+        description=(
+            "When a unit has no sequence for the requested animation, play its closest one (same action info, "
+            "else an idle). Off: only the exact sequence of the feedback file, as written"
+        ),
+        default=False,
         update=_resim,
     )  # type: ignore[valid-type]
     unit_lod: EnumProperty(
@@ -71,7 +74,7 @@ class AnnoFeedbackPreviewProperties(bpy.types.PropertyGroup):
             ("MEDIUM", "Medium", "LOD 1"),
             ("HIGH", "High", "LOD 0, as in close-ups"),
         ),
-        default="LOW",
+        default="HIGH",
         update=_resim,
     )  # type: ignore[valid-type]
     lanes_config_filter: IntProperty(name="Config Filter", min=-1, default=-1)  # type: ignore[valid-type]  # -1 = all

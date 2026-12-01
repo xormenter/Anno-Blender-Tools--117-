@@ -42,6 +42,9 @@ WALK_TARGET_KEYS: dict[int, tuple[str, ...]] = {0: ("StartDummy", "TargetDummy")
 _MAX_ASCENT = 256
 
 
+GUID_VARIATION = "FC_AssetVariationList_AssetVariations_GuidVariation"
+
+
 def sub_nodes(subs: Any) -> list[SubNode]:
     """Wrap a ``sub_elements`` collection."""
     return [SubNode(i, str(s.spec), str(s.list_key), int(s.parent), s) for i, s in enumerate(subs)]
@@ -119,10 +122,15 @@ def guid_label(index: AssetIndex | None, guid: int) -> str:
 
 
 def config_guids(nodes: list[SubNode], config: SubNode) -> list[tuple[int, int]]:
-    """``(guid, variation)`` pairs of a config, decoded from its ``GuidVariationList`` blob."""
+    """``(guid, variation)`` pairs of a config: from its ``GuidVariationList`` blob, or, in files that spell the list
+    out (the cattle market), from the ``AssetVariations/GuidVariation`` nodes and their ``pair1`` / ``pair2``."""
     pairs: list[tuple[int, int]] = []
     for owner in descendants(nodes, config.index, "FC_AssetVariationList"):
         pairs.extend(decode_guid_variations(node_bytes(owner, "GuidVariationList")))
+        for item in descendants(nodes, owner.index, GUID_VARIATION):
+            guid = node_int(item, "pair1")
+            if guid:
+                pairs.append((guid, node_int(item, "pair2") or 0))
     return pairs
 
 

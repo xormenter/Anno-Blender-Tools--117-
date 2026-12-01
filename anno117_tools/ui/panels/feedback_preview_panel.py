@@ -52,7 +52,7 @@ def draw_feedback_preview(layout: Any, root: Any) -> None:
     row.prop(props, "unit_lod", text="")
     row = col.row(align=True)
     row.prop(props, "show_props")
-    row.prop(props, "show_waiting", text="Waiting Units")
+    row.prop(props, "sequence_fallback", text="Fallback")
     col.prop(props, "roll_create_chance")
     col.prop(props, "show_lanes", text="Show lanes in timeline")
     draw_operator(layout, "anno.feedback_preview_clear", text="Clear Feedback Preview", icon="TRASH")

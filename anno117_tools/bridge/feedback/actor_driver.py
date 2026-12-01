@@ -43,6 +43,7 @@ REGISTER_PRIORITY = 62
 TRACK = "anno_feedback"
 DEBOUNCE = 0.15
 _MARK = "_anno_feedback_handler"
+_POSE_KEY = "anno_feedback_pose"  # the clip and frame a frozen armature was posed with
 _KINDS = frozenset({kinds.DUMMY, kinds.DUMMY_GROUP, kinds.FEEDBACK_GROUP, kinds.FEEDBACK_SPLINE})
 
 
@@ -116,11 +117,12 @@ class _StripCache:
     and Actions (the actor objects are copies of the unit's objects, so their clip configs are the same). Without it
     each actor re-parsed the unit's sequences from the element properties (seconds per building)."""
 
-    __slots__ = ("actions", "clips", "fps", "fs", "plans", "sequences")
+    __slots__ = ("actions", "clips", "fallback", "fps", "fs", "plans", "sequences")
 
-    def __init__(self, fs: Any, fps: float) -> None:
+    def __init__(self, fs: Any, fps: float, fallback: bool = True) -> None:
         self.fs = fs
         self.fps = fps
+        self.fallback = fallback
         self.sequences: dict[str, dict[int, Any]] = {}
         self.plans: dict[tuple[str, int], PlaybackPlan | None] = {}
         self.clips: dict[tuple[str, str], list[tuple[str, float, int]]] = {}
@@ -199,8 +201,10 @@ def _unit_sequences(context: Any, cache: _StripCache, cfg: str) -> dict[int, Any
     return found
 
 
-def _sequence(sequences: dict[int, Any], sequence_id: int) -> Any:
-    """The unit's sequence for ``sequence_id``, falling back like the sim does (``closest_sequence``)."""
+def _sequence(sequences: dict[int, Any], sequence_id: int, fallback: bool = True) -> Any:
+    """The unit's sequence for ``sequence_id``; with ``fallback`` the closest one (``closest_sequence``)."""
+    if not fallback:
+        return sequences.get(sequence_id)
     found = closest_sequence(sequence_id, sequences)
     return None if found is None else sequences[found]
 
@@ -218,7 +222,7 @@ def _build_strips(context: Any, timeline: Any, made: dict[str, Any], cache: _Str
         if sid < 0:
             continue
         if (cfg, sid) not in cache.plans:
-            sequence = _sequence(_unit_sequences(context, cache, cfg), sid)
+            sequence = _sequence(_unit_sequences(context, cache, cfg), sid, cache.fallback)
             cache.plans[cfg, sid] = PlaybackPlan.build(sequence, info, names.name) if sequence is not None else None
         plan = cache.plans[cfg, sid]
         if plan is None:
@@ -244,11 +248,48 @@ def _freeze(made: dict[str, Any]) -> None:
         strip = min(track.strips, key=lambda st: st.frame_start, default=None) if track is not None else None
         if strip is not None and strip.action is not None:
             data.action = strip.action
+            obj[_POSE_KEY] = f"{strip.action.name}@{strip.action_frame_start:.3f}"
             if strip.action_slot is not None:
                 data.action_slot = strip.action_slot
             obj.pose.apply_pose_from_action(strip.action, evaluation_time=strip.action_frame_start)
             data.action = None
     _clear_strips(made)
+
+
+def _bake_frozen(context: Any, actors: list[dict[str, Any]]) -> None:
+    """Bake the posed skinned meshes of frozen actors into plain meshes and drop their Armature modifiers.
+
+    Moving the holder moves the armature object, and an Armature modifier depends on that transform: every walking
+    actor was re-skinned every frame although its pose never changes. A baked mesh only moves. Actors in the same
+    pose share one baked mesh. Holders and state-toggled parts get scale 1 for the bake (a zero scale makes the
+    deform matrices singular); the next ``_place`` writes them again.
+    """
+    skinned = []
+    for made in actors:
+        made["holder"].scale = (1.0, 1.0, 1.0)
+        for part in made["parts"]:
+            if actor_builder.SCALE_KEY in part:
+                part.scale = tuple(part[actor_builder.SCALE_KEY])
+            mods = [m for m in getattr(part, "modifiers", ()) if m.type == "ARMATURE" and m.object is not None]
+            if part.type == "MESH" and mods:
+                skinned.append((part, mods))
+    if not skinned:
+        return
+    depsgraph = context.evaluated_depsgraph_get()
+    shared: dict[tuple[Any, ...], Any] = {}
+    for part, mods in skinned:
+        armature = mods[0].object
+        action = armature.get(_POSE_KEY, "")
+        key = (part.data.as_pointer(), armature.data.as_pointer(), action)
+        mesh = shared.get(key)
+        if mesh is None:
+            mesh = bpy.data.meshes.new_from_object(
+                part.evaluated_get(depsgraph), preserve_all_data_layers=True, depsgraph=depsgraph
+            )
+            shared[key] = mesh
+        for mod in mods:
+            part.modifiers.remove(mod)
+        actor_builder.use_mesh(part, mesh)
 
 
 def _add_clip(armature: Any, action: Any, begin: float, end: float, playback: float, fps: float) -> None:
@@ -285,7 +326,7 @@ def _segment_masks(context: Any, cache: _StripCache, timeline: Any) -> list[int]
     sequences = _unit_sequences(context, cache, timeline.unit_cfg) if timeline.unit_cfg else {}
     masks = []
     for segment in timeline.segments:
-        sequence = _sequence(sequences, segment.sequence_id) if segment.sequence_id >= 0 else None
+        sequence = _sequence(sequences, segment.sequence_id, cache.fallback) if segment.sequence_id >= 0 else None
         masks.append(unsigned(sequence.state_mask()) if sequence is not None else 0)
     return masks
 
@@ -317,16 +358,11 @@ def _entry(
     made: dict[str, Any],
     hidden: bool,
     masks: list[int] | None = None,
-    waiting: bool = True,
 ) -> dict[str, Any]:
     segments = timeline.segments
-    first = next((i for i, s in enumerate(segments) if s.visible), len(segments))
     return {
         "tracks": _tracks(made["parts"]),
         "animated": None,
-        # Until its first Show the actor waits at the spot where it will appear; ``waiting`` shows it there.
-        # Otherwise a freshly started preview is empty (the forum: no unit at frame 1, most only after ~20 s).
-        "shown_until": first if waiting else 0,
         "toggles": _toggles(made["parts"]),
         "masks": masks if masks is not None else [0] * len(segments),
         "mask": None,
@@ -365,7 +401,7 @@ def _place(entry: dict[str, Any], seconds: float) -> None:
     holder = entry["holder"]
     # A segment where the actor is gone (inside a building) shrinks its holder to zero: toggling hide_viewport makes
     # Blender rebuild the whole depsgraph (~100 ms with a forum full of actors, every time any actor comes or goes).
-    shown = bool(seg.visible) or i < entry["shown_until"]
+    shown = bool(seg.visible)
     scale = seg.scale if shown else 0.0
     pose = (x, z, y, yaw, scale)  # file (x, y up, z) -> Blender (x, z, y), see core.geometry.coordinate_system
     if pose != entry.get("pose"):  # an idle actor writes nothing: every write re-evaluates its unit
@@ -416,8 +452,7 @@ def update(scene: Any) -> None:
 
 
 # ------------------------------------------------------------------------------------------------ apply
-def _units_ready(uid: str) -> None:
-    """The unit library finished building: re-apply so the arrows become units."""
+def _reapply(uid: str) -> None:
     root = _root(uid)
     result = _state(uid)["result"]
     if root is not None and result is not None and bool(root.anno_feedback_preview.show):
@@ -425,6 +460,17 @@ def _units_ready(uid: str) -> None:
             apply(root, result)
         except Exception:
             report_error(f"feedback actors of {root.name} could not be rebuilt after the unit build", logger=log)
+
+
+def _units_ready(uid: str) -> None:
+    """The unit library finished building: re-apply so the arrows become units.
+
+    Actors built inside the build's completion callback (right after the new library blends were linked) stood
+    still: their NLA strips only played after a later apply. So apply now for the units, and once more from a timer,
+    which reuses the actors and only re-adds their strips.
+    """
+    _reapply(uid)
+    add_timer(__name__, lambda: _reapply(uid), DEBOUNCE)
 
 
 def apply(root: Any, result: SimResult) -> None:
@@ -435,7 +481,7 @@ def apply(root: Any, result: SimResult) -> None:
     props = root.anno_feedback_preview
     lod = str(props.unit_lod)
     uid = ensure_uid(root)
-    cache = _StripCache(_file_system(context), scene_fps(scene))
+    cache = _StripCache(_file_system(context), scene_fps(scene), bool(props.sequence_fallback))
     masks: dict[tuple[int, int], list[int]] = {}
     for timeline in result.timelines:
         key = (timeline.config_key, timeline.actor)
@@ -445,22 +491,27 @@ def apply(root: Any, result: SimResult) -> None:
             report_error(f"states of feedback actor {key} failed", logger=log)
     used = {key: frozenset(found) for key, found in masks.items()}
     with_props = bool(props.show_props)
-    actors = actor_builder.find(root, result, lod, with_props, used) or actor_builder.build(
-        context, root, result, lambda: _units_ready(uid), lod=lod, props=with_props, masks=used
+    frozen = not props.animate
+    actors = actor_builder.find(root, result, lod, with_props, used, frozen) or actor_builder.build(
+        context, root, result, lambda: _units_ready(uid), lod=lod, props=with_props, masks=used, frozen=frozen
     )
     hidden = {int(h.config_key) for h in props.hidden if h.hidden}
-    waiting = bool(props.show_waiting)
     entries = []
     for timeline in result.timelines:
         key = (timeline.config_key, timeline.actor)
         made = actors[key]
         try:
             _build_strips(context, timeline, made, cache)
-            if not props.animate:
+            if frozen:
                 _freeze(made)
         except Exception:
             report_error(f"clips of feedback actor {key} failed", logger=log)
-        entries.append(_entry(key, timeline, made, timeline.config_key in hidden, masks.get(key), waiting))
+        entries.append(_entry(key, timeline, made, timeline.config_key in hidden, masks.get(key)))
+    if frozen:
+        try:
+            _bake_frozen(context, list(actors.values()))
+        except Exception:
+            report_error("frozen feedback actors could not be baked", logger=log)
     state["entries"] = entries
     state["result"] = result
     state["shown"] = True
@@ -484,7 +535,13 @@ def resimulate_now(context: Any, root: Any) -> None:
     window = None if props.window_auto else float(props.window_seconds)
     group = find_feedback_group(root)
     result = simulate(
-        context, root, int(props.seed), _loop_choice(props, group), window, bool(props.roll_create_chance)
+        context,
+        root,
+        int(props.seed),
+        _loop_choice(props, group),
+        window,
+        bool(props.roll_create_chance),
+        bool(props.sequence_fallback),
     )
     if result is None:
         log.warning("feedback simulation of %s gave no result", root.name)

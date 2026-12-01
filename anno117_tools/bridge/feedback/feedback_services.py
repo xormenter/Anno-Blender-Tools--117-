@@ -121,13 +121,13 @@ def _clip_measure(fs: FileSource, clip_path: str) -> tuple[float, float] | None:
     return measured
 
 
-def clip_info(fs: FileSource, unit_cfg: str, sequence_id: int) -> ClipInfo | None:
+def clip_info(fs: FileSource, unit_cfg: str, sequence_id: int, fallback: bool = True) -> ClipInfo | None:
     """Length and root speed of the primary clip of ``sequence_id`` of ``unit_cfg``; None when either is unknown.
 
     ``root_speed`` = net horizontal root-joint travel over the clip / (clip length / sequence Speed).
     """
     sequences = _unit_sequences(fs, unit_cfg)
-    sequence = None if sequences is None else sequences.resolve(sequence_id)
+    sequence = None if sequences is None else sequences.resolve(sequence_id, fallback)
     if sequence is None:
         return None
     primary = sequence.primary
@@ -153,6 +153,7 @@ def simulate(
     loop_choice: Mapping[int, int] | None,
     window: float | None,
     roll_create_chance: bool,
+    sequence_fallback: bool = True,
 ) -> SimResult | None:
     """Run the simulation of the feedback group of ``root`` and cache the result under the root's uid. Never raises."""
     try:
@@ -176,7 +177,7 @@ def simulate(
 
         world = SimWorld(
             dummies=read_dummies(group),
-            clip_info=lambda cfg, sequence: clip_info(fs, cfg, sequence) if cfg else None,
+            clip_info=lambda cfg, sequence: clip_info(fs, cfg, sequence, sequence_fallback) if cfg else None,
             pick_unit=resolver.pick,
             spline_points=lambda name: splines.get(name, ()),
             rotation_speed=speeds,
