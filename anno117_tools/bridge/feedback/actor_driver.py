@@ -541,7 +541,7 @@ def on_depsgraph(depsgraph: Any) -> None:
         schedule_resim(_root(name))
 
 
-def on_load(_scene: Any) -> None:
+def on_load(*_args: Any) -> None:
     """After a .blend load: drop the caches and rebuild the shown previews (actors are rebuilt from the data)."""
     bpy.app.driver_namespace.pop(_STATE_KEY, None)
     for root in bpy.data.objects:
