@@ -199,6 +199,13 @@ def test_search_with_variations_uses_resolved(tmp_path: Path) -> None:
     assert [g for g, _, _ in index.search("", with_variations=True)] == [1, 2, 3]
 
 
+def test_search_templates_filter_applies_before_limit(tmp_path: Path) -> None:
+    index = AssetIndex.build(_xml(tmp_path))
+    assert [g for g, _, _ in index.search("", templates={"A"})] == [1, 2, 3]
+    assert [g for g, _, _ in index.search("", limit=1, templates={"A"})] == [1]
+    assert index.search("", templates={"B"}) == []
+
+
 def _spy_build(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
     calls: list[Path] = []
     original = AssetIndex.build

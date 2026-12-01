@@ -248,3 +248,19 @@ def test_guid_add_and_remove_roundtrip() -> None:
     assert field_edit.read_guid_pairs(group, config) == [(123, -1), (456, 2)]
     field_edit.remove_guid(group, config, 0)
     assert field_edit.read_guid_pairs(group, config) == [(456, 2)]
+
+
+def test_guid_items_are_built_once_per_index_and_overlay(monkeypatch: Any) -> None:
+    from anno117_tools.ui.operators import feedback_pick as pick
+
+    unit = AssetRecord(guid=5, name="Worker", template="Inhabitant", variations=("a.cfg",))
+    house = AssetRecord(guid=6, name="House", template="Production", variations=("b.cfg",))
+    index = AssetIndex({5: unit, 6: house})
+    records: dict[int, AssetRecord] = {}
+    monkeypatch.setattr(pick, "catalogs", lambda _context: SimpleNamespace(assets=index))
+    monkeypatch.setattr(pick, "mod_records", lambda _context, _index: records)
+    first = pick._guid_items(None, bpy.context)
+    assert [item[0] for item in first] == ["5"]
+    assert pick._guid_items(None, bpy.context) is first
+    records = {7: AssetRecord(guid=7, name="Dog", template="LandAnimal", variations=("c.cfg",))}
+    assert [item[0] for item in pick._guid_items(None, bpy.context)] == ["5", "7"]

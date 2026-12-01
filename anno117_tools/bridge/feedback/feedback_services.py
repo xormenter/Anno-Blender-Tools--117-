@@ -9,6 +9,7 @@ import logging
 import math
 from collections.abc import Callable, Mapping
 from pathlib import Path
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 from ...core.domain.data_path import DataPath
@@ -39,6 +40,7 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 _Resolve = Callable[[int], AssetRecord | None]
+_NO_RECORDS: Mapping[int, AssetRecord] = MappingProxyType({})
 
 
 def _overlay(mod_root: Path | None, index: AssetIndex, check: bool) -> ModOpsOverlay | None:
@@ -212,13 +214,15 @@ def unit_sequences(context: Context, unit_cfg: str) -> UnitSequences | None:
         return None
 
 
-def mod_records(context: Context) -> Mapping[int, AssetRecord]:
-    """The asset records the mod folder's ModOps patches add or change (empty without a mod folder)."""
+def mod_records(context: Context, index: AssetIndex) -> Mapping[int, AssetRecord]:
+    """The asset records the mod folder's ModOps patches add or change (empty without a mod folder).
+
+    ``index`` is the already loaded asset index: loading one here is too slow for UI callbacks. The same object
+    is returned until the patches are re-read.
+    """
     try:
-        project = ProjectService(context)
-        index = project.asset_index()
-        overlay = None if index is None else _overlay(project.mod_root, index, False)
-        return {} if overlay is None else overlay.records()
+        overlay = _overlay(ProjectService(context).mod_root, index, False)
+        return _NO_RECORDS if overlay is None else overlay.records()
     except Exception:
         report_error("mod records failed", logger=log)
-        return {}
+        return _NO_RECORDS

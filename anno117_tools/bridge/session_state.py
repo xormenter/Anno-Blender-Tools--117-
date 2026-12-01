@@ -57,6 +57,7 @@ class SessionState:
     # ---- UI item lists (Blender reads the strings later; a dropped list crashes it)
     sequence_items: list[tuple[str, str, str]] = field(default_factory=list)
     pick_items: dict[str, list[tuple[str, str, str]]] = field(default_factory=dict)
+    pick_guid_source: tuple[Any, Any] | None = None  # (asset index, mod records) of pick_items['guid']
     config_rows: tuple[Any, Any] | None = None
     # ---- previews and caches
     condition_guard: int = 0

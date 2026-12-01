@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from typing import Any
 
 import bpy
@@ -22,6 +23,8 @@ from ...bridge.feedback.feedback_edit_state import (
 from ...bridge.feedback.feedback_nodes import sequence_label, sub_nodes
 from ...bridge.feedback.feedback_services import mod_records
 from ...bridge.session_state import get_session
+from ...core.game_data.asset_index import AssetIndex
+from ...core.game_data.asset_record import AssetRecord
 from ...core.game_data.sequence_catalog import SequenceId
 from ..panels.catalog_access import catalogs
 from .feedback_edit import feedback_group, resimulate
@@ -29,8 +32,11 @@ from .feedback_edit import feedback_group, resimulate
 log = logging.getLogger(__name__)
 
 _NONE = ("", "None", "Clear the field")
+_NO_ACTORS = ("0", "No actor assets found", "")
 _PICK_RADIUS = 40.0
 _MAX_GUIDS = 4000
+# The templates vanilla .fc files use as feedback actors; everything else with variations (buildings, props) is noise.
+_ACTOR_TEMPLATES = frozenset({"Inhabitant", "LandAnimal", "Bird", "Fish"})
 
 
 def _keep(slot: str, items: list[tuple[str, str, str]]) -> list[tuple[str, str, str]]:
@@ -77,23 +83,36 @@ def _spline_items(self: Any, context: Any) -> list[tuple[str, str, str]]:
     return _keep("spline", items)
 
 
+def _build_guid_items(index: AssetIndex, records: Mapping[int, AssetRecord]) -> list[tuple[str, str, str]]:
+    matches = index.search("", limit=_MAX_GUIDS, with_variations=True, templates=_ACTOR_TEMPLATES)
+    found = {g: (n, t) for g, n, t in matches}
+    for guid in records:  # the patches may add variations or remove them
+        resolved = index.resolve(guid, records)
+        if resolved is not None and resolved.variations and resolved.template in _ACTOR_TEMPLATES:
+            found[guid] = (resolved.name, resolved.template)
+        else:
+            found.pop(guid, None)
+    return [(str(g), f"{n}  ({g})", t) for g, (n, t) in sorted(found.items())]
+
+
 def _guid_items(self: Any, context: Any) -> list[tuple[str, str, str]]:
+    """Blender calls this over and over while the popup is open, so the list is built once per index and overlay."""
     items: list[tuple[str, str, str]] = []
     try:
         index = catalogs(context).assets
         if index is not None:
-            found = {g: (n, t) for g, n, t in index.search("", limit=_MAX_GUIDS, with_variations=True)}
-            records = mod_records(context)
-            for guid in records:  # the patches may add variations or remove them
-                resolved = index.resolve(guid, records)
-                if resolved is not None and resolved.variations:
-                    found[guid] = (resolved.name, resolved.template)
-                else:
-                    found.pop(guid, None)
-            items = [(str(g), f"{n}  ({g})", t) for g, (n, t) in sorted(found.items())]
+            records = mod_records(context, index)
+            cached = get_session().pick_guid_source
+            if cached is not None and cached[0] is index and cached[1] is records:
+                return get_session().pick_items["guid"]
+            items = _build_guid_items(index, records)
+            result = _keep("guid", items or [_NO_ACTORS])
+            get_session().pick_guid_source = (index, records)
+            return result
     except Exception:
         report_error("guid items failed", once=True, logger=log)
-    return _keep("guid", items or [("0", "No assets with unit variations", "")])
+    get_session().pick_guid_source = None
+    return _keep("guid", [_NO_ACTORS])
 
 
 class _PickOperator(bpy.types.Operator):
@@ -185,7 +204,7 @@ class ANNO_OT_feedback_clear_sequences(_PickOperator):
 class ANNO_OT_feedback_guid_search(bpy.types.Operator):
     bl_idname = "anno.feedback_guid_search"
     bl_label = "Add Actor GUID"
-    bl_description = "Search the assets that have unit variations and add one to the picked config"
+    bl_description = "Search the inhabitants and animals and add one to the picked config"
     bl_options = {"REGISTER", "UNDO"}  # noqa: RUF012
     bl_property = "guid"
 

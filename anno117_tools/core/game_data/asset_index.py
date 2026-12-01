@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -165,11 +165,13 @@ class AssetIndex:
         limit: int = 50,
         template_filter: str | None = None,
         with_variations: bool = False,
+        templates: Collection[str] | None = None,
     ) -> list[tuple[int, str, str]]:
         """Find assets whose name contains ``text`` (case-insensitive), ordered by GUID.
 
         An empty ``text`` matches every asset. ``template_filter`` keeps only assets with exactly that template.
         ``with_variations`` keeps only assets whose resolved variations are non-empty.
+        ``templates`` keeps only assets whose resolved (possibly inherited) template is one of them.
         Returns at most ``limit`` tuples of ``(guid, name, template)``.
         """
         if limit <= 0:
@@ -182,9 +184,11 @@ class AssetIndex:
                 continue
             if needle and needle not in rec.name.casefold():
                 continue
-            if with_variations:
+            if with_variations or templates is not None:
                 resolved = self.resolve(guid)
-                if resolved is None or not resolved.variations:
+                if resolved is None or (with_variations and not resolved.variations):
+                    continue
+                if templates is not None and resolved.template not in templates:
                     continue
             found.append((guid, rec.name, rec.template))
             if len(found) >= limit:
