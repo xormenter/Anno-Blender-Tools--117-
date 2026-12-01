@@ -13,7 +13,16 @@ from dataclasses import dataclass
 import numpy as np
 import numpy.typing as npt
 
-from ...vendor.annotoolbox_formats.rdmread import CRdmReadError, SMesh, SRdmFile, SSkeleton, read_rdm
+from ...vendor.annotoolbox_formats.rdmread import (
+    KEYFRAME,
+    CRdmReadError,
+    SKeyBlock,
+    SMesh,
+    SRdmFile,
+    SSkeleton,
+    read_rdm,
+    read_rdm_key_blocks,
+)
 from ..errors import ReadError
 from .animation_clip import AnimationClip
 from .coordinate_system import directions_to_blender, flip_winding, positions_to_blender
@@ -179,23 +188,44 @@ def read_rdm_meshes(data: bytes) -> RdmContent:
     return RdmContent(meshes, skeletons, len(rdm.materials), rdm)
 
 
+def _keys(data: bytes, block: SKeyBlock, big_endian: bool) -> npt.NDArray[np.float64]:
+    """A key block as ``(n, 8)`` float64 rows (rotation x y z w, position x y z, time), sorted by time (stable)."""
+    f32 = np.dtype(">f4" if big_endian else "<f4")
+    if block.item_size >= KEYFRAME:  # every shipped file: 0x20-byte items, read in place
+        items = np.ndarray((block.count, 8), f32, buffer=data, offset=block.offset, strides=(block.item_size, 4))
+    else:  # shorter items are zero-filled, as the vendor reader does
+        raw = np.ndarray(
+            (block.count, block.item_size), np.uint8, buffer=data, offset=block.offset, strides=(block.item_size, 1)
+        )
+        padded = np.zeros((block.count, KEYFRAME), np.uint8)
+        padded[:, : block.item_size] = raw
+        items = padded.view(f32)
+    with np.errstate(invalid="ignore"):  # signalling NaNs become quiet, as float() of the vendor floats does
+        keys = items.astype(np.float64)
+    times = keys[:, 7]
+    if np.isnan(times).any():  # NaN breaks argsort's order; sort exactly as sorted() would
+        order = np.asarray(sorted(range(len(times)), key=times.tolist().__getitem__), dtype=np.intp)
+    else:
+        order = np.argsort(times, kind="stable")
+    return keys[order]
+
+
 def read_rdm_animations(data: bytes) -> list[AnimationClip]:
     """Decode every animation of an rdm into Blender space (raises ``ReadError`` on bad files)."""
+    data = bytes(data)
     try:
-        rdm = read_rdm(data)
+        rdm = read_rdm_key_blocks(data)
     except CRdmReadError as exc:
         raise ReadError(f"cannot read rdm: {exc}") from exc
     clips = []
     for anim in rdm.animations:
         tracks = []
         for track in anim.tracks:
-            keys = sorted(track.keys, key=lambda k: k.time)
-            times = np.asarray([k.time for k in keys], dtype=np.float64)
-            stored = np.asarray([k.rotation for k in keys], dtype=np.float64).reshape(-1, 4)
+            keys = _keys(data, track.keys, rdm.big_endian)  # type: ignore[arg-type]
             # stored as the conjugate: un-conjugate (-x, -y, -z, w), then M R M^-1 (-x, -z, -y, w): (x, z, y, w)
-            rotations = stored[:, [0, 2, 1, 3]]
-            raw = np.asarray([k.position for k in keys], dtype=np.float64).reshape(-1, 3)
-            tracks.append((track.joint, times, rotations, positions_to_blender(raw).astype(np.float64)))
+            rotations = keys[:, [0, 2, 1, 3]]
+            positions = positions_to_blender(keys[:, 4:7]).astype(np.float64)
+            tracks.append((track.joint, np.ascontiguousarray(keys[:, 7]), rotations, positions))
         clips.append(AnimationClip(anim.name, max(anim.duration_ms, 0) / 1000.0, int(anim.frame_rate), tuple(tracks)))
     return clips
 

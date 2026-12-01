@@ -182,6 +182,17 @@ class STrack:
     keys: list[SKeyframe]
 
 
+# PATCH(anno117): PERF2 where a track's keys lie, for callers that decode them in bulk (read_rdm_key_blocks)
+@dataclass(frozen=True)
+class SKeyBlock:
+    """``count`` items of ``item_size`` bytes at ``offset`` of the file; each item is read as the first 0x20
+    bytes, zero-filled (rotation x y z w, position x y z, time: eight floats in the file's byte order)."""
+
+    offset: int
+    count: int
+    item_size: int
+
+
 @dataclass
 class SAnimation:
     name: str  # the model it moves (2070: the mesh name, ``..._lod0``)
@@ -245,6 +256,10 @@ class _CReader:
     def records(self, ref: int, struct_size: int) -> list[bytes]:
         """Each item of a block, cut or zero-filled to ``struct_size`` (read its fields with ``words``)."""
         count, size_bytes = self.block(ref)
+        # PATCH(anno117): PERF1 items at least as long as the struct: plain slices, no zero-fill needed
+        if size_bytes >= struct_size:
+            data = self.data
+            return [data[at : at + struct_size] for at in range(ref, ref + count * size_bytes, size_bytes)]
         out = []
         for i in range(count):
             raw = self.data[ref + i * size_bytes : ref + i * size_bytes + min(size_bytes, struct_size)]
@@ -342,35 +357,62 @@ def _mesh(reader: _CReader, record: bytes, size_bytes: int) -> SMesh:
 def _skeleton(reader: _CReader, record: bytes) -> SSkeleton:
     joints_ref, word, extra_ref = reader.words(record, 3)
     joints = []
+    # PATCH(anno117): PERF1 one unpack per joint record (name, position, rotation, parent, box) instead of six
+    joint_format = struct.Struct(reader.endian + "I3f4fI3f3f")
     for joint_record in reader.records(joints_ref, JOINT):
-        parent = reader.words(joint_record, 1, 0x20)[0]
+        name_ref, px, py, pz, rx, ry, rz, rw, parent, ax, ay, az, bx, by, bz = joint_format.unpack_from(joint_record)
         joints.append(
             SJoint(
-                name=reader.string(reader.words(joint_record, 1)[0]),
-                position=reader.vec3(joint_record, 4),
-                rotation=reader.quat(joint_record, 0x10),
+                name=reader.string(name_ref),
+                position=(px, py, pz),
+                rotation=(rx, ry, rz, rw),
                 parent=None if parent == NO_INDEX else parent,
-                box_min=reader.vec3(joint_record, 0x24),
-                box_max=reader.vec3(joint_record, 0x30),
+                box_min=(ax, ay, az),
+                box_max=(bx, by, bz),
             )
         )
     count, size_bytes = reader.block(extra_ref)
     return SSkeleton(joints, word, reader.data[extra_ref : extra_ref + count * size_bytes] if count else b"")
 
 
-def _animation(reader: _CReader, record: bytes) -> SAnimation:
+def _keys(reader: _CReader, keys_ref: int) -> list[SKeyframe]:
+    # PATCH(anno117): PERF1 decode a whole key block in one unpack, keys built column-wise (no per-value calls)
+    count, size_bytes = reader.block(keys_ref)
+    if size_bytes >= KEYFRAME:
+        # all floats of the block in one tuple (8 per key: rotation x y z w, position x y z, time); longer
+        # items drop their tail, as records() cuts them
+        if size_bytes == KEYFRAME:
+            v = struct.unpack_from(f"{reader.endian}{count * 8}f", reader.data, keys_ref)
+        else:
+            item = f"{reader.endian}8f{size_bytes - KEYFRAME}x"
+            v = tuple(
+                f
+                for key in struct.iter_unpack(item, reader.data[keys_ref : keys_ref + count * size_bytes])
+                for f in key
+            )
+        rotations = zip(v[0::8], v[1::8], v[2::8], v[3::8], strict=False)
+        positions = zip(v[4::8], v[5::8], v[6::8], strict=False)
+        return list(map(SKeyframe, rotations, positions, v[7::8]))
+    return [
+        SKeyframe(reader.quat(key_record, 0), reader.vec3(key_record, 0x10), reader.floats(key_record, 1, 0x1C)[0])
+        for key_record in reader.records(keys_ref, KEYFRAME)
+    ]
+
+
+def _key_block(reader: _CReader, keys_ref: int) -> SKeyBlock:
+    # PATCH(anno117): PERF2 the key block's place only; the same bounds check (and error) as _keys
+    count, size_bytes = reader.block(keys_ref)
+    return SKeyBlock(keys_ref if count else 0, count, size_bytes)
+
+
+# PATCH(anno117): PERF2 the key decoder is a parameter (_keys for read_rdm, _key_block for read_rdm_key_blocks)
+def _animation(reader: _CReader, record: bytes, keys=_keys) -> SAnimation:
     name_ref, tracks_ref, duration, rate = reader.words(record, 4)
     tracks = []
     for track_record in reader.records(tracks_ref, TRACK):
         joint_ref, keys_ref = reader.words(track_record, 2)
-        keys = []
-        for key_record in reader.records(keys_ref, KEYFRAME):
-            keys.append(
-                SKeyframe(
-                    reader.quat(key_record, 0), reader.vec3(key_record, 0x10), reader.floats(key_record, 1, 0x1C)[0]
-                )
-            )
-        tracks.append(STrack(reader.string(joint_ref), keys))
+        track_keys = keys(reader, keys_ref)  # before the joint name, as the original read order (same error first)
+        tracks.append(STrack(reader.string(joint_ref), track_keys))
     return SAnimation(reader.string(name_ref), duration, rate, tracks)
 
 
@@ -384,6 +426,16 @@ def _extra_stream(reader: _CReader, record: bytes) -> SExtraStream:
 
 def read_rdm(data: bytes) -> SRdmFile:
     """Every list of an ``.rdm`` (a mesh file, an animation file or both)."""
+    return _read(data, _keys)
+
+
+# PATCH(anno117): PERF2
+def read_rdm_key_blocks(data: bytes) -> SRdmFile:
+    """``read_rdm`` with each track's ``keys`` an ``SKeyBlock`` instead of a list (same checks, same errors)."""
+    return _read(data, _key_block)
+
+
+def _read(data: bytes, keys) -> SRdmFile:
     reader = _CReader(bytes(data))
     try:
         h1 = reader.records(reader.u32(0x10), HEADER1)
@@ -411,7 +463,7 @@ def read_rdm(data: bytes) -> SRdmFile:
             word8 = reader.words(material_record[0], 1, 8)[0] if material_record else NO_INDEX
             out.materials.append(SMaterial(name, texture, word8))
         out.skeletons = [_skeleton(reader, record) for record in reader.records(skel_ref, SKELETON)]
-        out.animations = [_animation(reader, record) for record in reader.records(anim_ref, ANIMATION)]
+        out.animations = [_animation(reader, record, keys) for record in reader.records(anim_ref, ANIMATION)]
         out.extra_streams = [_extra_stream(reader, record) for record in reader.records(extra_ref, EXTRA_STREAM)]
     except struct.error as error:
         raise CRdmReadError(f"truncated RDM file: {error}") from error
