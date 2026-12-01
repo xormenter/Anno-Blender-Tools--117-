@@ -127,7 +127,7 @@ def clip_info(fs: FileSource, unit_cfg: str, sequence_id: int) -> ClipInfo | Non
     ``root_speed`` = net horizontal root-joint travel over the clip / (clip length / sequence Speed).
     """
     sequences = _unit_sequences(fs, unit_cfg)
-    sequence = None if sequences is None else sequences.get(sequence_id)
+    sequence = None if sequences is None else sequences.resolve(sequence_id)
     if sequence is None:
         return None
     primary = sequence.primary

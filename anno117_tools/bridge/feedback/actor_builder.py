@@ -29,6 +29,7 @@ OWNER_KEY = "anno_feedback_owner"
 SOURCE_KEY = "anno_feedback_src"
 VIS_KEY = "anno_feedback_vis"  # Conditions of the VISIBILITY transformers above a part (a tool shown by a state)
 SCALE_KEY = "anno_feedback_scale"  # the part's own scale, restored when its state shows it
+ACTOR_KEY = "anno_feedback_actor"  # "config.actor": object names get truncated or suffixed (.001), so find() uses this
 LOD_LEVELS = {"HIGH": 0, "MEDIUM": 1, "LOW": 99}  # LOW: the lowest LOD the model has
 
 
@@ -36,8 +37,22 @@ def collection_name(root: Any) -> str:
     return f"{COLLECTION} ({root.name})"
 
 
-def signature(result: SimResult, lod: str = "HIGH") -> str:
-    return repr((lod, tuple((t.config_key, t.actor, t.guid, t.unit_cfg) for t in result.timelines)))
+Masks = dict[tuple[int, int], frozenset[int]]  # (config, actor) -> the condition masks its segments use
+
+
+def signature(result: SimResult, lod: str = "HIGH", props: bool = True, masks: Masks | None = None) -> str:
+    """Which actors were built and how: the masks decide which state-toggled parts were kept."""
+    found = masks or {}
+    return repr(
+        (
+            lod,
+            props,
+            tuple(
+                (t.config_key, t.actor, t.guid, t.unit_cfg, tuple(sorted(found.get((t.config_key, t.actor), ()))))
+                for t in result.timelines
+            ),
+        )
+    )
 
 
 def collection_of(root: Any) -> Any:
@@ -197,13 +212,37 @@ def _use_mesh(copy: Any, mesh: Any) -> None:
         slot.material = material
 
 
-def _copy_unit(name: str, unit: Any, collection: Any, context: Any = None, lod: int = 0) -> dict[str, Any] | None:
+def _wanted(src: Any, props: bool, masks: frozenset[int] | None) -> bool:
+    """Whether the actor needs a copy of ``src``. Each copied part costs every frame (a prop on a hand bone is
+    re-evaluated with its armature: the forum's ~4000 props took more than half of the frame), so props are left out
+    when switched off, and so is every part that no state of this actor's segments ever shows."""
+    is_prop = src.type not in ("ARMATURE", "MESH")
+    if is_prop and not props:
+        return False
+    if masks is None or src.type == "ARMATURE":  # an armature deforms the meshes even while its own state hides it
+        return True
+    conditions = visibility_conditions(src)
+    return not conditions or any(shown_in(conditions, m) for m in masks)
+
+
+def _copy_unit(
+    name: str,
+    unit: Any,
+    collection: Any,
+    context: Any = None,
+    lod: int = 0,
+    props: bool = True,
+    masks: frozenset[int] | None = None,
+) -> dict[str, Any] | None:
     # Props from their own file (tools, baskets) are empties instancing a library collection, held by a hand bone.
-    sources = [
+    candidates = [
         o
         for o in unit.all_objects
         if o.type in ("ARMATURE", "MESH") or (o.instance_type == "COLLECTION" and o.instance_collection is not None)
     ]
+    if not any(o.type in ("ARMATURE", "MESH") for o in candidates):
+        return None
+    sources = [o for o in candidates if _wanted(o, props, masks)]
     if not any(o.type in ("ARMATURE", "MESH") for o in sources):
         return None
     copies: dict[Any, Any] = {}
@@ -255,10 +294,15 @@ def _copy_unit(name: str, unit: Any, collection: Any, context: Any = None, lod: 
     return {"holder": holder, "parts": parts, "src": {s.name: c for s, c in copies.items()}}
 
 
-def _mark(obj: Any, root: Any) -> None:
+def _actor_id(config_key: int, actor: int) -> str:
+    return f"{config_key}.{actor}"
+
+
+def _mark(obj: Any, root: Any, actor_id: str) -> None:
     obj.anno.kind = kinds.FEEDBACK_ACTOR
     obj.hide_select = True
     obj[OWNER_KEY] = ensure_uid(root)
+    obj[ACTOR_KEY] = actor_id
 
 
 def _layer_collection(layer: Any, name: str) -> Any:
@@ -298,6 +342,8 @@ def build(
     result: SimResult,
     units_ready: Callable[[], None] | None = None,
     lod: str = "HIGH",
+    props: bool = True,
+    masks: Masks | None = None,
 ) -> dict[tuple[int, int], dict[str, Any]]:
     """Create the actor objects for ``result``; returns {(config_key, actor): {holder, parts, src}}.
 
@@ -307,22 +353,28 @@ def build(
     clear(root)
     collection = bpy.data.collections.new(collection_name(root))
     collection[OWNER_KEY] = ensure_uid(root)
-    collection[SIGNATURE_KEY] = signature(result, lod)
+    collection[SIGNATURE_KEY] = signature(result, lod, props, masks)
     parents = root.users_collection
     (parents[0] if parents else context.scene.collection).children.link(collection)
     actors: dict[tuple[int, int], dict[str, Any]] = {}
     for timeline in result.timelines:
         name = f"Actor {timeline.config_key}.{timeline.actor}"
         unit = unit_collection(context, timeline.unit_cfg)
-        made = _copy_unit(name, unit, collection, context, LOD_LEVELS.get(lod, 0)) if unit is not None else None
+        key = (timeline.config_key, timeline.actor)
+        used = None if masks is None else masks.get(key, frozenset({0}))
+        made = (
+            _copy_unit(name, unit, collection, context, LOD_LEVELS.get(lod, 0), props, used)
+            if unit is not None
+            else None
+        )
         if made is None:
             made = _arrow(name, collection)
         # paths are in the asset's space: parented to the root, the actors follow it when it is moved
         made["holder"].parent = root
         made["holder"].matrix_parent_inverse.identity()
         for obj in made["parts"]:
-            _mark(obj, root)
-        actors[(timeline.config_key, timeline.actor)] = made
+            _mark(obj, root, _actor_id(*key))
+        actors[key] = made
     _build_missing_units(context, collection, units_ready)
     try:
         stale = collection.get(SIGNATURE_KEY) is None
@@ -330,7 +382,7 @@ def build(
         stale = True
     if units_ready is not None and stale:
         # the build finished synchronously (no window): use the units now
-        return find(root, result, lod) or build(context, root, result, lod=lod)
+        return find(root, result, lod, props, masks) or build(context, root, result, lod=lod, props=props, masks=masks)
     return actors
 
 
@@ -353,19 +405,21 @@ def _build_missing_units(context: Any, collection: Any, units_ready: Callable[[]
         report_error("unit library build could not start, actors stay arrows", logger=log)
 
 
-def find(root: Any, result: SimResult, lod: str = "HIGH") -> dict[tuple[int, int], dict[str, Any]] | None:
+def find(
+    root: Any, result: SimResult, lod: str = "HIGH", props: bool = True, masks: Masks | None = None
+) -> dict[tuple[int, int], dict[str, Any]] | None:
     """The actors of an up-to-date collection (same signature), rebuilt from its objects; None when stale."""
     collection = collection_of(root)
-    if collection is None or collection.get(SIGNATURE_KEY) != signature(result, lod):
+    if collection is None or collection.get(SIGNATURE_KEY) != signature(result, lod, props, masks):
         return None
     by_actor: dict[str, list[Any]] = {}
-    for obj in collection.objects:  # "Actor 12.3" (holder / arrow) or "Actor 12.3 <source name>"
-        head = obj.name.split(" ", 2)
-        if len(head) >= 2:
-            by_actor.setdefault(" ".join(head[:2]), []).append(obj)
+    for obj in collection.objects:
+        actor_id = obj.get(ACTOR_KEY)
+        if actor_id:
+            by_actor.setdefault(str(actor_id), []).append(obj)
     actors: dict[tuple[int, int], dict[str, Any]] = {}
     for timeline in result.timelines:
-        parts = by_actor.get(f"Actor {timeline.config_key}.{timeline.actor}", [])
+        parts = by_actor.get(_actor_id(timeline.config_key, timeline.actor), [])
         if not parts:
             return None
         holder = next((o for o in parts if o.parent is None or o.parent not in parts), parts[0])

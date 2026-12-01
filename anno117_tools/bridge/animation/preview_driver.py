@@ -41,8 +41,26 @@ def _objects_of(root: Any) -> Iterator[Any]:
         stack.extend(obj.children)
 
 
+def asset_roots(scene: Any) -> list[Any]:
+    """Every asset root of ``scene``. The frame handlers ask on every frame; scanning all objects then cost ~8 ms
+    with a feedback preview (thousands of actor objects), so the root names are cached until the object count
+    changes or a cached root is renamed, removed or no longer an asset."""
+    cache = get_session().asset_roots
+    key = scene.as_pointer()
+    count = len(scene.objects)
+    cached = cache.get(key)
+    if cached is not None and cached[0] == count:
+        objects = scene.objects
+        found = [objects.get(name) for name in cached[1]]
+        if all(o is not None and str(o.anno.kind) == kinds.ASSET for o in found):
+            return found
+    found = [o for o in scene.objects if str(o.anno.kind) == kinds.ASSET]
+    cache[key] = (count, [o.name for o in found])
+    return found
+
+
 def preview_roots(scene: Any) -> list[Any]:
-    return [o for o in scene.objects if str(o.anno.kind) == kinds.ASSET and o.anno.asset.active_sequence_uid]
+    return [o for o in asset_roots(scene) if o.anno.asset.active_sequence_uid]
 
 
 def has_preview(armature: Any) -> bool:
@@ -331,7 +349,7 @@ def _playing() -> bool:
 
 def sway_roots(scene: Any) -> list[Any]:
     """Every asset root of the scene (sub-assets made real sway too)."""
-    return [o for o in scene.objects if str(o.anno.kind) == kinds.ASSET]
+    return asset_roots(scene)
 
 
 def on_playback_stop(scene: Any) -> None:

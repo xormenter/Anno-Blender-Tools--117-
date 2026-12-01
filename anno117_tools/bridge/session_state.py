@@ -70,6 +70,7 @@ class SessionState:
     feedback_unit_cfgs: dict[Any, Any] = field(default_factory=dict)
     feedback_clips: dict[Any, Any] = field(default_factory=dict)
     uid_names: dict[str, str] = field(default_factory=dict)  # anno_uid -> object name
+    asset_roots: dict[int, tuple[int, list[str]]] = field(default_factory=dict)  # scene pointer -> (count, names)
 
     def set_draw_handler(
         self, name: str, space: Any, draw: Callable[[], None], draw_type: str, region: str = "WINDOW"

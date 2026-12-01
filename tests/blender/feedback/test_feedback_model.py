@@ -249,7 +249,9 @@ def test_clip_info_caches(monkeypatch: pytest.MonkeyPatch) -> None:
     assert first is not None and first.length == pytest.approx(1.0)  # 2 s clip at Speed 2
     assert first.root_speed == pytest.approx(5.0)  # 5 units of horizontal travel in 1 s
     assert fs.reads == {"data/unit.cfg": 1, "data/walk.rdm": 1} and decoded["calls"] == 1
-    assert feedback_services.clip_info(fs, "data/unit.cfg", 99) is None  # type: ignore[arg-type]
+    assert feedback_services.clip_info(fs, "data/unit.cfg", 99) == first  # type: ignore[arg-type]  # same info: fallback
+    unrelated = 7 | (0x123 << 8)  # another info, no Idle to fall back to
+    assert feedback_services.clip_info(fs, "data/unit.cfg", unrelated) is None  # type: ignore[arg-type]
 
 
 @pytest.mark.corpus

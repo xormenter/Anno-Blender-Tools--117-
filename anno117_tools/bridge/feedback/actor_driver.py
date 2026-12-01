@@ -19,6 +19,7 @@ from bpy.app.handlers import persistent
 
 from ...core.feedback.sim_result import SimResult
 from ...core.game_data.condition_catalog import ConditionCatalog
+from ...core.game_data.sequence_catalog import closest_sequence
 from ...core.sequences.playback_plan import PlaybackPlan
 from .. import kinds
 from ..animation import preview_driver
@@ -198,6 +199,12 @@ def _unit_sequences(context: Any, cache: _StripCache, cfg: str) -> dict[int, Any
     return found
 
 
+def _sequence(sequences: dict[int, Any], sequence_id: int) -> Any:
+    """The unit's sequence for ``sequence_id``, falling back like the sim does (``closest_sequence``)."""
+    found = closest_sequence(sequence_id, sequences)
+    return None if found is None else sequences[found]
+
+
 def _build_strips(context: Any, timeline: Any, made: dict[str, Any], cache: _StripCache) -> None:
     _clear_strips(made)
     if not made["src"]:
@@ -211,7 +218,7 @@ def _build_strips(context: Any, timeline: Any, made: dict[str, Any], cache: _Str
         if sid < 0:
             continue
         if (cfg, sid) not in cache.plans:
-            sequence = _unit_sequences(context, cache, cfg).get(sid)
+            sequence = _sequence(_unit_sequences(context, cache, cfg), sid)
             cache.plans[cfg, sid] = PlaybackPlan.build(sequence, info, names.name) if sequence is not None else None
         plan = cache.plans[cfg, sid]
         if plan is None:
@@ -278,7 +285,7 @@ def _segment_masks(context: Any, cache: _StripCache, timeline: Any) -> list[int]
     sequences = _unit_sequences(context, cache, timeline.unit_cfg) if timeline.unit_cfg else {}
     masks = []
     for segment in timeline.segments:
-        sequence = sequences.get(segment.sequence_id) if segment.sequence_id >= 0 else None
+        sequence = _sequence(sequences, segment.sequence_id) if segment.sequence_id >= 0 else None
         masks.append(unsigned(sequence.state_mask()) if sequence is not None else 0)
     return masks
 
@@ -295,11 +302,31 @@ def _toggles(parts: list[Any]) -> list[tuple[Any, list[int], tuple[float, ...]]]
     return found
 
 
+def _tracks(parts: list[Any]) -> list[Any]:
+    found = []
+    for part in parts:
+        data = part.animation_data if part.type == "ARMATURE" else None
+        if data is not None:
+            found += [t for t in data.nla_tracks if t.name == TRACK]
+    return found
+
+
 def _entry(
-    key: tuple[int, int], timeline: Any, made: dict[str, Any], hidden: bool, masks: list[int] | None = None
+    key: tuple[int, int],
+    timeline: Any,
+    made: dict[str, Any],
+    hidden: bool,
+    masks: list[int] | None = None,
+    waiting: bool = True,
 ) -> dict[str, Any]:
     segments = timeline.segments
+    first = next((i for i, s in enumerate(segments) if s.visible), len(segments))
     return {
+        "tracks": _tracks(made["parts"]),
+        "animated": None,
+        # Until its first Show the actor waits at the spot where it will appear; ``waiting`` shows it there.
+        # Otherwise a freshly started preview is empty (the forum: no unit at frame 1, most only after ~20 s).
+        "shown_until": first if waiting else 0,
         "toggles": _toggles(made["parts"]),
         "masks": masks if masks is not None else [0] * len(segments),
         "mask": None,
@@ -338,7 +365,7 @@ def _place(entry: dict[str, Any], seconds: float) -> None:
     holder = entry["holder"]
     # A segment where the actor is gone (inside a building) shrinks its holder to zero: toggling hide_viewport makes
     # Blender rebuild the whole depsgraph (~100 ms with a forum full of actors, every time any actor comes or goes).
-    shown = bool(seg.visible)
+    shown = bool(seg.visible) or i < entry["shown_until"]
     scale = seg.scale if shown else 0.0
     pose = (x, z, y, yaw, scale)  # file (x, y up, z) -> Blender (x, z, y), see core.geometry.coordinate_system
     if pose != entry.get("pose"):  # an idle actor writes nothing: every write re-evaluates its unit
@@ -347,6 +374,11 @@ def _place(entry: dict[str, Any], seconds: float) -> None:
         # yaw is RotationY, which the dummy mapper also uses as the Blender Z rotation
         holder.rotation_euler = (0.0, 0.0, yaw)
         holder.scale = (scale, scale, scale)
+        animated = shown and not entry["hidden"]
+        if animated != entry["animated"]:  # a shrunk actor still evaluates its pose every frame: mute its clips
+            entry["animated"] = animated
+            for track in entry["tracks"]:
+                track.mute = not animated
     toggles = entry["toggles"]
     if toggles:
         mask = entry["masks"][i]
@@ -365,11 +397,13 @@ def _place(entry: dict[str, Any], seconds: float) -> None:
 def update(scene: Any) -> None:
     """Frame handler body: place every actor of every shown asset at the current time."""
     seconds = (scene.frame_current + scene.frame_subframe - FIRST_FRAME) / scene_fps(scene)
-    for uid, state in list(_states().items()):
+    states = _states()
+    for uid, state in list(states.items()):
         if not state["shown"]:
             continue
         root = _root(uid)
-        if root is None:
+        if root is None:  # the asset is gone: forget it, or every frame would rescan all objects for its uid
+            del states[uid]
             continue
         try:
             for entry in state["entries"]:
@@ -401,24 +435,32 @@ def apply(root: Any, result: SimResult) -> None:
     props = root.anno_feedback_preview
     lod = str(props.unit_lod)
     uid = ensure_uid(root)
-    actors = actor_builder.find(root, result, lod) or actor_builder.build(
-        context, root, result, lambda: _units_ready(uid), lod=lod
+    cache = _StripCache(_file_system(context), scene_fps(scene))
+    masks: dict[tuple[int, int], list[int]] = {}
+    for timeline in result.timelines:
+        key = (timeline.config_key, timeline.actor)
+        try:
+            masks[key] = _segment_masks(context, cache, timeline)
+        except Exception:
+            report_error(f"states of feedback actor {key} failed", logger=log)
+    used = {key: frozenset(found) for key, found in masks.items()}
+    with_props = bool(props.show_props)
+    actors = actor_builder.find(root, result, lod, with_props, used) or actor_builder.build(
+        context, root, result, lambda: _units_ready(uid), lod=lod, props=with_props, masks=used
     )
     hidden = {int(h.config_key) for h in props.hidden if h.hidden}
-    cache = _StripCache(_file_system(context), scene_fps(scene))
+    waiting = bool(props.show_waiting)
     entries = []
     for timeline in result.timelines:
         key = (timeline.config_key, timeline.actor)
         made = actors[key]
-        masks = None
         try:
             _build_strips(context, timeline, made, cache)
-            masks = _segment_masks(context, cache, timeline)
             if not props.animate:
                 _freeze(made)
         except Exception:
             report_error(f"clips of feedback actor {key} failed", logger=log)
-        entries.append(_entry(key, timeline, made, timeline.config_key in hidden, masks))
+        entries.append(_entry(key, timeline, made, timeline.config_key in hidden, masks.get(key), waiting))
     state["entries"] = entries
     state["result"] = result
     state["shown"] = True
@@ -570,6 +612,7 @@ def schedule_visibility(root: Any) -> None:
         for entry in _state(uid)["entries"]:
             entry["hidden"] = entry["config"] in hidden
             entry["visible"] = None
+            entry["animated"] = None
             entry["pose"] = None
             entry["mask"] = None
         scenes = target.users_scene

@@ -109,3 +109,17 @@ def test_stale_or_malformed_cache_is_rebuilt(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     assert SequenceCatalog.load_or_build(source, cache).actions() == [(0, "Legacy"), (3, "Building")]
+
+
+def test_closest_sequence_falls_back_by_info_then_idle() -> None:
+    from anno117_tools.core.game_data.sequence_catalog import closest_sequence
+
+    idle = [SequenceId.compose(1, 110, 6).value, SequenceId.compose(2, 110, 6).value]
+    walk = SequenceId.compose(1, 123, 6).value
+    cow = [*idle, walk]
+    assert closest_sequence(walk, cow) == walk  # exact
+    assert closest_sequence(SequenceId.compose(3, 110, 6).value, cow) == idle[1]  # same info + variant, nearest action
+    assert closest_sequence(SequenceId.compose(1, 123, 2).value, cow) == walk  # same info, other variant
+    assert closest_sequence(SequenceId.compose(5, 131, 2).value, cow) == idle[1]  # unknown info: an Idle
+    assert closest_sequence(SequenceId.compose(1, 131, 2).value, [walk]) is None  # nothing fits
+    assert closest_sequence(-1, cow) is None
