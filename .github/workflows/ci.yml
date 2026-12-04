@@ -2,7 +2,6 @@ name: ci
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
 
 env:
@@ -64,22 +63,3 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = "Windows" ]; then B="$PWD/blender-portable/blender.exe"; else B="$PWD/blender-portable/blender"; fi
           "$B" -b --factory-startup --python-exit-code 1 -P tools/run_blender_tests.py -- tests/blender -q
-
-  extension:
-    if: startsWith(github.ref, 'refs/tags/')
-    needs: [core, blender]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - name: Download Blender
-        run: |
-          mkdir blender-portable
-          curl -fsSL "https://download.blender.org/release/Blender5.3/blender-${BLENDER_VERSION}-linux-x64.tar.xz" | tar -xJ -C blender-portable --strip-components=1
-      - run: python tools/build_extension.py --blender "$PWD/blender-portable/blender"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: extension-zip
-          path: dist/*.zip
