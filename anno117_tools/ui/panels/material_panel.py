@@ -14,7 +14,7 @@ from ...core.materials.material_schema import ShaderSchema
 from ...core.schema.field_spec import FieldKind
 from .catalog_widgets import draw_catalogs
 from .field_drawer import draw_field_item
-from .panel_helpers import panel_services
+from .panel_helpers import draw_operator, panel_services
 
 log = logging.getLogger(__name__)
 
@@ -73,6 +73,8 @@ def _draw_param(layout: Any, fields: Any, name: str, schema: ShaderSchema | None
     if FieldKind(item.kind) is FieldKind.PATH:
         column.prop(item, "string_value", text=label)
         column.template_ID_preview(item, "image", open="image.open", rows=2, cols=4)
+        if item.image is not None:
+            draw_operator(column, "anno.export_texture", text="Export Texture...", image_name=item.image.name)
     else:
         draw_field_item(column, item, None, services.registry, label=label)
 

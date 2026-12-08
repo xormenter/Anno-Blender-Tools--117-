@@ -74,6 +74,7 @@ class DummyMapper:
         obj.empty_display_type = "PLAIN_AXES"  # the front/up overlay shows the orientation
         obj.empty_display_size = 0.1
         obj.lock_rotation = (True, True, False)
+        obj.lock_scale = (True, True, True)
         ctx.link(obj)
         obj.parent = parent
         obj.anno.kind = self.kind

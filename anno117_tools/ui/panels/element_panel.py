@@ -58,6 +58,7 @@ def draw_lods(layout: Any, obj: Any) -> None:
     row = box.row(align=True)
     draw_operator(row, "anno.load_lods", text="Load LODs", icon="FILE_REFRESH")
     draw_operator(row, "anno.set_active_lod", text="Set active", icon="CHECKMARK")
+    draw_operator(box, "anno.export_mesh", text="Export Mesh...", icon="EXPORT")
 
 
 def draw_dummy_usages(layout: Any, obj: Any) -> None:

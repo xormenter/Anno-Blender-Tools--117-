@@ -1,4 +1,4 @@
-"""ExportService: scene tree -> cfg / ifo / fc / rdm files in the mod folder as a cancellable job (PLAN 03 §3)."""
+"""ExportService: scene tree -> cfg / ifo / fc (and new animation) files in the mod folder, as a job (PLAN 03 §3)."""
 
 from __future__ import annotations
 
@@ -26,8 +26,9 @@ from ..jobs.job_runner import run_blocking
 from ..mapping.asset_mapper import AssetMapper
 from ..mapping.extract_context import ExtractContext, MeshExport
 from ..mesh.mesh_hash import mesh_content_hash
+from ..textures.texture_export import image_hash
 from ..validation.bridge_rules import run_bridge_rules
-from .export_steps import PlannedFile, bounds_step, texture_step
+from .export_steps import PlannedFile, bounds_step
 from .project_service import ProjectService
 
 if TYPE_CHECKING:
@@ -96,7 +97,7 @@ class ExportService:
         timings = PhaseTimings()
         yield Progress("extract", 0.0, root.name)
         timings.mark("extract")
-        target_root = self._target_root(target)
+        target_root = self.target_root(target)
         ctx = ExtractContext(
             registry=self.project.registry(),
             mappers=self.project.mappers(),
@@ -111,6 +112,8 @@ class ExportService:
         yield Progress("compute", 0.3)
         timings.mark("compute")
         asset = bounds_step.compute_bounds(asset, ctx, str(root.anno.asset.source_hash))
+
+        self._report_unwritten(asset, ctx)
 
         yield Progress("validate", 0.4)
         timings.mark("validate")
@@ -131,13 +134,13 @@ class ExportService:
 
         yield Progress("write", 0.7, f"{len(planned)} files")
         timings.mark("write")
-        written, skipped = self._write(planned, target_root)
+        written, skipped = self.write_files(planned, target_root)
         timings.mark(None)
         log.info("%s", timings.table(f"export {asset.data_path}"))
         yield Progress("done", 1.0)
         return ExportReport(tuple(written), tuple(skipped), tuple(issues), target_root)
 
-    def _target_root(self, target: Path | None) -> Path:
+    def target_root(self, target: Path | None) -> Path:
         chosen = target if target is not None else self.project.mod_root
         if chosen is None:
             raise ExportBlockedError("Set a mod folder first")
@@ -147,6 +150,41 @@ class ExportService:
                 "The game folder is read-only; choose a mod folder outside of it", path=str(chosen)
             )
         return chosen
+
+    def _report_unwritten(self, asset: ModelAsset, ctx: ExtractContext) -> None:
+        """Warn about edited meshes and textures: the asset export never writes them."""
+        for mesh in ctx.mesh_exports:
+            current = str(mesh.mesh.anno.export_hash) == mesh_content_hash(mesh.arrays)
+            if not current or str(mesh.mesh.anno.data_path) != mesh.data_path.text:
+                ctx.add_issue(
+                    Severity.WARNING,
+                    "export.mesh_not_written",
+                    f"{mesh.mesh.name} is edited and not exported; use Export Mesh ({mesh.data_path.text})",
+                    path=mesh.data_path.text,
+                )
+        for image in ctx.image_exports:
+            try:
+                current = str(image.image.anno.source_hash) == image_hash(image.image)
+            except Exception:
+                log.exception("cannot read image %s", image.image.name)
+                current = False
+            if not current:
+                ctx.add_issue(
+                    Severity.WARNING,
+                    "export.texture_not_written",
+                    f"{image.image.name} is new or edited and not exported; use Export Texture",
+                    path=image.data_path.text,
+                )
+        game = self.project.game_dir
+        for clip in list(ctx.animation_exports):
+            if game is not None and destination_of(game, clip.data_path).is_file():
+                ctx.animation_exports.remove(clip)
+                ctx.add_issue(
+                    Severity.WARNING,
+                    "export.animation_game_file",
+                    f"{clip.data_path.text} is a game file and is not overwritten; give the animation a new FileName",
+                    path=clip.data_path.text,
+                )
 
     def _blocked(self, ctx: ExtractContext, exc: Exception, message: str) -> ExportBlockedError:
         """Log, store an ERROR issue and build the blocking error for an extract or encode failure."""
@@ -168,7 +206,7 @@ class ExportService:
 
     @staticmethod
     def _plan(root: Object, asset: ModelAsset, ctx: ExtractContext) -> list[PlannedFile]:
-        """Bytes of every file to write: cfg / ifo / fc (per B9 flags), rdm per mesh export, textures."""
+        """Bytes of every file to write: cfg / ifo / fc (per B9 flags) and animation clips."""
         props = root.anno.asset
         flags = {".cfg": bool(props.export_cfg), ".ifo": bool(props.export_ifo), ".fc": bool(props.export_fc)}
         planned = [
@@ -176,19 +214,17 @@ class ExportService:
             for path, data in asset_files(asset, ctx.registry).items()
             if flags.get(path.suffix, True)
         ]
-        planned += [_plan_mesh(export) for export in ctx.mesh_exports]
         planned += [PlannedFile(a.data_path, a.data) for a in ctx.animation_exports]
-        planned += texture_step.plan_textures(ctx)
         return planned
 
     @staticmethod
-    def _write(planned: list[PlannedFile], target_root: Path) -> tuple[list[DataPath], list[DataPath]]:
+    def write_files(planned: list[PlannedFile], target_root: Path) -> tuple[list[DataPath], list[DataPath]]:
         """Write changed files through a temp folder in the target root, then ``os.replace`` each into place."""
         written: list[DataPath] = []
         skipped: list[DataPath] = []
         changed: list[tuple[PlannedFile, Path]] = []
         for item in planned:
-            destination = _destination(target_root, item.data_path)
+            destination = destination_of(target_root, item.data_path)
             if destination.is_file() and destination.read_bytes() == item.data:
                 skipped.append(item.data_path)
                 _notify(item)
@@ -217,14 +253,14 @@ class ExportService:
         return written, skipped
 
 
-def _destination(target_root: Path, data_path: DataPath) -> Path:
+def destination_of(target_root: Path, data_path: DataPath) -> Path:
     parts = [part for part in data_path.text.split("/") if part]
     if not parts or any(part in ("..", ".") or ":" in part for part in parts):
         raise ExportBlockedError(f"invalid export path: {data_path.text!r}", path=data_path.text)
     return target_root.joinpath(*parts)
 
 
-def _plan_mesh(export: MeshExport) -> PlannedFile:
+def plan_mesh(export: MeshExport) -> PlannedFile:
     """Encode one mesh export as an rdm file; on success the mesh remembers its hash and path."""
     meta = RdmMeta.from_json(export.source_rdm_meta) if export.source_rdm_meta else None
     material_count = max(1, len(export.mesh.materials))

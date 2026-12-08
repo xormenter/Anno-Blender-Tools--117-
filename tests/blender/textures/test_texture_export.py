@@ -83,7 +83,7 @@ def test_export_writes_dds_then_second_export_writes_nothing(tmp_path: Path) -> 
     planned = texture_step.plan_textures(ctx)
     assert [p.data_path.text for p in planned] == ["data/test/maps/x_diff_0.dds"]
     mod = tmp_path / "mod"
-    written, _ = ExportService._write(planned, mod)
+    written, _ = ExportService.write_files(planned, mod)
     assert len(written) == 1
     dds = mod / "data/test/maps/x_diff_0.dds"
     assert dds.is_file() and dds.read_bytes()[:4] == b"DDS "
@@ -115,7 +115,7 @@ def test_normal_packing_puts_gloss_into_alpha(tmp_path: Path) -> None:
     ctx = _ctx(tmp_path)
     _export(ctx, n_img, "normal", "data/test/maps/x_norm.psd")
     planned = texture_step.plan_textures(ctx)
-    ExportService._write(planned, tmp_path / "mod")
+    ExportService.write_files(planned, tmp_path / "mod")
     loaded = bpy.data.images.load(str(tmp_path / "mod/data/test/maps/x_norm_0.dds"))
     probe = image_to_rgba(loaded)[8, 8]
     assert abs(float(probe[3]) - 0.75) < 0.05

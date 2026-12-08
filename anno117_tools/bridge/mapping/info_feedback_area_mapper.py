@@ -21,6 +21,7 @@ from ...core.validation.issue import Severity
 from .. import kinds
 from .info_colors import color_for
 from .part_mapper import asset_root_of
+from .transform_locks import lock_transform
 
 if TYPE_CHECKING:
     from .build_context import BuildContext
@@ -93,6 +94,7 @@ class InfoFeedbackAreaMapper:
         obj.color = color_for(element.spec)
         ctx.link(obj)
         obj.parent = parent
+        lock_transform(obj)
         obj.anno.kind = self.kind
         ctx.store(element, obj.anno.element)
         obj.matrix_world = asset_root_of(parent).matrix_world

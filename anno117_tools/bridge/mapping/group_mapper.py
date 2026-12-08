@@ -8,6 +8,7 @@ import bpy
 
 from ...core.domain.element import Element
 from .. import kinds
+from .transform_locks import lock_transform
 
 if TYPE_CHECKING:
     from .build_context import BuildContext
@@ -28,6 +29,7 @@ class GenericGroupMapper:
         obj.empty_display_type = "PLAIN_AXES"
         ctx.link(obj)
         obj.parent = parent
+        lock_transform(obj)
         obj.anno.kind = kinds.FEEDBACK_GROUP if feedback else kinds.INFO_GROUP
         ctx.store(element, obj.anno.element)
         return obj

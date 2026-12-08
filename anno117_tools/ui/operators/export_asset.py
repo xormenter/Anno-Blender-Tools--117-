@@ -31,14 +31,18 @@ def _finish_message(job: Job) -> tuple[str, str]:
         return "ERROR", f"Export blocked: {job.error}"
     report = job.result
     if isinstance(report, ExportReport):
-        return "INFO", f"Exported {len(report.written)} file(s), {len(report.skipped)} unchanged"
+        text = f"Exported {len(report.written)} file(s), {len(report.skipped)} unchanged"
+        pending = sum(i.code.endswith(("_not_written", "_game_file")) for i in report.issues)
+        if pending:
+            return "WARNING", f"{text}; {pending} edited file(s) NOT written (see Validation)"
+        return "INFO", text
     return "INFO", "Export finished"
 
 
 class ANNO_OT_export_asset(bpy.types.Operator):
     bl_idname = "anno.export_asset"
     bl_label = "Export Anno Asset"
-    bl_description = "Write the active asset (cfg, ifo, fc, rdm, textures) to the mod folder"
+    bl_description = "Write cfg, ifo and fc to the mod folder (meshes and textures are exported separately)"
     bl_options = {"REGISTER", "UNDO"}  # noqa: RUF012
 
     block_on_warnings: BoolProperty(name="Block on Warnings", default=False)

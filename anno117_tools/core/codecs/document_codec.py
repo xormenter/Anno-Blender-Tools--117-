@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import replace
 
 from ..domain.asset_document import AssetDocument, FileType, FloatStyle
@@ -20,6 +21,22 @@ log = logging.getLogger(__name__)
 
 # What apply_style writes after the last top-level close tag; any other file end is kept on the root element.
 DEFAULT_ENDING: dict[FileType, bytes] = {FileType.CFG: CRLF, FileType.FC: CRLF, FileType.IFO: b""}
+
+_BARE_LF = re.compile(rb"(?<!\r)\n")
+
+
+def _accept_lf(tree: TagNode) -> None:
+    """Give a file with LF line ends the game's CR LF layout (no indentation), else its elements stay raw."""
+    nodes = [node for node in tree.iter() if node is not tree]
+    if not any(_BARE_LF.search(space) for node in nodes for space in (node.head, node.tail, node.trail)):
+        return
+    for node in nodes:
+        if b"\n" in node.head:
+            node.head = b""
+        if b"\n" in node.trail:
+            node.trail = b""
+        if b"\n" in node.tail:
+            node.tail = CRLF
 
 
 def detect_float_style(tree: TagNode) -> FloatStyle:
@@ -52,6 +69,8 @@ class DocumentCodec:
     def read(self, data: bytes, file_type: FileType, stats: dict[str, int] | None = None) -> AssetDocument:
         """Decode file bytes. ``stats`` (optional) receives the codec counters. Raises ReadError / SchemaError."""
         tree = read_tree(data)
+        if file_type is not FileType.IFO:
+            _accept_lf(tree)
         preamble = tree.head + (tree.text.encode("latin-1") if tree.text is not None else b"") + tree.trail
         style = detect_float_style(tree)
         ctx = DecodeContext(float_style=style, lenient_shape=file_type is FileType.IFO)

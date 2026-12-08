@@ -108,7 +108,7 @@ class MaterialBuilder:
             key = str(item.name)
             current = unescape_text(str(item.string_value))
             known = str(image.anno.data_path)
-            if known and known == current and not image.is_dirty:
+            if known and known == current and not image.is_dirty and not image.get("anno_unexported"):
                 continue
             role = str(image.anno.role) or texture_role(key)
             if known:
@@ -121,6 +121,8 @@ class MaterialBuilder:
                 item.text_override = ""
             image.anno.data_path = new_path
             image.anno.role = role
-            if not known or image.is_dirty:
+            if not known:
+                image["anno_unexported"] = True
+            if image.is_dirty or image.get("anno_unexported"):
                 ctx.image_exports.append(ImageExport(DataPath.of(new_path), image, role))
         return ctx.load(mat.anno.element)

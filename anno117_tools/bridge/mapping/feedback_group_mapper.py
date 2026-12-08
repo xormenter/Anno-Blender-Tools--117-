@@ -12,6 +12,7 @@ from ...core.domain.element import Element, ElementRef, FieldValue, RawFragment
 from ...core.schema.field_spec import FieldKind
 from .. import kinds
 from .feedback_spline_mapper import build_splines, extract_splines
+from .transform_locks import lock_transform
 
 if TYPE_CHECKING:
     from ...core.schema.schema_registry import SchemaRegistry
@@ -75,6 +76,7 @@ class FeedbackGroupMapper:
         obj.empty_display_type = "PLAIN_AXES"
         ctx.link(obj)
         obj.parent = parent
+        lock_transform(obj)
         obj.anno.kind = self.kind
         element = build_splines(element, obj, ctx)  # SplineData becomes curves; the blob is emptied
         ctx.store(element, obj.anno.element, skip_lists=self.object_lists)

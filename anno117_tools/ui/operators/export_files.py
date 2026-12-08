@@ -1,0 +1,104 @@
+"""anno.export_mesh and anno.export_texture: write rdm / dds files to a data path the user chooses."""
+
+import logging
+
+import bpy
+from bpy.props import BoolProperty, StringProperty
+
+from ...bridge import kinds
+from ...bridge.error_log import report_error
+from ...bridge.services.manual_export_service import ManualExportService, model_data_path
+from ...bridge.services.project_service import ProjectService
+from ...core.errors import AnnoError
+from ..menus.menu_item import MenuItem
+
+log = logging.getLogger(__name__)
+
+_MODEL_KINDS = (kinds.MODEL, kinds.CLOTH)
+
+
+class ANNO_OT_export_mesh(bpy.types.Operator):
+    bl_idname = "anno.export_mesh"
+    bl_label = "Export Mesh..."
+    bl_description = "Write the rdm files of the active model to a chosen path in the mod folder"
+    bl_options = {"REGISTER", "UNDO"}  # noqa: RUF012
+
+    data_path: StringProperty(name="Data Path (LOD 0)", options={"SKIP_SAVE"})
+    override_game: BoolProperty(name="Override Game File", default=False, options={"SKIP_SAVE"})
+
+    @classmethod
+    def poll(cls, context: bpy.types.Context) -> bool:
+        obj = context.active_object
+        if obj is None or obj.anno.kind not in _MODEL_KINDS:
+            cls.poll_message_set("Select an Anno model")
+            return False
+        if ProjectService(context).mod_root is None:
+            cls.poll_message_set("Set a mod folder first")
+            return False
+        return True
+
+    def invoke(self, context: bpy.types.Context, event: bpy.types.Event) -> set[str]:
+        if not self.data_path:
+            self.data_path = model_data_path(context.active_object)
+        return context.window_manager.invoke_props_dialog(self, width=600)
+
+    def execute(self, context: bpy.types.Context) -> set[str]:
+        try:
+            written = ManualExportService(context).export_mesh(
+                context.active_object, self.data_path, override_game=self.override_game
+            )
+        except AnnoError as exc:
+            self.report({"ERROR"}, str(exc))
+            return {"CANCELLED"}
+        except Exception:
+            report_error("mesh export failed", logger=log)
+            self.report({"ERROR"}, "Mesh export failed (see log)")
+            return {"CANCELLED"}
+        self.report({"INFO"}, f"Wrote {len(written)} mesh file(s); export the asset to update the cfg")
+        return {"FINISHED"}
+
+
+class ANNO_OT_export_texture(bpy.types.Operator):
+    bl_idname = "anno.export_texture"
+    bl_label = "Export Texture..."
+    bl_description = "Write this texture as dds to a chosen path in the mod folder"
+    bl_options = {"REGISTER", "UNDO"}  # noqa: RUF012
+
+    image_name: StringProperty(options={"HIDDEN", "SKIP_SAVE"})
+    data_path: StringProperty(name="Data Path (.psd)", options={"SKIP_SAVE"})
+    override_game: BoolProperty(name="Override Game File", default=False, options={"SKIP_SAVE"})
+
+    @classmethod
+    def poll(cls, context: bpy.types.Context) -> bool:
+        if ProjectService(context).mod_root is None:
+            cls.poll_message_set("Set a mod folder first")
+            return False
+        return True
+
+    def invoke(self, context: bpy.types.Context, event: bpy.types.Event) -> set[str]:
+        image = bpy.data.images.get(self.image_name)
+        if image is not None and not self.data_path:
+            self.data_path = str(image.anno.data_path)
+        return context.window_manager.invoke_props_dialog(self, width=600)
+
+    def execute(self, context: bpy.types.Context) -> set[str]:
+        image = bpy.data.images.get(self.image_name)
+        if image is None:
+            self.report({"ERROR"}, "Image not found")
+            return {"CANCELLED"}
+        try:
+            ManualExportService(context).export_texture(image, self.data_path, override_game=self.override_game)
+        except AnnoError as exc:
+            self.report({"ERROR"}, str(exc))
+            return {"CANCELLED"}
+        except Exception:
+            report_error("texture export failed", logger=log)
+            self.report({"ERROR"}, "Texture export failed (see log)")
+            return {"CANCELLED"}
+        self.report({"INFO"}, "Texture written; export the asset to update the cfg")
+        return {"FINISHED"}
+
+
+MENU_ITEMS = (MenuItem("OBJECT_CONTEXT", "anno.export_mesh", "Export Mesh...", "MESH_DATA", 12, _MODEL_KINDS),)
+BPY_CLASSES = (ANNO_OT_export_mesh, ANNO_OT_export_texture)
+REGISTER_PRIORITY = 30

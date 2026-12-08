@@ -148,3 +148,9 @@ def test_corpus_cfg_sample_identical(game_dir: Path) -> None:
     for path in random.Random(117).sample(files, min(50, len(files))):
         data = path.read_bytes()
         assert codec.write(codec.read(data, FileType.CFG)) == data, path
+
+
+@pytest.mark.parametrize("indent", [b"", b"  "])
+def test_lf_line_endings_read_like_crlf(indent: bytes) -> None:
+    lf = TWO_MAINS.replace(b"\r\n", b"\n" + indent)
+    assert CODEC.write(CODEC.read(lf, FileType.CFG)) == TWO_MAINS

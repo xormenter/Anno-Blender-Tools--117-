@@ -9,8 +9,10 @@ from pathlib import Path
 import bpy
 import pytest
 
+from anno117_tools.bridge import kinds
 from anno117_tools.bridge.services.export_service import ExportService
 from anno117_tools.bridge.services.import_service import ImportService
+from anno117_tools.bridge.services.manual_export_service import ManualExportService, model_data_path
 
 
 @pytest.mark.corpus
@@ -44,6 +46,7 @@ def test_corpus_roundtrip_with_models(tmp_path: Path, monkeypatch: pytest.Monkey
                 o
                 for o in edited_root.children_recursive
                 if o.type == "MESH"
+                and o.anno.kind in (kinds.MODEL, kinds.CLOTH)
                 and o.data.get("anno_placeholder") is None
                 and o.data.vertices
                 and not o.vertex_groups
@@ -51,7 +54,10 @@ def test_corpus_roundtrip_with_models(tmp_path: Path, monkeypatch: pytest.Monkey
             for v in target.data.vertices:
                 v.co.x += 0.25
             written = [p.name for p in ExportService(bpy.context).export_now(edited_root).written]
-            assert any(name.endswith(".rdm") for name in written), (cfg.name, target.name, written)
+            assert not any(name.endswith(".rdm") for name in written), (cfg.name, target.name, written)
+            service = ManualExportService(bpy.context)
+            files_written = service.export_mesh(target, model_data_path(target), override_game=True)
+            assert files_written, (cfg.name, target.name)
             for obj in [edited_root, *edited_root.children_recursive]:
                 bpy.data.objects.remove(obj)
     bpy.context.scene.anno_project.mod_root = ""

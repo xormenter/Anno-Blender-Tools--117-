@@ -8,6 +8,7 @@ import bpy
 
 from ...core.domain.element import Element
 from .. import kinds
+from .transform_locks import lock_transform
 
 if TYPE_CHECKING:
     from .build_context import BuildContext
@@ -43,6 +44,7 @@ class InfoGroupMapper:
         obj.empty_display_type = "PLAIN_AXES"
         ctx.link(obj)
         obj.parent = parent
+        lock_transform(obj)
         obj.anno.kind = self.kind
         lists = tuple(key for key in self.object_lists if element.has_list(key))
         ctx.store(element, obj.anno.element, skip_lists=lists)

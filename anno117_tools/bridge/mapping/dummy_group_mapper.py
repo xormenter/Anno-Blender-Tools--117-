@@ -9,6 +9,7 @@ import bpy
 from ...core.domain.element import Element
 from ...core.infra.text_escape import escape_text
 from .. import kinds
+from .transform_locks import lock_transform
 
 if TYPE_CHECKING:
     from .build_context import BuildContext
@@ -34,6 +35,7 @@ class DummyGroupMapper:
         obj.empty_display_size = 0.2
         ctx.link(obj)
         obj.parent = parent
+        lock_transform(obj)
         obj.anno.kind = self.kind
         ctx.store(element, obj.anno.element, skip_lists=self.object_lists)
         ctx.objects_by_uid[element.uid] = obj
