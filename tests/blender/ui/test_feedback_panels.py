@@ -12,12 +12,14 @@ from anno117_tools.bridge.feedback import feedback_editor as editor
 from anno117_tools.bridge.feedback import feedback_nodes as fp
 from anno117_tools.bridge.feedback.feedback_edit_state import edit_props
 from anno117_tools.bridge.properties.field_access import set_scalar
+from anno117_tools.bridge.properties.list_selection import track_targets
 from anno117_tools.bridge.validation.fixes.feedback_fixes import FIXES, next_free_name
 from anno117_tools.core.game_data.asset_index import AssetIndex
 from anno117_tools.core.game_data.asset_record import AssetRecord
 from anno117_tools.core.infra.text_escape import escape
 from anno117_tools.core.schema.field_spec import FieldKind
 from anno117_tools.core.validation.issue import Issue, Severity
+from anno117_tools.ui.lists.track_list import track_summary
 from anno117_tools.ui.panels.catalog_access import catalogs
 from anno117_tools.ui.panels.feedback_panel import ANNO_PT_feedback, draw_feedback
 from anno117_tools.ui.panels.sequences_panel import (
@@ -156,6 +158,42 @@ def test_sequences_panel() -> None:
     assert "State  0-900  -> wheel" in layout.texts()
     assert ANNO_PT_sequences.poll(SimpleNamespace(active_object=root))
     assert not ANNO_PT_sequences.poll(SimpleNamespace(active_object=None))
+
+
+def test_track_list_draws_only_the_picked_track() -> None:
+    root = bpy.data.objects.new("asset3", None)
+    root.anno.kind = "ASSET"
+    wheel = bpy.data.objects.new("wheel3", None)
+    smoke = bpy.data.objects.new("smoke3", None)
+    for obj in (root, wheel, smoke):
+        bpy.context.scene.collection.objects.link(obj)
+    add_sub(root, "SEQUENCE", "Sequences", -1, {"SequenceID": 5})  # 0
+    add_sub(root, "SEQUENCE_Track", "Track", 0, {"TrackID": 3})  # 1
+    first = add_sub(root, "SEQUENCE_Track_TrackElement", "TrackElement", 1, {"Type": 0, "StartTime": 0})  # 2
+    set_scalar(first.fields, "EndTime", FieldKind.INT, 2400)
+    ref = first.fields.add()
+    ref.name, ref.kind, ref.ref_object = "ModelID", "REF", wheel
+    add_sub(root, "SEQUENCE_Track", "Track", 0, {"TrackID": 4})  # 3
+    second = add_sub(root, "SEQUENCE_Track_TrackElement", "TrackElement", 3, {"Type": 2, "StartTime": 100})  # 4
+    ref = second.fields.add()
+    ref.name, ref.kind, ref.ref_object = "ParticleID", "REF", smoke
+    nodes = fp.sub_nodes(root.anno.element.sub_elements)
+    assert track_summary(nodes, nodes[1], 0, ["wheel3"]) == "Track 3 · Animation · 0-2400 ms → wheel3"
+    assert element_summary(nodes[4]).endswith("-> smoke3")
+    layout = Stub()
+    draw_sequences(layout, root, bpy.context)
+    texts = layout.texts()
+    assert "Track 3" in texts and "Track 4" not in texts  # only the picked (first) track's elements
+    assert any(kw.get("rows") == 4 for name, kw in layout.calls if name == "template_list")
+    bpy.context.view_layer.update()  # the UI syncs new objects into the view layer before the click
+    root.anno.asset.active_track_index = 3  # picking the row selects what the track points to
+    assert bpy.context.view_layer.objects.active is smoke and smoke.select_get() and not wheel.select_get()
+    layout = Stub()
+    draw_sequences(layout, root, bpy.context)
+    assert "Track 4" in layout.texts() and "Track 3" not in layout.texts()
+    assert [o.name for o in track_targets(root.anno.element.sub_elements, 1)] == ["wheel3"]
+    for obj in (root, wheel, smoke):
+        bpy.data.objects.remove(obj)
 
 
 def test_auto_number_fix() -> None:

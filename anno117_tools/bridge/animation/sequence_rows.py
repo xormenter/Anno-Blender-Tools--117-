@@ -14,7 +14,7 @@ TRACK = "SEQUENCE_Track"
 TRACK_ELEMENT = "SEQUENCE_Track_TrackElement"
 ANIMATION = "ANIMATION"
 ANIMATIONS_LIST = "Animations"
-_TARGET_KEYS = ("ModelID", "ParticleID")
+TARGET_KEYS = ("ModelID", "ParticleID")
 
 
 def _fields(sub: Any) -> dict[str, object]:
@@ -26,7 +26,7 @@ def _fields(sub: Any) -> dict[str, object]:
 
 
 def _target(sub: Any) -> str:
-    for key in _TARGET_KEYS:
+    for key in TARGET_KEYS:
         item = find_field(sub.fields, key)
         if item is not None and item.ref_object is not None:
             return str(item.ref_object.name)

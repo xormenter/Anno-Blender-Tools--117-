@@ -48,17 +48,20 @@ class ANNO_PT_particle(bpy.types.Panel):
         column.label(text="Texture")
         column.prop(edit, "texture", text="")
         for index, item in enumerate(edit.materials):
-            _draw_material(layout, index, item)
+            _draw_material(layout, obj.name, index, item)
 
         row = layout.row(align=True)
         row.operator("anno.export_rdp", text="Export .rdp...", icon="EXPORT")
         row.operator("anno.reset_particle_edit", text="", icon="LOOP_BACK")
 
 
-def _draw_material(layout: Any, index: int, item: Any) -> None:
-    box = layout.box()
-    box.label(text=f"Material {index}")
-    column = box.column(align=True)
+def _draw_material(layout: Any, owner: str, index: int, item: Any) -> None:
+    """One collapsible section per material of the effect."""
+    header, body = layout.panel(f"anno_particle_mat_{owner}_{index}", default_closed=index > 0)
+    header.label(text=f"Particle Material {index + 1}")
+    if body is None:
+        return
+    column = body.column(align=True)
     column.prop(item, "additive")
     column.prop(item, "view_aligned")
     column.prop(item, "color_boost")

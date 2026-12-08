@@ -10,6 +10,7 @@ from bpy.props import BoolProperty, EnumProperty, IntProperty, PointerProperty, 
 
 from ...core.domain.asset_document import FloatStyle
 from .element_data import AnnoElementData
+from .list_selection import on_active_track, on_animation_model
 
 log = logging.getLogger(__name__)
 
@@ -61,6 +62,19 @@ class AnnoAssetProperties(bpy.types.PropertyGroup):
             name="Sequence List Index",
             description="Index into the sub-elements of the SEQUENCE picked in the Sequences list (UI only)",
             default=-1,
+        ),
+        "active_track_index": IntProperty(
+            name="Track List Index",
+            description="Index into the sub-elements of the track picked in the Tracks list (UI only)",
+            default=-1,
+            update=on_active_track,
+        ),
+        "animation_model": PointerProperty(
+            name="Model",
+            description="Skinned model whose animation clips the Animations panel lists (UI only)",
+            type=bpy.types.Object,
+            poll=lambda _self, obj: obj.type == "ARMATURE",
+            update=on_animation_model,
         ),
         "sequence_conditions": IntProperty(
             name="Sequence Conditions",

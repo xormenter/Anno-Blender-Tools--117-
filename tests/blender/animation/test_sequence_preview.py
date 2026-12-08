@@ -190,7 +190,9 @@ def test_state_box_and_animations_panel_draw(cheese: bpy.types.Object) -> None:
     sys.path.insert(0, str(Path(__file__).parents[1] / "ui"))
     from test_feedback_panels import Stub
 
+    from anno117_tools.bridge.properties.list_selection import is_clip
     from anno117_tools.core.game_data.condition_catalog import ConditionCatalog
+    from anno117_tools.ui.lists.clip_list import ANNO_UL_clips
     from anno117_tools.ui.panels.animations_panel import ANNO_PT_animations
     from anno117_tools.ui.panels.asset_panel import draw_condition_state
 
@@ -203,9 +205,19 @@ def test_state_box_and_animations_panel_draw(cheese: bpy.types.Object) -> None:
     assert "Stop" in texts and any(t.endswith("2 clips") for t in texts)
     arm = _armatures(cheese)[0]
     assert ANNO_PT_animations.poll(SimpleNamespace(active_object=arm))
+    assert ANNO_PT_animations.poll(SimpleNamespace(active_object=cheese))  # any part of an asset with clips
     panel = SimpleNamespace(layout=Stub())
     ANNO_PT_animations.draw(panel, SimpleNamespace(active_object=arm, scene=bpy.context.scene))
-    assert any("work_push_twohands_loop_01" in t and "x1.5" in t for t in panel.layout.texts())
+    lists = [kw for name, kw in panel.layout.calls if name == "template_list"]
+    assert len(lists) == 1 and lists[0]["rows"] == 6
+    subs = arm.anno.element.sub_elements
+    texts = []
+    for index, sub in enumerate(subs):
+        if is_clip(sub):
+            row = Stub()
+            ANNO_UL_clips.draw_item(None, bpy.context, row, arm.anno.element, sub, 0, arm.anno.model, "", index)
+            texts += row.texts()
+    assert any("work_push_twohands_loop_01" in t and "x1.5" in t for t in texts)
 
 
 WORKERS = (

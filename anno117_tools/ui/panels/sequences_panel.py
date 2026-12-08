@@ -1,4 +1,4 @@
-"""ANNO_PT_sequences: the asset's cfg sequences, tracks and track elements with their editor buttons."""
+"""ANNO_PT_sequences: the asset's cfg sequences, a track list and the picked track's elements with their editors."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from ...bridge.feedback.feedback_nodes import child_nodes, node_int, sequence_la
 from ...bridge.feedback.sub_node import SubNode
 from ...bridge.properties.field_access import find_field
 from ...core.sequences.track_element import ANIMATION, SOUND, TYPE_NAMES
+from ..lists.track_list import sequence_tracks
 from .catalog_access import catalogs
 from .catalog_widgets import draw_catalogs
 from .field_drawer import draw_element
@@ -26,8 +27,8 @@ MAX_LISTED = 200
 
 
 def target_name(element: SubNode) -> str:
-    """Name of the object a track element points to (``ModelID``), or a note for a dangling / missing one."""
-    item = find_field(element.data.fields, "ModelID")
+    """Name of the object a track element points to (``ModelID`` / ``ParticleID``), or a dangling / missing note."""
+    item = find_field(element.data.fields, "ModelID") or find_field(element.data.fields, "ParticleID")
     if item is None:
         return ""
     if item.ref_object is not None:
@@ -61,6 +62,12 @@ def selected_sequence(root: Any, sequence_nodes: list[SubNode]) -> SubNode | Non
     """The sequence picked in the list; the first one when the stored index points elsewhere."""
     index = int(root.anno.asset.active_sequence_index)
     return next((n for n in sequence_nodes if n.index == index), sequence_nodes[0] if sequence_nodes else None)
+
+
+def selected_track(root: Any, tracks: list[SubNode]) -> SubNode | None:
+    """The track picked in the Tracks list; the first one when the stored index points elsewhere."""
+    index = int(root.anno.asset.active_track_index)
+    return next((t for t in tracks if t.index == index), tracks[0] if tracks else None)
 
 
 def _row_text(nodes: list[SubNode], sequence: SubNode, sequences: Any) -> str:
@@ -149,12 +156,12 @@ def sound_label(element: SubNode, audio: Any) -> str:
 
 
 def _draw_track(box: Any, nodes: list[SubNode], track: SubNode, number: int, registry: Any, audio: Any) -> None:
+    """The picked track's add-element buttons, then each of its elements with its editor."""
     head = box.row(align=True)
     value = node_int(track, "TrackID")
     head.label(text=f"Track {value if value is not None else number}")
     for kind, name in TYPE_NAMES.items():
         draw_operator(head, "anno.sequence_element_add", text=name, icon="ADD", index=track.index, kind=str(kind))
-    draw_operator(head, "anno.sequence_track_remove", text="", icon="X", index=track.index)
     for element in child_nodes(nodes, track.index, "SEQUENCE_Track_TrackElement")[:MAX_LISTED]:
         sub = box.box()
         row = sub.row(align=True)
@@ -210,13 +217,31 @@ def draw_sequences(layout: Any, root: Any, context: Any) -> None:
             registry=registry,
             sub_index=sequence.index,
         )
-        draw_operator(layout, "anno.sequence_track_add", text="Add Track", icon="ADD", index=sequence.index)
-        audio = catalogs(context).audio
-        for number, track in enumerate(child_nodes(nodes, sequence.index, "SEQUENCE_Track")[:MAX_LISTED]):
-            _draw_track(layout.box(), nodes, track, number, registry, audio)
+        draw_tracks(layout, root, nodes, sequence, context)
     except Exception:
         log.exception("sequence %s failed to draw", sequence.data.uid)
         layout.label(text="Sequence cannot be drawn", icon="ERROR")
+
+
+def draw_tracks(layout: Any, root: Any, nodes: list[SubNode], sequence: SubNode, context: Any) -> None:
+    """The track list of ``sequence`` with add / remove, then only the picked track's elements."""
+    tracks = sequence_tracks(nodes, sequence.index)
+    if not tracks:
+        layout.label(text="No tracks", icon="INFO")
+        draw_operator(layout, "anno.sequence_track_add", text="Add Track", icon="ADD", index=sequence.index)
+        return
+    track = selected_track(root, tracks)
+    row = layout.row()
+    row.template_list(
+        "ANNO_UL_tracks", "", root.anno.element, "sub_elements", root.anno.asset, "active_track_index", rows=4
+    )
+    side = row.column(align=True)
+    draw_operator(side, "anno.sequence_track_add", text="", icon="ADD", index=sequence.index)
+    if track is not None:
+        draw_operator(side, "anno.sequence_track_remove", text="", icon="REMOVE", index=track.index)
+        registry = panel_services(context).registry
+        number = next(i for i, t in enumerate(tracks) if t is track)
+        _draw_track(layout.box(), nodes, track, number, registry, catalogs(context).audio)
 
 
 class ANNO_PT_sequences(bpy.types.Panel):
