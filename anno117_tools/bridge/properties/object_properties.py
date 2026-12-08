@@ -12,6 +12,7 @@ from ..kinds import ALL_KINDS, NONE
 from .asset_properties import AnnoAssetProperties
 from .element_data import AnnoElementData
 from .model_properties import AnnoModelProperties
+from .particle_edit_properties import AnnoParticleEdit
 
 _KIND_ITEMS = tuple((kind, kind, "") for kind in ALL_KINDS)
 log = logging.getLogger(__name__)
@@ -46,6 +47,7 @@ class AnnoObjectProperties(bpy.types.PropertyGroup):
         "sequence_hidden": BoolProperty(name="Hidden By Sequence Preview", default=False),
         "model": PointerProperty(name="Model", type=AnnoModelProperties),
         "asset": PointerProperty(name="Asset", type=AnnoAssetProperties),
+        "particle": PointerProperty(name="Particle Effect", type=AnnoParticleEdit),
         "dye_variation": IntProperty(
             name="Dye Variation",
             min=0,

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING
 
 import bpy
@@ -10,6 +11,7 @@ from ...core.domain.data_path import DataPath
 from ...core.domain.element import Element
 from ...core.particles.emitter_settings import EmitterSettings
 from .. import kinds
+from ..particles.particle_editing import init_edit
 from ..particles.particle_preview import build_preview
 from .part_mapper import asset_root_of
 from .transform_binding import apply_transform, extract_transform
@@ -17,6 +19,9 @@ from .transform_binding import apply_transform, extract_transform
 if TYPE_CHECKING:
     from .build_context import BuildContext
     from .extract_context import ExtractContext
+
+
+log = logging.getLogger(__name__)
 
 
 class ParticleMapper:
@@ -41,8 +46,11 @@ class ParticleMapper:
         obj.anno.kind = self.kind
         ctx.store(element, obj.anno.element)
         apply_transform(obj, element, asset_root_of(parent), ctx)
-        if stem:
-            build_preview(obj, str(file_name), ctx, EmitterSettings.of(element))
+        if stem and build_preview(obj, str(file_name), ctx, EmitterSettings.of(element)) is not None:
+            try:
+                init_edit(obj, str(file_name), ctx.fs)
+            except Exception:
+                log.exception("particle edit values of %s could not be read", file_name)
         return obj
 
     def extract(self, obj: bpy.types.Object, ctx: ExtractContext) -> Element:

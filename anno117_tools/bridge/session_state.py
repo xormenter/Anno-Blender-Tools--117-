@@ -64,6 +64,7 @@ class SessionState:
     preview_applying: bool = False
     sequence_plans: dict[tuple[str, str], Any] = field(default_factory=dict)  # (root uid, sequence uid) -> plan
     lod_meshes: dict[Any, Any] = field(default_factory=dict)
+    rdp_sources: dict[tuple[str, str], Any] = field(default_factory=dict)  # (path key, folder) -> RdpFile
     unit_linker: Any = None
     feedback_states: dict[str, dict[str, Any]] = field(default_factory=dict)  # root uid -> actor driver state
     feedback_results: dict[str, Any] = field(default_factory=dict)  # root uid -> SimResult
