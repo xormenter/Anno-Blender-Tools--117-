@@ -2,10 +2,10 @@
 
 ## Short version
 
-1. Select any object of an asset. Open the 3D viewport sidebar (**N**), tab **Anno Preview**.
+1. Select any object of an asset. Open the 3D viewport sidebar (**N**), tab **Anno Animation**.
 2. **Sequences** panel: click the **Play** icon on a sequence, then press **Space** in the viewport. The sequence's animations play and its condition bits switch parts on and off.
-3. To change a sequence: edit it in the same panel (**Add Track**, **Animation / Effect / State / Sound** buttons per track).
-4. To make a new animation: animate the model's armature in Blender, then **Animations** panel → **Add as Anno animation**. Point an Animation element of a sequence at it.
+3. To change a sequence: edit it in the same panel; its **Tracks** sub-panel lists the tracks, pick one to edit its elements (**Animation / Effect / State / Sound** buttons).
+4. To make a new animation: animate the model's armature in Blender, then **Animations** panel → **Add as Anno Animation**. Point an Animation element of a sequence at it.
 5. Export as usual. New animations are written as `.rdm` files next to the asset.
 
 ## Terms
@@ -32,21 +32,21 @@ Stopping the sequence returns to the condition bits you set yourself. **Show Bas
 
 ## Preview a single clip
 
-**Animations** panel (armature of a model selected): one row per clip.
+**Animations** panel (any part of an asset with clips selected; pick the **Model** when the asset has several): a list of the clips, with a filter.
 
 - **Play** icon: plays that clip on this model alone.
-- **Load all**: loads every clip of the asset's skinned models.
-- **Bind pose**: stops and resets the model.
+- **Load All**: loads every clip of the asset's skinned models.
+- **Bind Pose**: stops and resets the model.
 
 ## Edit sequences
 
-All in the **Sequences** panel. Select the sequence in the list first.
+All in the **Sequences** panel and its **Tracks** sub-panel. Select the sequence in the list first, then the track in the track list.
 
 | To | Use |
 |---|---|
 | Add / duplicate / remove a sequence | the **+**, duplicate and **-** buttons beside the list |
-| Add a track | **Add Track** |
-| Add an element | **Animation**, **Effect**, **State** or **Sound** in the track's header |
+| Add / remove a track | the **+** and **-** buttons beside the track list |
+| Add an element | **Animation**, **Effect**, **State** or **Sound** above the picked track's elements |
 | Copy / delete an element | the duplicate and **X** buttons in its row |
 | Delete a track | **X** in the track header |
 
@@ -69,18 +69,18 @@ You do not need to know Blender animation in depth. Minimum steps:
 2. Open the **Animation** workspace tab (top of the window) or switch the timeline to **Dope Sheet**.
 3. Select the armature, enter **Pose Mode** (Ctrl+Tab).
 4. At frame 1: select a bone, move/rotate it, press **I** (insert keyframe). Move to another frame, change the pose, press **I** again. Repeat until the motion is done. Bone names and hierarchy must stay unchanged.
-5. Back in **Object Mode**, in the **Anno Preview** sidebar, **Animations** panel: click **Add as Anno animation**. The armature's active Action becomes a new clip, `anim/<model>_<action>.rdm`, and appears in the clip list.
+5. Back in **Object Mode**, in the **Anno Animation** sidebar tab, **Animations** panel: click **Add as Anno Animation**. The armature's active Action becomes a new clip, `anim/<model>_<action>.rdm`, and appears in the clip list.
 6. To use it in a sequence: add or open an **Animation** element, set `ModelID` to this model and pick the new clip with the animation button.
 
 The scene frame rate is not changed. Export samples at 15 keys per second.
 
 ## Export
 
-Export the asset as usual. For every clip added with **Add as Anno animation**, an `.rdm` is written next to the asset's other files. If one fails to write, that asset's export is blocked and the error is reported.
+Export the asset as usual. For every clip added with **Add as Anno Animation**, an `.rdm` is written next to the asset's other files. If one fails to write, that asset's export is blocked and the error is reported.
 
 ## Limits
 
-- Only clips added with **Add as Anno animation** are written. Clips that came from the game are never rewritten; to change one, create a new animation instead.
+- Only clips added with **Add as Anno Animation** are written. Clips that came from the game are never rewritten; to change one, create a new animation instead.
 - Clips move bones only. Moving a whole object does not create animation.
 - Linked sub-files cannot follow a sequence. Use **Make Real** to preview them.
 - Sampling uses a fixed 15 keys per second, not the original key times.
