@@ -50,8 +50,8 @@ class ANNO_PT_animations(bpy.types.Panel):
     bl_label = "Animations"
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
-    bl_category = "Anno Preview"
-    bl_order = 2
+    bl_category = "Anno Animation"
+    bl_order = 20
     bl_options: ClassVar[set[str]] = {"DEFAULT_CLOSED"}
 
     @classmethod

@@ -15,8 +15,13 @@ from anno117_tools.core.infra.text_escape import escape_text
 from anno117_tools.core.schema.field_spec import FieldKind
 from anno117_tools.core.schema.schema_registry import SchemaRegistry
 from anno117_tools.ui.panels import panel_helpers
-from anno117_tools.ui.panels.asset_panel import ANNO_PT_asset, ANNO_PT_asset_settings, ANNO_PT_condition_state
-from anno117_tools.ui.panels.element_panel import ANNO_PT_element, transformer_indices
+from anno117_tools.ui.panels.animation_hint_panel import ANNO_PT_animation_hint
+from anno117_tools.ui.panels.animations_panel import ANNO_PT_animations
+from anno117_tools.ui.panels.asset_panel import ANNO_PT_asset
+from anno117_tools.ui.panels.asset_setup_panel import ANNO_PT_asset_setup
+from anno117_tools.ui.panels.display_panel import ANNO_PT_display
+from anno117_tools.ui.panels.element_panel import ANNO_PT_element, kind_title, transformer_indices
+from anno117_tools.ui.panels.feedback_panel import ANNO_PT_feedback
 from anno117_tools.ui.panels.field_drawer import (
     draw_element,
     draw_field_item,
@@ -24,8 +29,15 @@ from anno117_tools.ui.panels.field_drawer import (
     draw_sub_elements,
     raw_preview_lines,
 )
+from anno117_tools.ui.panels.library_panel import ANNO_PT_library
 from anno117_tools.ui.panels.material_panel import ANNO_PT_material, define_enabled, group_fields
+from anno117_tools.ui.panels.particle_panel import ANNO_PT_particle
 from anno117_tools.ui.panels.project_panel import ANNO_PT_project
+from anno117_tools.ui.panels.sequences_panel import ANNO_PT_sequences
+from anno117_tools.ui.panels.simulation_panel import ANNO_PT_simulation
+from anno117_tools.ui.panels.state_panel import ANNO_PT_state
+from anno117_tools.ui.panels.tracks_panel import ANNO_PT_tracks
+from anno117_tools.ui.panels.validation_panel import ANNO_PT_validation
 
 
 class StubLayout:
@@ -191,11 +203,69 @@ def test_draw_sub_elements_and_raw(scene_objects: dict[str, Any], registry: Sche
     assert empty.calls == []
 
 
+# (panel, tab, parent, order): the sidebar layout of plan 18
+LAYOUT = (
+    (ANNO_PT_project, "Anno", None, 0),
+    (ANNO_PT_asset, "Anno", None, 10),
+    (ANNO_PT_asset_setup, "Anno", "ANNO_PT_asset", 0),
+    (ANNO_PT_state, "Anno", "ANNO_PT_asset", 10),
+    (ANNO_PT_validation, "Anno", "ANNO_PT_asset", 20),
+    (ANNO_PT_display, "Anno", "ANNO_PT_asset", 30),
+    (ANNO_PT_element, "Anno", None, 20),
+    (ANNO_PT_particle, "Anno", "ANNO_PT_element", 0),
+    (ANNO_PT_sequences, "Anno Animation", None, 0),
+    (ANNO_PT_tracks, "Anno Animation", "ANNO_PT_sequences", 0),
+    (ANNO_PT_feedback, "Anno Animation", None, 10),
+    (ANNO_PT_simulation, "Anno Animation", "ANNO_PT_feedback", 0),
+    (ANNO_PT_animations, "Anno Animation", None, 20),
+    (ANNO_PT_animation_hint, "Anno Animation", None, 30),
+    (ANNO_PT_library, "Anno Library", None, 0),
+)
+
+
+@pytest.mark.parametrize(("panel", "tab", "parent", "order"), LAYOUT, ids=[p[0].bl_idname for p in LAYOUT])
+def test_sidebar_layout(panel: Any, tab: str, parent: str | None, order: int) -> None:
+    assert panel.bl_idname == panel.__name__
+    assert (panel.bl_category, getattr(panel, "bl_parent_id", None), panel.bl_order) == (tab, parent, order)
+    assert hasattr(bpy.types, panel.bl_idname), "registered"
+
+
+def test_sidebar_has_three_tabs_and_no_viewport_aids_panel() -> None:
+    tabs = {
+        cls.bl_category
+        for cls in bpy.types.Panel.__subclasses__()
+        if cls.__name__.startswith("ANNO_PT_") and getattr(cls, "bl_region_type", "") == "UI"
+    }
+    assert tabs == {"Anno", "Anno Animation", "Anno Library"}
+    assert not hasattr(bpy.types, "ANNO_PT_overlays")
+    assert hasattr(bpy.types, "ANNO_PT_feedback_lanes") and not hasattr(bpy.types, "ANNO_PT_feedback_timeline")
+
+
 def test_project_panel() -> None:
-    assert ANNO_PT_project.bl_order == 0 and ANNO_PT_project.bl_category == "Anno"
     panel = _panel()
     ANNO_PT_project.draw(panel, _ctx())
     assert any("Game folder" in t for t in panel.layout.texts())
+    assert "light_preview_mode" not in [a[1] for a in panel.layout.names("prop")]  # moved to Display
+    header = _panel()
+    ANNO_PT_project.draw_header(header, _ctx())
+    assert [kw.get("icon") for name, _a, kw in header.layout.calls if name == "label"] in (["CHECKMARK"], ["ERROR"])
+
+
+def test_display_panel(scene_objects: dict[str, Any]) -> None:
+    assert ANNO_PT_display.poll(_ctx(scene_objects[kinds.MODEL])) and not ANNO_PT_display.poll(_ctx(None))
+    panel = _panel()
+    ANNO_PT_display.draw(panel, _ctx(scene_objects[kinds.MODEL]))
+    props = [a[1] for a in panel.layout.names("prop")]
+    assert {"light_preview_mode", "player_color", "night_preview"} <= set(props)
+
+
+def test_animation_hint_panel(scene_objects: dict[str, Any]) -> None:
+    panel = _panel()
+    ANNO_PT_animation_hint.draw(panel, _ctx(None))
+    assert "Select part of an asset" in panel.layout.texts()
+    panel = _panel()
+    ANNO_PT_animation_hint.draw(panel, _ctx(scene_objects[kinds.MODEL]))
+    assert panel.layout.texts() == []
 
 
 def test_asset_panel(scene_objects: dict[str, Any]) -> None:
@@ -217,17 +287,26 @@ def test_asset_panel_draws_no_config(scene_objects: dict[str, Any]) -> None:
         assert not panel.layout.names("prop") and not panel.layout.names("panel")
 
 
-def test_asset_settings_and_preview_panels(scene_objects: dict[str, Any]) -> None:
+def test_asset_setup_and_state_panels(scene_objects: dict[str, Any]) -> None:
     root = scene_objects["ASSET"]
-    assert ANNO_PT_asset_settings.bl_category == "Anno Asset"
-    assert ANNO_PT_condition_state.bl_category == "Anno Preview"
-    assert ANNO_PT_asset_settings.poll(_ctx(root)) and not ANNO_PT_condition_state.poll(_ctx(None))
+    assert ANNO_PT_asset_setup.poll(_ctx(root)) and not ANNO_PT_state.poll(_ctx(None))
     panel = _panel()
-    ANNO_PT_asset_settings.draw(panel, _ctx(root))
+    ANNO_PT_asset_setup.draw(panel, _ctx(root))
     assert "data_path" in [a[1] for a in panel.layout.names("prop")]
     panel = _panel()
-    ANNO_PT_condition_state.draw(panel, _ctx(root))
+    ANNO_PT_state.draw(panel, _ctx(root))
     assert not any("failed" in t for t in panel.layout.texts())
+    assert not panel.layout.names("panel") or "State" not in " ".join(panel.layout.texts())  # header is the panel's
+    header = _panel()
+    ANNO_PT_state.draw_header_preset(header, _ctx(root))
+    assert header.layout.texts() == ["base"]
+
+
+def test_element_header_names_the_kind(scene_objects: dict[str, Any]) -> None:
+    assert kind_title("FEEDBACK_GROUP") == "Feedback Group"
+    header = _panel()
+    ANNO_PT_element.draw_header_preset(header, _ctx(scene_objects[kinds.MODEL]))
+    assert header.layout.texts() == [kind_title(kinds.MODEL)]
 
 
 def test_draw_sub_elements_dedicated_skip(scene_objects: dict[str, Any], registry: SchemaRegistry) -> None:
@@ -235,7 +314,7 @@ def test_draw_sub_elements_dedicated_skip(scene_objects: dict[str, Any], registr
     layout = StubLayout()
     draw_sub_elements(layout, model.anno.element, registry, dedicated=frozenset({"ORIENTATION_TRANSFORM"}))
     assert "Transformer: ORIENTATION_TRANSFORM" not in layout.texts()
-    assert "1 orientation_transform → Anno Preview tab" in layout.texts()
+    assert "1 orientation_transform → Anno Animation tab" in layout.texts()
 
 
 def test_select_asset_root_operator(scene_objects: dict[str, Any]) -> None:
@@ -285,3 +364,14 @@ def test_material_panel_and_helpers() -> None:
         assert not any("failed" in t for t in panel.layout.texts())
     finally:
         bpy.data.materials.remove(mat)
+
+
+def test_overlay_popover_section(scene_objects: dict[str, Any]) -> None:
+    from anno117_tools.ui.overlays.overlay_settings import TOGGLE_NAMES
+    from anno117_tools.ui.panels.overlay_popover import draw_overlay_section
+
+    panel = _panel()
+    draw_overlay_section(panel, _ctx(scene_objects[kinds.MODEL]))
+    props = [a[1] for a in panel.layout.names("prop")]
+    assert "Anno" in panel.layout.texts()
+    assert props == [*TOGGLE_NAMES, "show"]

@@ -1,4 +1,4 @@
-"""ANNO_PT_sequences: the asset's cfg sequences, a track list and the picked track's elements with their editors."""
+"""ANNO_PT_sequences: playback, the asset's cfg sequences and the picked sequence's fields; tracks are a sub-panel."""
 
 from __future__ import annotations
 
@@ -8,10 +8,12 @@ from typing import Any
 import bpy
 
 from ...bridge import kinds
-from ...bridge.animation.sequence_rows import clip_name, model_clips
+from ...bridge.animation.preview_driver import plan_of
+from ...bridge.animation.sequence_rows import clip_name, model_clips, sequence_by_uid
 from ...bridge.error_log import report_error
 from ...bridge.feedback.feedback_nodes import child_nodes, node_int, sequence_label, sub_nodes
 from ...bridge.feedback.sub_node import SubNode
+from ...bridge.mapping.condition_state import unsigned
 from ...bridge.properties.field_access import find_field
 from ...core.sequences.track_element import ANIMATION, SOUND, TYPE_NAMES
 from ..lists.track_list import sequence_tracks
@@ -186,8 +188,41 @@ def _draw_track(box: Any, nodes: list[SubNode], track: SubNode, number: int, reg
         )
 
 
+def playing_text(root: Any, conditions: Any) -> str:
+    """``"Playing sets: Work"``: the condition bits the previewed sequence switches on; empty when it sets none."""
+    sequence = sequence_by_uid(root, str(root.anno.asset.active_sequence_uid))
+    if sequence is None:
+        return ""
+    names = [name for _bit, name in conditions.bits(unsigned(sequence.state_mask()))]
+    return f"Playing sets: {', '.join(names)}" if names else ""
+
+
+def draw_playback(layout: Any, root: Any, context: Any) -> None:
+    """Play / Pause, Stop and All assets for the previewed sequence, its length and the bits it sets."""
+    sequence = sequence_by_uid(root, str(root.anno.asset.active_sequence_uid))
+    if sequence is None:
+        layout.label(text="Press Play on a sequence to preview it", icon="INFO")
+        return
+    row = layout.row(align=True)
+    screen = getattr(context, "screen", None)
+    playing = screen is not None and screen.is_animation_playing
+    draw_operator(
+        row, "screen.animation_play", text="Pause" if playing else "Play", icon="PAUSE" if playing else "PLAY"
+    )
+    draw_operator(row, "anno.show_sequence", text="Stop", icon="SNAP_FACE", uid="")
+    draw_operator(row, "anno.sequence_on_all_assets", text="All assets", icon="WORLD", sequence_id=sequence.sequence_id)
+    plan = plan_of(root)
+    if plan is not None:
+        loop = "loops" if plan.looped else "once"
+        clips = len(plan.clips)
+        layout.label(text=f"{plan.cycle:.1f} s, {loop}, {clips} clip{'s' if clips != 1 else ''}", icon="TIME")
+    text = playing_text(root, panel_services(context).conditions)
+    if text:
+        layout.label(text=text, icon="MODIFIER")
+
+
 def draw_sequences(layout: Any, root: Any, context: Any) -> None:
-    """Draw the sequence list of the asset root with its edit buttons, then the picked sequence's tracks."""
+    """Draw the sequence list of the asset root with its edit buttons, then the picked sequence's fields."""
     nodes = sub_nodes(root.anno.element.sub_elements)
     sequence_nodes = [n for n in nodes if n.spec == "SEQUENCE" and n.parent == -1]
     sequence = selected_sequence(root, sequence_nodes)
@@ -217,10 +252,23 @@ def draw_sequences(layout: Any, root: Any, context: Any) -> None:
             registry=registry,
             sub_index=sequence.index,
         )
-        draw_tracks(layout, root, nodes, sequence, context)
     except Exception:
         log.exception("sequence %s failed to draw", sequence.data.uid)
         layout.label(text="Sequence cannot be drawn", icon="ERROR")
+
+
+def draw_picked_tracks(layout: Any, root: Any, context: Any) -> None:
+    """The tracks of the sequence picked in the Sequences list (the Tracks sub-panel)."""
+    nodes = sub_nodes(root.anno.element.sub_elements)
+    sequence = selected_sequence(root, [n for n in nodes if n.spec == "SEQUENCE" and n.parent == -1])
+    if sequence is None:
+        layout.label(text="No sequences", icon="INFO")
+        return
+    try:
+        draw_tracks(layout, root, nodes, sequence, context)
+    except Exception:
+        log.exception("tracks of sequence %s failed to draw", sequence.data.uid)
+        layout.label(text="Tracks cannot be drawn", icon="ERROR")
 
 
 def draw_tracks(layout: Any, root: Any, nodes: list[SubNode], sequence: SubNode, context: Any) -> None:
@@ -249,7 +297,7 @@ class ANNO_PT_sequences(bpy.types.Panel):
     bl_label = "Sequences"
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
-    bl_category = "Anno Preview"
+    bl_category = "Anno Animation"
     bl_order = 0
 
     @classmethod
@@ -263,12 +311,13 @@ class ANNO_PT_sequences(bpy.types.Panel):
             return False
 
     def draw(self, context: Any) -> None:
-        """Draw the sequences of the asset."""
+        """Draw playback, then the sequences of the asset."""
         layout = self.layout
         try:
-            draw_catalogs(layout, context, "sequences", "audio")
+            draw_catalogs(layout, context, "sequences", "audio", "conditions")
             root = find_asset_root(context.active_object)
             if root is not None:
+                draw_playback(layout, root, context)
                 draw_sequences(layout, root, context)
         except Exception:
             report_error("sequences panel failed to draw", once=True, logger=log)

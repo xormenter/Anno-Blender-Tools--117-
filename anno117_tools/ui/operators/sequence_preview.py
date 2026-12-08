@@ -69,8 +69,8 @@ def _sequence_items(_self: Any, context: Any) -> list[tuple[str, str, str]]:
     """Search items of the active asset's sequences; kept in the session state (Blender needs the strings)."""
     items = [("", "None (static)", "No sequence")]
     try:
-        from ..panels.asset_panel import sequence_choice_label
         from ..panels.catalog_access import catalogs
+        from ..panels.state_panel import sequence_choice_label
 
         root = _root(context)
         if root is not None:

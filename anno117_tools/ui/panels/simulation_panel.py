@@ -1,20 +1,20 @@
-"""ANNO_PT_feedback_preview: feedback simulation controls of the Anno Preview tab (16 §4.2, §4.3)."""
+"""ANNO_PT_simulation: the feedback simulation controls, a sub-panel of Feedback (16 §4.2, §4.3)."""
 
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, ClassVar
 
 import bpy
 
-from ...bridge import kinds
 from ...bridge.error_log import report_error
+from ...bridge.feedback.feedback_nodes import find_feedback_group
 from ...bridge.feedback.feedback_services import cached_result
 from .panel_helpers import draw_operator, find_asset_root
 
 log = logging.getLogger(__name__)
 
-REGISTER_PRIORITY = 50
+REGISTER_PRIORITY = 51  # after its parent ANNO_PT_feedback
 
 
 def window_text(result: Any) -> str:
@@ -26,7 +26,7 @@ def window_text(result: Any) -> str:
     return text if config < 0 else f"{text} (longest round: config {config} · actor {actor})"
 
 
-def draw_feedback_preview(layout: Any, root: Any) -> None:
+def draw_simulation(layout: Any, root: Any) -> None:
     """Draw the preview controls of the asset root."""
     props = root.anno_feedback_preview
     layout.prop(props, "show", toggle=True, icon="PLAY")
@@ -58,22 +58,23 @@ def draw_feedback_preview(layout: Any, root: Any) -> None:
     draw_operator(layout, "anno.feedback_preview_clear", text="Clear Feedback Preview", icon="TRASH")
 
 
-class ANNO_PT_feedback_preview(bpy.types.Panel):
-    bl_idname = "ANNO_PT_feedback_preview"
-    bl_label = "Feedback Preview"
+class ANNO_PT_simulation(bpy.types.Panel):
+    bl_idname = "ANNO_PT_simulation"
+    bl_label = "Simulation"
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
-    bl_category = "Anno Preview"
-    bl_order = 1
+    bl_category = "Anno Animation"
+    bl_parent_id = "ANNO_PT_feedback"
+    bl_order = 0
+    bl_options: ClassVar[set[str]] = {"DEFAULT_CLOSED"}
 
     @classmethod
     def poll(cls, context: Any) -> bool:
-        """Visible when the active object belongs to an asset."""
+        """The parent's rule: the active object belongs to an asset with a Feedback group."""
         try:
-            obj = getattr(context, "active_object", None)
-            return obj is not None and str(obj.anno.kind) != kinds.NONE and find_asset_root(obj) is not None
+            return find_feedback_group(getattr(context, "active_object", None)) is not None
         except Exception:
-            log.exception("feedback preview panel poll failed")
+            log.exception("simulation panel poll failed")
             return False
 
     def draw(self, context: Any) -> None:
@@ -81,10 +82,10 @@ class ANNO_PT_feedback_preview(bpy.types.Panel):
         try:
             root = find_asset_root(context.active_object)
             if root is not None:
-                draw_feedback_preview(self.layout, root)
+                draw_simulation(self.layout, root)
         except Exception:
-            report_error("feedback preview panel failed to draw", once=True, logger=log)
-            self.layout.label(text="Feedback preview failed, see the log", icon="ERROR")
+            report_error("simulation panel failed to draw", once=True, logger=log)
+            self.layout.label(text="Simulation panel failed, see the log", icon="ERROR")
 
 
-BPY_CLASSES = (ANNO_PT_feedback_preview,)
+BPY_CLASSES = (ANNO_PT_simulation,)

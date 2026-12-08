@@ -1,10 +1,10 @@
-"""ANNO_PT_project: setup checklist (09 section 1.1)."""
+"""ANNO_PT_project: setup checklist (09 section 1.1); ✓ / ⚠ in the header."""
 
 from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import bpy
 
@@ -64,9 +64,18 @@ class ANNO_PT_project(bpy.types.Panel):
     bl_region_type = "UI"
     bl_category = "Anno"
     bl_order = 0
+    bl_options: ClassVar[set[str]] = {"DEFAULT_CLOSED"}
+
+    def draw_header(self, context: Any) -> None:
+        """✓ when every folder is set up, ⚠ when one is missing or there are errors."""
+        try:
+            ok = all(row_ok for _label, row_ok, _detail in checklist(context)) and not get_session().errors
+            self.layout.label(text="", icon="CHECKMARK" if ok else "ERROR")
+        except Exception:
+            report_error("project panel header failed to draw", once=True, logger=log)
 
     def draw(self, context: Any) -> None:
-        """Checklist, Set up button and the mod folder field."""
+        """Checklist, Set up button, errors and the mod folder field."""
         layout = self.layout
         try:
             for label, ok, detail in checklist(context):
@@ -78,13 +87,6 @@ class ANNO_PT_project(bpy.types.Panel):
             draw_errors(layout)
             draw_timings(layout)
             layout.prop(context.scene.anno_project, "mod_root", text="Mod folder")
-            row = layout.row(align=True)
-            row.prop(context.scene.anno_project, "light_preview_mode", text="Lights")
-            if context.scene.anno_project.light_preview_mode == "TIME":
-                row.prop(context.scene.anno_project, "light_preview_t", text="t", slider=True)
-            row = layout.row(align=True)
-            row.prop(context.scene.anno_project, "player_color", text="Player")
-            row.prop(context.scene.anno_project, "night_preview", text="Night", toggle=True)
         except Exception:
             report_error("project panel failed to draw", once=True, logger=log)
             layout.label(text="Project panel failed, see the log", icon="ERROR")

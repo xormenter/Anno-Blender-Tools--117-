@@ -212,7 +212,7 @@ def draw_sub_elements(
 
     draw_level(layout, -1, 0)
     for spec, count in skipped.items():
-        layout.label(text=f"{count} {spec.lower()}{'s' if count != 1 else ''} → Anno Preview tab", icon="INFO")
+        layout.label(text=f"{count} {spec.lower()}{'s' if count != 1 else ''} → Anno Animation tab", icon="INFO")
 
 
 def draw_raw(layout: UILayout, data: AnnoElementData) -> None:

@@ -194,7 +194,8 @@ def test_state_box_and_animations_panel_draw(cheese: bpy.types.Object) -> None:
     from anno117_tools.core.game_data.condition_catalog import ConditionCatalog
     from anno117_tools.ui.lists.clip_list import ANNO_UL_clips
     from anno117_tools.ui.panels.animations_panel import ANNO_PT_animations
-    from anno117_tools.ui.panels.asset_panel import draw_condition_state
+    from anno117_tools.ui.panels.sequences_panel import draw_playback
+    from anno117_tools.ui.panels.state_panel import draw_condition_state
 
     first = asset_sequences(cheese)[0]
     start_sequence(cheese, first.uid, ProjectService(bpy.context).file_system())
@@ -202,7 +203,12 @@ def test_state_box_and_animations_panel_draw(cheese: bpy.types.Object) -> None:
     draw_condition_state(layout, cheese, ConditionCatalog.fallback(), None, bpy.context)
     texts = layout.texts()
     assert "None (static)" in texts and any("Common01" in t for t in texts)
+    assert "Stop" not in texts  # playback lives at the top of Sequences
+    layout = Stub()
+    draw_playback(layout, cheese, bpy.context)
+    texts = layout.texts()
     assert "Stop" in texts and any(t.endswith("2 clips") for t in texts)
+    assert any(t.startswith("Playing sets: ") and "Common01" in t for t in texts)
     arm = _armatures(cheese)[0]
     assert ANNO_PT_animations.poll(SimpleNamespace(active_object=arm))
     assert ANNO_PT_animations.poll(SimpleNamespace(active_object=cheese))  # any part of an asset with clips

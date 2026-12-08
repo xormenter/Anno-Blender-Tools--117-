@@ -1,9 +1,9 @@
-"""ANNO_PT_validation: the issue list of the last validation or export."""
+"""ANNO_PT_validation: the issue list of the last validation or export; a sub-panel of Asset."""
 
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, ClassVar
 
 import bpy
 
@@ -12,7 +12,7 @@ from .panel_helpers import active_element_object, draw_operator, find_asset_root
 
 log = logging.getLogger(__name__)
 
-REGISTER_PRIORITY = 50
+REGISTER_PRIORITY = 51  # after its parent ANNO_PT_asset
 
 
 def issue_counts(issues: Any) -> tuple[int, int, int]:
@@ -40,15 +40,25 @@ class ANNO_PT_validation(bpy.types.Panel):
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
     bl_category = "Anno"
-    bl_order = 5
+    bl_parent_id = "ANNO_PT_asset"
+    bl_order = 20
+    bl_options: ClassVar[set[str]] = {"DEFAULT_CLOSED"}
 
     @classmethod
     def poll(cls, context: Any) -> bool:
-        """Shown when the scene has issues or the active object belongs to an asset."""
-        project = getattr(context.scene, "anno_project", None)
-        if project is not None and len(project.issues) > 0:
-            return True
+        """Shown when the active object belongs to an asset (the parent Asset panel's rule)."""
         return find_asset_root(active_element_object(context)) is not None
+
+    def draw_header_preset(self, context: Any) -> None:
+        """The issue count, right-aligned in the header."""
+        try:
+            project = getattr(context.scene, "anno_project", None)
+            if project is not None:
+                errors, warnings, _infos = issue_counts(project.issues)
+                icon = "ERROR" if errors else ("INFO" if warnings else "CHECKMARK")
+                self.layout.label(text=str(errors + warnings) if errors + warnings else "", icon=icon)
+        except Exception:
+            report_error("validation panel header failed to draw", once=True, logger=log)
 
     def draw(self, context: Any) -> None:
         """Validate button, summary and the issue list."""

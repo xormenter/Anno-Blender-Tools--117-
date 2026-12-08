@@ -1,4 +1,4 @@
-"""Timeline header popover "Feedback": lanes on / off and the config filter (16 §4.3)."""
+"""Timeline header popover "Feedback Lanes": lanes on / off and the config filter (16 §4.3)."""
 
 from __future__ import annotations
 
@@ -15,9 +15,9 @@ log = logging.getLogger(__name__)
 REGISTER_PRIORITY = 51
 
 
-class ANNO_PT_feedback_timeline(bpy.types.Panel):
-    bl_idname = "ANNO_PT_feedback_timeline"
-    bl_label = "Feedback"
+class ANNO_PT_feedback_lanes(bpy.types.Panel):
+    bl_idname = "ANNO_PT_feedback_lanes"
+    bl_label = "Feedback Lanes"
     bl_space_type = "DOPESHEET_EDITOR"
     bl_region_type = "HEADER"
 
@@ -33,15 +33,15 @@ class ANNO_PT_feedback_timeline(bpy.types.Panel):
             layout.prop(props, "show_lanes", text="Show lanes")
             layout.prop(props, "lanes_config_filter", text="Config (-1 = all)")
         except Exception:
-            report_error("feedback timeline popover failed to draw", once=True, logger=log)
-            layout.label(text="Feedback popover failed, see the log", icon="ERROR")
+            report_error("feedback lanes popover failed to draw", once=True, logger=log)
+            layout.label(text="Feedback Lanes popover failed, see the log", icon="ERROR")
 
 
 def _draw_header(self: Any, _context: Any) -> None:
     try:
-        self.layout.popover("ANNO_PT_feedback_timeline", text="Feedback")
+        self.layout.popover("ANNO_PT_feedback_lanes", text="Feedback Lanes")
     except Exception:
-        report_error("feedback timeline header failed to draw", once=True, logger=log)
+        report_error("feedback lanes header failed to draw", once=True, logger=log)
 
 
 def register_extra() -> None:
@@ -54,4 +54,4 @@ def unregister_extra() -> None:
     bpy.types.DOPESHEET_HT_header.remove(_draw_header)
 
 
-BPY_CLASSES = (ANNO_PT_feedback_timeline,)
+BPY_CLASSES = (ANNO_PT_feedback_lanes,)

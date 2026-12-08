@@ -12,11 +12,11 @@ from ...bridge.error_log import report_error
 from ...bridge.feedback.dummy_usages import dummy_usages
 from ...bridge.feedback.feedback_nodes import find_feedback_group, sub_nodes
 from ...bridge.mapping.condition_state import VISIBILITY, active_of, conditions_of, winners
-from .asset_panel import draw_visible_in
 from .catalog_access import catalogs
 from .catalog_widgets import draw_catalogs
 from .field_drawer import draw_element, draw_sub_elements
 from .panel_helpers import active_element_object, draw_condition_match, draw_operator, panel_services
+from .state_panel import draw_visible_in
 
 log = logging.getLogger(__name__)
 
@@ -85,18 +85,32 @@ def draw_dummy_usages(layout: Any, obj: Any) -> None:
         )
 
 
+def kind_title(kind: str) -> str:
+    """``"FEEDBACK_GROUP"`` -> ``"Feedback Group"``."""
+    return kind.replace("_", " ").title()
+
+
 class ANNO_PT_element(bpy.types.Panel):
     bl_idname = "ANNO_PT_element"
     bl_label = "Element"
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
     bl_category = "Anno"
-    bl_order = 2
+    bl_order = 20
 
     @classmethod
     def poll(cls, context: Any) -> bool:
         """Shown for an active object with an Anno kind."""
         return active_element_object(context) is not None
+
+    def draw_header_preset(self, context: Any) -> None:
+        """The element's kind, right-aligned in the header ("Element      Dummy")."""
+        try:
+            obj = active_element_object(context)
+            if obj is not None:
+                self.layout.label(text=kind_title(str(obj.anno.kind)))
+        except Exception:
+            report_error("element panel header failed to draw", once=True, logger=log)
 
     def draw(self, context: Any) -> None:
         """Fields (minus the mapper's native fields), transformers, LODs, FILE data path, sub-elements."""

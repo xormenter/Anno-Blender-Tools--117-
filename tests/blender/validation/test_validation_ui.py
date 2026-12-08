@@ -59,7 +59,20 @@ def test_panel_poll(root: bpy.types.Object) -> None:
     other = SimpleNamespace(scene=bpy.context.scene, active_object=None)
     assert not ANNO_PT_validation.poll(other)
     ProjectService(bpy.context).store_issues([Issue(Severity.INFO, "x", "hello")])
-    assert ANNO_PT_validation.poll(other)
+    assert not ANNO_PT_validation.poll(other)  # a sub-panel of Asset: shown with the asset only
+
+
+def test_panel_header_counts_issues(root: bpy.types.Object) -> None:
+    ProjectService(bpy.context).store_issues(
+        [Issue(Severity.ERROR, "x", "bad"), Issue(Severity.WARNING, "y", "meh"), Issue(Severity.INFO, "z", "fyi")]
+    )
+    layout = StubLayout()
+    ANNO_PT_validation.draw_header_preset(SimpleNamespace(layout=layout), bpy.context)  # type: ignore[arg-type]
+    assert [(kw["text"], kw["icon"]) for name, _a, kw in layout.calls if name == "label"] == [("2", "ERROR")]
+    ProjectService(bpy.context).store_issues([])
+    layout = StubLayout()
+    ANNO_PT_validation.draw_header_preset(SimpleNamespace(layout=layout), bpy.context)  # type: ignore[arg-type]
+    assert [kw["icon"] for name, _a, kw in layout.calls if name == "label"] == ["CHECKMARK"]
 
 
 def test_panel_draw_lists_issues(root: bpy.types.Object) -> None:

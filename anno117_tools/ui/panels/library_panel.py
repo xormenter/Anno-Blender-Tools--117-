@@ -87,7 +87,7 @@ class ANNO_PT_library(bpy.types.Panel):
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
     bl_category = "Anno Library"
-    bl_order = 40
+    bl_order = 0
 
     def draw(self, context: Any) -> None:
         """Search field, folder breadcrumbs, result list, selected entry and the build actions."""

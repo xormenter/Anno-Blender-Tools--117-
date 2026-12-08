@@ -14,7 +14,7 @@ from anno117_tools.bridge.feedback.feedback_nodes import sub_nodes
 from anno117_tools.core.feedback.actor_timeline import ActorTimeline
 from anno117_tools.core.feedback.segment import Segment
 from anno117_tools.core.feedback.sim_result import SimResult
-from anno117_tools.ui.panels.feedback_preview_panel import window_text
+from anno117_tools.ui.panels.simulation_panel import window_text
 
 from .test_feedback_panels import feedback_object
 

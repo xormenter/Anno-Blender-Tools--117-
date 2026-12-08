@@ -24,6 +24,7 @@ from anno117_tools.ui.panels.catalog_access import catalogs
 from anno117_tools.ui.panels.feedback_panel import ANNO_PT_feedback, draw_feedback
 from anno117_tools.ui.panels.sequences_panel import (
     ANNO_PT_sequences,
+    draw_picked_tracks,
     draw_sequences,
     element_summary,
     sequence_summary,
@@ -154,6 +155,9 @@ def test_sequences_panel() -> None:
     assert element_summary(nodes[2]) == "State  0-900  -> wheel"
     layout = Stub()
     draw_sequences(layout, root, bpy.context)
+    assert "Track 3" not in layout.texts()  # tracks are the Tracks sub-panel's
+    layout = Stub()
+    draw_picked_tracks(layout, root, bpy.context)
     assert "Track 3" in layout.texts()
     assert "State  0-900  -> wheel" in layout.texts()
     assert ANNO_PT_sequences.poll(SimpleNamespace(active_object=root))
@@ -181,7 +185,7 @@ def test_track_list_draws_only_the_picked_track() -> None:
     assert track_summary(nodes, nodes[1], 0, ["wheel3"]) == "Track 3 · Animation · 0-2400 ms → wheel3"
     assert element_summary(nodes[4]).endswith("-> smoke3")
     layout = Stub()
-    draw_sequences(layout, root, bpy.context)
+    draw_picked_tracks(layout, root, bpy.context)
     texts = layout.texts()
     assert "Track 3" in texts and "Track 4" not in texts  # only the picked (first) track's elements
     assert any(kw.get("rows") == 4 for name, kw in layout.calls if name == "template_list")
@@ -189,7 +193,7 @@ def test_track_list_draws_only_the_picked_track() -> None:
     root.anno.asset.active_track_index = 3  # picking the row selects what the track points to
     assert bpy.context.view_layer.objects.active is smoke and smoke.select_get() and not wheel.select_get()
     layout = Stub()
-    draw_sequences(layout, root, bpy.context)
+    draw_picked_tracks(layout, root, bpy.context)
     assert "Track 4" in layout.texts() and "Track 3" not in layout.texts()
     assert [o.name for o in track_targets(root.anno.element.sub_elements, 1)] == ["wheel3"]
     for obj in (root, wheel, smoke):

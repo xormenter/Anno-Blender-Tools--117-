@@ -1,4 +1,4 @@
-"""ANNO_PT_particle: the editable values of the active particle effect's .rdp; each change shows at once."""
+"""ANNO_PT_particle: the editable values of the active particle effect's .rdp, a sub-panel of Element (18)."""
 
 from __future__ import annotations
 
@@ -8,16 +8,17 @@ import bpy
 
 from ...bridge.particles.particle_editing import is_modified
 
-REGISTER_PRIORITY = 50
+REGISTER_PRIORITY = 51  # after its parent ANNO_PT_element
 
 
 class ANNO_PT_particle(bpy.types.Panel):
     bl_idname = "ANNO_PT_particle"
-    bl_label = "Particle Effect"
+    bl_label = "Particle"
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
     bl_category = "Anno"
-    bl_order = 3
+    bl_parent_id = "ANNO_PT_element"
+    bl_order = 0
 
     @classmethod
     def poll(cls, context: bpy.types.Context) -> bool:
