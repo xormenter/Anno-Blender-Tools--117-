@@ -64,3 +64,30 @@ def test_texture_export_repoints_the_image(env: Env, monkeypatch: pytest.MonkeyP
     ManualExportService(bpy.context).export_texture(image, "data/mymod/wall_0.dds")
     assert image.anno.data_path == "data/mymod/wall.psd"
     assert (env.mod / "data" / "mymod" / "wall_0.dds").read_bytes() == b"dds"
+
+
+def test_modgraphics_path_needs_no_override(env: Env) -> None:
+    _, model = _import_edited(env)
+    path = "data/modgraphics/tri.rdm"
+    existing = env.game.joinpath(*path.split("/"))
+    existing.parent.mkdir(parents=True)
+    existing.write_bytes(b"old")
+    ManualExportService(bpy.context).export_mesh(model, path)
+    assert env.mod.joinpath(*path.split("/")).is_file()
+    assert existing.read_bytes() == b"old"
+
+
+def test_only_the_shown_lod_is_written(env: Env) -> None:
+    lower = env.game.joinpath(*["data", "base", "test", "m_lod1.rdm"])
+    lower.write_bytes(env.game.joinpath(*RDM.text.split("/")).read_bytes())
+    _, model = _import_edited(env)
+    lods = model.anno.model.lods
+    lods[0].data_path = "data/base/test/m_lod0.rdm"
+    item = lods.add()
+    item.lod, item.data_path = 1, "data/base/test/m_lod1.rdm"
+    service = ManualExportService(bpy.context)
+    service.export_mesh(model, "data/mymod/new_lod0.rdm")
+    assert [p.name for p in (env.mod / "data" / "mymod").iterdir()] == ["new_lod0.rdm"]
+    assert service.lod_gaps(model) == []  # a missing level is fine
+    service.export_mesh(model, "data/base/test/m_lod0.rdm", override_game=True)
+    assert service.lod_gaps(model) == ["LOD 1 is still the game's mesh"]

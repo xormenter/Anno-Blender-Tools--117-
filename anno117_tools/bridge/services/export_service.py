@@ -20,11 +20,13 @@ from ...core.validation.issue import Issue, Severity
 from ...core.validation.validation_target import ValidationTarget
 from ...core.validation.validator import Validator
 from ...core.vfs.path_resolver import is_inside
+from .. import kinds
 from ..error_log import report_error
 from ..jobs.job import CancelToken, Job, JobGenerator, PhaseTimings, Progress
 from ..jobs.job_runner import run_blocking
 from ..mapping.asset_mapper import AssetMapper
 from ..mapping.extract_context import ExtractContext, MeshExport
+from ..mapping.lod_files import lod_gaps
 from ..mesh.mesh_hash import mesh_content_hash
 from ..textures.texture_export import image_hash
 from ..validation.bridge_rules import run_bridge_rules
@@ -114,6 +116,7 @@ class ExportService:
         asset = bounds_step.compute_bounds(asset, ctx, str(root.anno.asset.source_hash))
 
         self._report_unwritten(asset, ctx)
+        self._report_lod_gaps(root, ctx, target_root)
 
         yield Progress("validate", 0.4)
         timings.mark("validate")
@@ -185,6 +188,14 @@ class ExportService:
                     f"{clip.data_path.text} is a game file and is not overwritten; give the animation a new FileName",
                     path=clip.data_path.text,
                 )
+
+    def _report_lod_gaps(self, root: Object, ctx: ExtractContext, target_root: Path) -> None:
+        """Warn when a lower LOD of the game stays in place under the LOD 0 the mod brings."""
+        for obj in root.children_recursive:
+            if str(obj.anno.kind) not in (kinds.MODEL, kinds.CLOTH):
+                continue
+            for gap in lod_gaps(obj, target_root, self.project.game_dir):
+                ctx.add_issue(Severity.WARNING, "export.lod_gap", f"{obj.name}: {gap}", uid=ctx.uid_of(obj))
 
     def _blocked(self, ctx: ExtractContext, exc: Exception, message: str) -> ExportBlockedError:
         """Log, store an ERROR issue and build the blocking error for an extract or encode failure."""

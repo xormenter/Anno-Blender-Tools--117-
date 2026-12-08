@@ -20,10 +20,10 @@ _MODEL_KINDS = (kinds.MODEL, kinds.CLOTH)
 class ANNO_OT_export_mesh(bpy.types.Operator):
     bl_idname = "anno.export_mesh"
     bl_label = "Export Mesh..."
-    bl_description = "Write the rdm files of the active model to a chosen path in the mod folder"
+    bl_description = "Write the shown LOD mesh of the active model to a chosen path (other LODs are not written)"
     bl_options = {"REGISTER", "UNDO"}  # noqa: RUF012
 
-    data_path: StringProperty(name="Data Path (LOD 0)", options={"SKIP_SAVE"})
+    data_path: StringProperty(name="Data Path (shown LOD)", options={"SKIP_SAVE"})
     override_game: BoolProperty(name="Override Game File", default=False, options={"SKIP_SAVE"})
 
     @classmethod
@@ -44,9 +44,9 @@ class ANNO_OT_export_mesh(bpy.types.Operator):
 
     def execute(self, context: bpy.types.Context) -> set[str]:
         try:
-            written = ManualExportService(context).export_mesh(
-                context.active_object, self.data_path, override_game=self.override_game
-            )
+            service = ManualExportService(context)
+            written = service.export_mesh(context.active_object, self.data_path, override_game=self.override_game)
+            gaps = service.lod_gaps(context.active_object)
         except AnnoError as exc:
             self.report({"ERROR"}, str(exc))
             return {"CANCELLED"}
@@ -54,7 +54,11 @@ class ANNO_OT_export_mesh(bpy.types.Operator):
             report_error("mesh export failed", logger=log)
             self.report({"ERROR"}, "Mesh export failed (see log)")
             return {"CANCELLED"}
-        self.report({"INFO"}, f"Wrote {len(written)} mesh file(s); export the asset to update the cfg")
+        text = f"Wrote {written[0].name}; export the asset to update the cfg"
+        if gaps:
+            self.report({"WARNING"}, f"{text}. {', '.join(gaps)}")
+        else:
+            self.report({"INFO"}, text)
         return {"FINISHED"}
 
 
