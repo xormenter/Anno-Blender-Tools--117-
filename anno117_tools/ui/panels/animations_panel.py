@@ -28,7 +28,7 @@ def skinned_models(root: Any) -> list[Any]:
 def animation_model(context: Any) -> Any:
     """The model whose clips are listed: the active armature, else the one picked in the panel, else the first.
 
-    An active armature without clips but with an Action still counts, for "Add as Anno animation".
+    An active armature without clips but with an Action still counts, for "Add as Anno Animation".
     """
     obj = getattr(context, "active_object", None)
     root = find_asset_root(obj)
@@ -64,7 +64,7 @@ class ANNO_PT_animations(bpy.types.Panel):
             return False
 
     def draw(self, context: Any) -> None:
-        """Model picker (several skinned models), the clip list, then Load all / Bind pose."""
+        """Model picker (several skinned models), the clip list, then Load All / Bind Pose."""
         layout = self.layout
         try:
             model = animation_model(context)
@@ -85,13 +85,13 @@ class ANNO_PT_animations(bpy.types.Panel):
                     maxrows=LIST_ROWS,
                 )
             if model.animation_data is not None and model.animation_data.action is not None:
-                draw_operator(layout, "anno.add_anno_animation", text="Add as Anno animation", icon="ACTION")
+                draw_operator(layout, "anno.add_anno_animation", text="Add as Anno Animation", icon="ACTION")
             row = layout.row(align=True)
             draw_operator(
-                row, "anno.load_animations", text="Load all", icon="IMPORT", object_name=model.name, whole_asset=True
+                row, "anno.load_animations", text="Load All", icon="IMPORT", object_name=model.name, whole_asset=True
             )
             if has_preview(model):
-                draw_operator(row, "anno.stop_clip", text="Bind pose", icon="ARMATURE_DATA", object_name=model.name)
+                draw_operator(row, "anno.stop_clip", text="Bind Pose", icon="ARMATURE_DATA", object_name=model.name)
         except Exception:
             report_error("animations panel failed to draw", once=True, logger=log)
             layout.label(text="Animations panel failed, see the log", icon="ERROR")

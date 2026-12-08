@@ -195,6 +195,7 @@ def test_track_list_draws_only_the_picked_track() -> None:
     layout = Stub()
     draw_picked_tracks(layout, root, bpy.context)
     assert "Track 4" in layout.texts() and "Track 3" not in layout.texts()
+    assert any(kw.get("icon") == "PARTICLES" for name, kw in layout.calls if name == "operator")  # jump to effect
     assert [o.name for o in track_targets(root.anno.element.sub_elements, 1)] == ["wheel3"]
     for obj in (root, wheel, smoke):
         bpy.data.objects.remove(obj)

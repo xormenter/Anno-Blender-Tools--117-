@@ -38,7 +38,7 @@ class ANNO_PT_asset_setup(bpy.types.Panel):
             return
         try:
             asset = root.anno.asset
-            layout.prop(asset, "data_path", text="Data path")
+            layout.prop(asset, "data_path", text="Data Path")
             layout.prop(asset, "float_style")
             row = layout.row(align=True)
             row.prop(asset, "export_cfg", toggle=True, text="CFG")
@@ -46,7 +46,7 @@ class ANNO_PT_asset_setup(bpy.types.Panel):
             row.prop(asset, "export_fc", toggle=True, text="FC")
             draw_operator(layout, "anno.export_asset_as", text="Export As", icon="FILE_FOLDER")
             draw_operator(
-                layout, "anno.make_all_real", text="Make all instances real", icon="OUTLINER_OB_GROUP_INSTANCE"
+                layout, "anno.make_all_real", text="Make All Instances Real", icon="OUTLINER_OB_GROUP_INSTANCE"
             )
         except Exception:
             report_error("asset setup panel failed to draw", once=True, logger=log)

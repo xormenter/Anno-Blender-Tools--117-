@@ -54,8 +54,8 @@ def draw_simulation(layout: Any, root: Any) -> None:
     row.prop(props, "show_props")
     row.prop(props, "sequence_fallback", text="Fallback")
     col.prop(props, "roll_create_chance")
-    col.prop(props, "show_lanes", text="Show lanes in timeline")
-    draw_operator(layout, "anno.feedback_preview_clear", text="Clear Feedback Preview", icon="TRASH")
+    col.prop(props, "show_lanes", text="Show Lanes in Timeline")
+    draw_operator(layout, "anno.feedback_preview_clear", text="Clear Simulation", icon="TRASH")
 
 
 class ANNO_PT_simulation(bpy.types.Panel):

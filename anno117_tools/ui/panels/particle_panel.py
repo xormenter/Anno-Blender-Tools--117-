@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 import bpy
 
+from ...bridge.error_log import report_error
 from ...bridge.particles.particle_editing import is_modified
+from .panel_helpers import draw_operator
+
+log = logging.getLogger(__name__)
 
 REGISTER_PRIORITY = 51  # after its parent ANNO_PT_element
 
@@ -22,38 +27,48 @@ class ANNO_PT_particle(bpy.types.Panel):
 
     @classmethod
     def poll(cls, context: bpy.types.Context) -> bool:
-        obj = getattr(context, "active_object", None)
-        return obj is not None and bool(obj.anno.particle.initialized)
+        """Shown for a particle effect whose .rdp is loaded for editing."""
+        try:
+            obj = getattr(context, "active_object", None)
+            return obj is not None and bool(obj.anno.particle.initialized)
+        except Exception:
+            log.exception("particle panel poll failed")
+            return False
 
     def draw(self, context: bpy.types.Context) -> None:
+        """Source file, unsaved note, Timing, Whole Effect, Texture, one section per material, Save .rdp / Revert."""
         layout = self.layout
-        obj = context.active_object
-        edit = obj.anno.particle
-        layout.label(text=str(edit.source).rsplit("/", 1)[-1], icon="PARTICLES")
-        if is_modified(obj, context):
-            layout.label(text="Edited: export the .rdp to keep the changes", icon="ERROR")
+        try:
+            obj = context.active_object
+            edit = obj.anno.particle
+            layout.label(text=str(edit.source).rsplit("/", 1)[-1], icon="PARTICLES")
+            if is_modified(obj, context):
+                layout.label(text="Unsaved: Save .rdp to keep the changes", icon="ERROR")
 
-        column = layout.column(align=True)
-        column.label(text="Playback")
-        column.prop(edit, "frame_time")
-        column.prop(edit, "looped")
+            column = layout.column(align=True)
+            column.label(text="Timing")
+            column.prop(edit, "frame_time")
+            column.prop(edit, "looped")
 
-        column = layout.column(align=True)
-        column.label(text="Whole Effect")
-        column.prop(edit, "size")
-        column.prop(edit, "spread")
-        column.prop(edit, "offset")
-        column.prop(edit, "tint")
+            column = layout.column(align=True)
+            column.label(text="Whole Effect")
+            column.prop(edit, "size")
+            column.prop(edit, "spread")
+            column.prop(edit, "offset")
+            column.prop(edit, "tint")
 
-        column = layout.column(align=True)
-        column.label(text="Texture")
-        column.prop(edit, "texture", text="")
-        for index, item in enumerate(edit.materials):
-            _draw_material(layout, obj.name, index, item)
+            column = layout.column(align=True)
+            column.label(text="Texture")
+            column.prop(edit, "texture", text="")
+            for index, item in enumerate(edit.materials):
+                _draw_material(layout, obj.name, index, item)
 
-        row = layout.row(align=True)
-        row.operator("anno.export_rdp", text="Export .rdp...", icon="EXPORT")
-        row.operator("anno.reset_particle_edit", text="", icon="LOOP_BACK")
+            row = layout.row(align=True)
+            draw_operator(row, "anno.export_rdp", text="Save .rdp", icon="FILE_TICK")
+            draw_operator(row, "anno.reset_particle_edit", text="Revert", icon="LOOP_BACK")
+        except Exception:
+            report_error("particle panel failed to draw", once=True, logger=log)
+            layout.label(text="Particle panel failed, see the log", icon="ERROR")
 
 
 def _draw_material(layout: Any, owner: str, index: int, item: Any) -> None:

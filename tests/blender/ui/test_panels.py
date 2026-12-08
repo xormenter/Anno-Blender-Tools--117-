@@ -275,14 +275,15 @@ def test_asset_panel(scene_objects: dict[str, Any]) -> None:
     panel = _panel()
     ANNO_PT_asset.draw(panel, _ctx(scene_objects[kinds.MODEL]))
     assert not any("failed" in t for t in panel.layout.texts())
-    assert "Select asset root" in panel.layout.texts()
+    assert "Select Asset Root" in panel.layout.texts()
+    assert "Export" in panel.layout.texts() and "Validate" not in panel.layout.texts()  # Validation owns Validate
 
 
 def test_asset_panel_draws_no_config(scene_objects: dict[str, Any]) -> None:
     root_panel, child_panel = _panel(), _panel()
     ANNO_PT_asset.draw(root_panel, _ctx(scene_objects["ASSET"]))
     ANNO_PT_asset.draw(child_panel, _ctx(scene_objects[kinds.MODEL]))
-    assert "Select asset root" not in root_panel.layout.texts()
+    assert "Select Asset Root" not in root_panel.layout.texts()
     for panel in (root_panel, child_panel):
         assert not panel.layout.names("prop") and not panel.layout.names("panel")
 
@@ -296,7 +297,7 @@ def test_asset_setup_and_state_panels(scene_objects: dict[str, Any]) -> None:
     panel = _panel()
     ANNO_PT_state.draw(panel, _ctx(root))
     assert not any("failed" in t for t in panel.layout.texts())
-    assert not panel.layout.names("panel") or "State" not in " ".join(panel.layout.texts())  # header is the panel's
+    assert not any(t.startswith("State:") for t in panel.layout.texts())  # the summary is the header's
     header = _panel()
     ANNO_PT_state.draw_header_preset(header, _ctx(root))
     assert header.layout.texts() == ["base"]

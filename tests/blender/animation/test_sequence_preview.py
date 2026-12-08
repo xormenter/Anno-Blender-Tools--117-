@@ -202,7 +202,8 @@ def test_state_box_and_animations_panel_draw(cheese: bpy.types.Object) -> None:
     layout = Stub()
     draw_condition_state(layout, cheese, ConditionCatalog.fallback(), None, bpy.context)
     texts = layout.texts()
-    assert "None (static)" in texts and any("Common01" in t for t in texts)
+    assert "None (static)" not in texts and "None (Static)" not in texts  # Sequences is the only picker
+    assert any(t.startswith("Playing: ") and "Common01" in t for t in texts)
     assert "Stop" not in texts  # playback lives at the top of Sequences
     layout = Stub()
     draw_playback(layout, cheese, bpy.context)

@@ -29,7 +29,7 @@ def draw_overlay_section(self: Any, context: Any) -> None:
                 column.prop(settings, name)
         root = find_asset_root(getattr(context, "active_object", None))
         if root is not None:
-            column.prop(root.anno_feedback_preview, "show", text="Show feedback")
+            column.prop(root.anno_feedback_preview, "show", text="Show Feedback")
     except Exception:
         report_error("overlay popover section failed to draw", once=True, logger=log)
 

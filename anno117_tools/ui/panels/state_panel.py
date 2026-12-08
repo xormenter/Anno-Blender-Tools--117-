@@ -39,7 +39,6 @@ def sequence_title(catalog: Any, sequence: Any) -> str:
     return sequence_label(catalog, sequence.sequence_id)
 
 
-MAX_SEQUENCE_BUTTONS = 6
 MAX_HELP_ROWS = 4
 
 
@@ -125,31 +124,13 @@ def _linked_subfiles(root: Any) -> int:
 
 
 def _draw_sequences(layout: Any, root: Any, conditions: Any, catalog: Any, context: Any) -> dict[int, str]:
-    """The Sequence row: None plus every sequence; returns bit -> sequence title of the bits on through it."""
-    sequences = asset_sequences(root)
-    if not sequences:
-        return {}
+    """The previewed sequence, if any (picked in Sequences); returns bit -> its title for the bits on through it."""
     active_uid = str(root.anno.asset.active_sequence_uid)
-    layout.label(text="Sequence", icon="ACTION")
-    active = next((s for s in sequences if s.uid == active_uid), None)
-    column = layout.column(align=True)
-    if len(sequences) > MAX_SEQUENCE_BUTTONS:  # workers have dozens: one search field instead of a long list
-        text = sequence_choice_label(catalog, active, conditions) if active is not None else "None (static)"
-        draw_operator(column, "anno.choose_sequence", text=f"{text}", icon="VIEWZOOM")
-        column.label(text=f"{len(sequences)} sequences, click to search")
-    else:
-        draw_operator(column, "anno.show_sequence", text="None (static)", depress=active is None, uid="")
-        for sequence in sequences:
-            draw_operator(
-                column,
-                "anno.show_sequence",
-                text=sequence_choice_label(catalog, sequence, conditions),
-                icon="PLAY",
-                depress=sequence is active,
-                uid=sequence.uid,
-            )
+    active = next((s for s in asset_sequences(root) if s.uid == active_uid), None) if active_uid else None
     if active is None:
         return {}
+    layout.label(text=f"Playing: {sequence_choice_label(catalog, active, conditions)}", icon="ACTION")
+    layout.label(text="Pick and stop sequences in Anno Animation > Sequences")
     title = sequence_title(catalog, active)
     mask = unsigned(root.anno.asset.sequence_conditions)
     return {bit: title for bit in range(32) if (mask >> bit) & 1}
@@ -171,7 +152,7 @@ def draw_condition_state(layout: Any, root: Any, conditions: Any, catalog: Any =
     states = [m for m in transformers if m not in sequences]
     body.separator(factor=0.5)
     column = body.column(align=True)
-    draw_operator(column, "anno.reset_condition_view", text="Base (nothing hidden)", depress=active == 0)
+    draw_operator(column, "anno.reset_condition_view", text="Base (Nothing Hidden)", depress=active == 0)
     for mask in states:
         draw_operator(
             column,
@@ -202,7 +183,7 @@ def draw_condition_state(layout: Any, root: Any, conditions: Any, catalog: Any =
     linked = _linked_subfiles(root) if active or previewing else 0
     if linked:
         body.label(text=f"{linked} linked sub-file(s) stay static; Make Real to preview them", icon="INFO")
-    draw_operator(body, "anno.apply_condition_state", text="Re-apply state", icon="FILE_REFRESH")
+    draw_operator(body, "anno.apply_condition_state", text="Re-apply State", icon="FILE_REFRESH")
 
 
 class ANNO_PT_state(bpy.types.Panel):

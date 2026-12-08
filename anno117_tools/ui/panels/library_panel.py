@@ -54,8 +54,8 @@ def _draw_breadcrumbs(layout: Any, folder: str) -> None:
 
 def _draw_details(layout: Any, item: Any, context: Any = None) -> None:
     if bool(item.is_folder):
-        draw_operator(layout, "anno.library_browse", text="Open folder", icon="FILE_FOLDER", folder=str(item.data_path))
-        draw_operator(layout, "anno.library_build_folder", text="Build this folder", icon="FILE_REFRESH")
+        draw_operator(layout, "anno.library_browse", text="Open Folder", icon="FILE_FOLDER", folder=str(item.data_path))
+        draw_operator(layout, "anno.library_build_folder", text="Build This Folder", icon="FILE_REFRESH")
         return
     icon_id = _preview_icon(item)
     if icon_id:
@@ -65,8 +65,8 @@ def _draw_details(layout: Any, item: Any, context: Any = None) -> None:
     if str(item.tags):
         layout.label(text=f"Tags: {item.tags}")
     row = layout.row(align=True)
-    draw_operator(row, "anno.library_import", text="Import editable", icon="IMPORT")
-    draw_operator(row, "anno.library_add_subfile", text="Add as sub-file", icon="ADD")
+    draw_operator(row, "anno.library_import", text="Import Editable", icon="IMPORT")
+    draw_operator(row, "anno.library_add_subfile", text="Add as Sub-file", icon="ADD")
 
 
 def _draw_build_progress(layout: Any) -> None:
@@ -119,8 +119,8 @@ class ANNO_PT_library(bpy.types.Panel):
         layout.separator()
         _draw_build_progress(layout)
         row = layout.row(align=True)
-        draw_operator(row, "anno.library_build_folder", text="Build folder", icon="FILE_REFRESH")
-        draw_operator(row, "anno.library_build_all", text="Build all", icon="WORLD")
+        draw_operator(row, "anno.library_build_folder", text="Build Folder", icon="FILE_REFRESH")
+        draw_operator(row, "anno.library_build_all", text="Build All", icon="WORLD")
 
 
 BPY_CLASSES = (ANNO_PT_library,)

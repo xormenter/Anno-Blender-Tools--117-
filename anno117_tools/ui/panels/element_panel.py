@@ -46,7 +46,7 @@ def draw_transformers(layout: Any, obj: Any, conditions: Any) -> None:
         drives = position in active_positions if sub.spec != VISIBILITY else None
         draw_condition_match(box, str(sub.spec), mask, active, conditions, text=text, drives=drives)
     if active:
-        draw_operator(box, "anno.create_state_orientation", text="Add transform for this state", icon="ADD")
+        draw_operator(box, "anno.create_state_orientation", text="Add Transform for This State", icon="ADD")
 
 
 def draw_lods(layout: Any, obj: Any) -> None:
@@ -57,7 +57,7 @@ def draw_lods(layout: Any, obj: Any) -> None:
     box.template_list("ANNO_UL_lods", "", model, "lods", model, "active_lod", rows=3)
     row = box.row(align=True)
     draw_operator(row, "anno.load_lods", text="Load LODs", icon="FILE_REFRESH")
-    draw_operator(row, "anno.set_active_lod", text="Set active", icon="CHECKMARK")
+    draw_operator(row, "anno.set_active_lod", text="Set Active", icon="CHECKMARK")
     draw_operator(box, "anno.export_mesh", text="Export Mesh...", icon="EXPORT")
 
 
@@ -70,7 +70,7 @@ def draw_dummy_usages(layout: Any, obj: Any) -> None:
     if not usages:
         return
     box = layout.box()
-    box.label(text="Used by")
+    box.label(text="Used by (in Anno Animation > Feedback)")
     for usage in usages:
         row = box.row(align=True)
         row.label(text=usage.label)
@@ -139,9 +139,9 @@ class ANNO_PT_element(bpy.types.Panel):
                 draw_dummy_usages(layout, obj)
             if kind == kinds.FILE:
                 row = layout.row(align=True)
-                draw_operator(row, "anno.edit_subfile", text="Edit sub-file", icon="GREASEPENCIL")
-                draw_operator(row, "anno.edit_subfile_copy", text="Edit a copy", icon="DUPLICATE")
-                draw_operator(layout, "anno.make_real", text="Make instance real", icon="OUTLINER_OB_GROUP_INSTANCE")
+                draw_operator(row, "anno.edit_subfile", text="Edit Sub-file", icon="GREASEPENCIL")
+                draw_operator(row, "anno.edit_subfile_copy", text="Edit a Copy", icon="DUPLICATE")
+                draw_operator(layout, "anno.make_real", text="Make Instance Real", icon="OUTLINER_OB_GROUP_INSTANCE")
             draw_sub_elements(
                 layout,
                 data,

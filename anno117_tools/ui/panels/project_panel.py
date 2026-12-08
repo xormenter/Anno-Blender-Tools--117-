@@ -43,7 +43,7 @@ def draw_errors(layout: Any) -> None:
     row = layout.row(align=True)
     row.label(text=f"⚠ {count} error{'' if count == 1 else 's'}")
     draw_operator(row, "anno117.show_errors", text="Show", icon="VIEWZOOM")
-    draw_operator(row, "anno117.open_log", text="Open log", icon="TEXT")
+    draw_operator(row, "anno117.open_log", text="Open Log", icon="TEXT")
     draw_operator(row, "anno117.clear_errors", text="Clear", icon="X")
 
 
@@ -82,11 +82,11 @@ class ANNO_PT_project(bpy.types.Panel):
                 row = layout.row()
                 row.label(text=f"{label}: {detail}", icon="CHECKMARK" if ok else "ERROR")
             row = layout.row(align=True)
-            draw_operator(row, "anno.setup_game_folder", text="Set up", icon="PREFERENCES")
+            draw_operator(row, "anno.setup_game_folder", text="Set Up", icon="PREFERENCES")
             draw_reload_catalogs(layout)
             draw_errors(layout)
             draw_timings(layout)
-            layout.prop(context.scene.anno_project, "mod_root", text="Mod folder")
+            layout.prop(context.scene.anno_project, "mod_root", text="Mod Folder")
         except Exception:
             report_error("project panel failed to draw", once=True, logger=log)
             layout.label(text="Project panel failed, see the log", icon="ERROR")

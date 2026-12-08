@@ -19,6 +19,7 @@ from ...bridge.feedback.feedback_nodes import (
     sub_nodes,
 )
 from ..panels.panel_helpers import find_asset_root
+from .sidebar_tab import show_sidebar_tab
 
 log = logging.getLogger(__name__)
 
@@ -101,7 +102,7 @@ class ANNO_OT_feedback_preview_clear(_RootOperator):
 class ANNO_OT_feedback_select_step(bpy.types.Operator):
     bl_idname = "anno.feedback_select_step"
     bl_label = "Show Step"
-    bl_description = "Select this step in the Feedback panel"
+    bl_description = "Select this step in Anno Animation > Feedback"
     bl_options = {"INTERNAL"}  # noqa: RUF012
 
     config: IntProperty(default=0, min=0)  # type: ignore[valid-type]
@@ -124,6 +125,8 @@ class ANNO_OT_feedback_select_step(bpy.types.Operator):
             rows = step_rows(nodes, containers[self.loop]) if self.loop < len(containers) else []
             if self.step >= len(rows) or not select_step(group, rows[self.step][0].index):
                 return {"CANCELLED"}
+            if not show_sidebar_tab(context, "Anno Animation"):
+                self.report({"INFO"}, "See Anno Animation > Feedback")
             return {"FINISHED"}
         except Exception:
             log.exception("select feedback step failed")

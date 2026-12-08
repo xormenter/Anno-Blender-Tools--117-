@@ -40,6 +40,17 @@ def target_name(element: SubNode) -> str:
     return "none"
 
 
+PARTICLE_PLACE = "Anno > Element > Particle"
+
+
+def particle_target(element: SubNode) -> str | None:
+    """Name of the particle effect object a track element's ``ParticleID`` points to, None without one."""
+    item = find_field(element.data.fields, "ParticleID")
+    if item is None or item.ref_object is None:
+        return None
+    return str(item.ref_object.name)
+
+
 def element_summary(element: SubNode) -> str:
     """``"Type n  start-end ms  -> target"`` of one track element."""
     kind = node_int(element, "Type")
@@ -168,6 +179,11 @@ def _draw_track(box: Any, nodes: list[SubNode], track: SubNode, number: int, reg
         sub = box.box()
         row = sub.row(align=True)
         row.label(text=element_summary(element), icon="DOT")
+        effect = particle_target(element)
+        if effect is not None:  # jump to the effect's Particle panel (Anno tab)
+            draw_operator(
+                row, "anno.show_element", text="", icon="PARTICLES", name=effect, tab="Anno", where=PARTICLE_PLACE
+            )
         draw_operator(row, "anno.sequence_element_duplicate", text="", icon="DUPLICATE", index=element.index)
         draw_operator(row, "anno.sequence_element_remove", text="", icon="X", index=element.index)
         hidden: frozenset[str] = frozenset()
@@ -210,7 +226,7 @@ def draw_playback(layout: Any, root: Any, context: Any) -> None:
         row, "screen.animation_play", text="Pause" if playing else "Play", icon="PAUSE" if playing else "PLAY"
     )
     draw_operator(row, "anno.show_sequence", text="Stop", icon="SNAP_FACE", uid="")
-    draw_operator(row, "anno.sequence_on_all_assets", text="All assets", icon="WORLD", sequence_id=sequence.sequence_id)
+    draw_operator(row, "anno.sequence_on_all_assets", text="All Assets", icon="WORLD", sequence_id=sequence.sequence_id)
     plan = plan_of(root)
     if plan is not None:
         loop = "loops" if plan.looped else "once"

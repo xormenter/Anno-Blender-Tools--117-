@@ -150,6 +150,11 @@ def is_modified(owner: Any, context: Any) -> bool:
         return False
 
 
+def unsaved_edits(objects: list[Any], context: Any) -> list[Any]:
+    """The particle effects among ``objects`` whose sidebar edits are not saved to an .rdp."""
+    return [o for o in objects if bool(o.anno.particle.initialized) and is_modified(o, context)]
+
+
 def _build_context(context: Any, owner: Any, fs: LayeredFileSystem) -> BuildContext:
     from ..mapping.build_context import BuildContext
     from ..services.project_service import ProjectService

@@ -24,6 +24,7 @@ from ..mapping.model_mesh_flow import is_placeholder_mesh
 from ..materials.image_loader import is_placeholder
 from ..properties.field_access import find_field
 from .feedback_sequence_rule import check_feedback_sequences
+from .particle_edit_rule import check_unsaved_particles
 
 if TYPE_CHECKING:
     from bpy.types import Material, Mesh, Object
@@ -264,6 +265,7 @@ CODES: frozenset[str] = frozenset(
         "ifo.polygon_not_flat",
         "lod.slot_mismatch",
         "fc.sequence_not_on_unit",
+        "particle.unsaved_edit",
     }
 )
 RULES: tuple[Rule, ...] = (
@@ -275,6 +277,7 @@ RULES: tuple[Rule, ...] = (
     check_polygon_not_flat,
     check_lod_slots,
     check_feedback_sequences,
+    check_unsaved_particles,
 )
 
 

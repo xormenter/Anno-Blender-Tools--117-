@@ -14,7 +14,7 @@ def draw_reload_catalogs(layout: Any, names: tuple[str, ...] = tuple(LABELS)) ->
     failed = any(catalog_status(name).phase is CatalogPhase.FAILED for name in names)
     row = layout.row(align=True)
     row.alert = failed
-    draw_operator(row, "anno.reload_catalogs", text="Reload catalogs", icon="ERROR" if failed else "FILE_REFRESH")
+    draw_operator(row, "anno.reload_catalogs", text="Reload Catalogs", icon="ERROR" if failed else "FILE_REFRESH")
 
 
 def draw_catalogs(layout: Any, context: Any, *names: str) -> None:

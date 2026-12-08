@@ -30,7 +30,7 @@ class ANNO_PT_feedback_lanes(bpy.types.Panel):
                 layout.label(text="Select an asset")
                 return
             props = root.anno_feedback_preview
-            layout.prop(props, "show_lanes", text="Show lanes")
+            layout.prop(props, "show_lanes", text="Show Lanes")
             layout.prop(props, "lanes_config_filter", text="Config (-1 = all)")
         except Exception:
             report_error("feedback lanes popover failed to draw", once=True, logger=log)

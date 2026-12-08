@@ -11,8 +11,10 @@ from ...bridge import kinds
 from ...bridge.error_log import report_error
 from ...bridge.jobs.job import CancelToken, Job, Progress
 from ...bridge.jobs.job_runner import start_job
+from ...bridge.particles.particle_editing import unsaved_edits
 from ...bridge.services.export_service import ExportReport, ExportService
 from ...bridge.services.project_service import ProjectService
+from ...bridge.validation.bridge_rules import asset_objects
 from ..menus.menu_item import MenuItem
 from .context_helpers import active_asset, all_assets
 
@@ -61,6 +63,10 @@ class ANNO_OT_export_asset(bpy.types.Operator):
         try:
             root = active_asset(context)
             assert root is not None
+            unsaved = unsaved_edits(asset_objects(root), context)
+            if unsaved:
+                names = ", ".join(o.name for o in unsaved)
+                self.report({"WARNING"}, f"Unsaved particle edits are not exported: {names} (Save .rdp first)")
             job = ExportService(context).export_job(root, block_on_warnings=self.block_on_warnings)
             start_job(context, job)
             if job.done:

@@ -106,9 +106,9 @@ class ANNO_OT_add_light(_AddOperator):
 
 class ANNO_OT_add_particle(_AddOperator):
     bl_idname = "anno.add_particle"
-    bl_label = "Add Particle"
-    bl_description = "Add a particle emitter"
-    created_label = "particle"
+    bl_label = "Add Particle Effect"
+    bl_description = "Add a particle effect"
+    created_label = "particle effect"
 
     def add(self, context: bpy.types.Context, root: bpy.types.Object) -> bpy.types.Object:
         return build_part(context, new_particle(schema_registry()), root, root, "Particles")

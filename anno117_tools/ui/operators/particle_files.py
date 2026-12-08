@@ -39,7 +39,7 @@ def edit_owner(context: bpy.types.Context) -> bpy.types.Object | None:
 
 class ANNO_OT_import_rdp(bpy.types.Operator):
     bl_idname = "anno.import_rdp"
-    bl_label = "Import RDP Particle"
+    bl_label = "Import Particle Effect (.rdp)"
     bl_description = "Import one .rdp particle effect into the active asset (or as a plain effect without one)"
     bl_options = {"REGISTER", "UNDO"}  # noqa: RUF012
 
@@ -97,7 +97,7 @@ class ANNO_OT_import_rdp(bpy.types.Operator):
 
 class ANNO_OT_export_rdp(bpy.types.Operator):
     bl_idname = "anno.export_rdp"
-    bl_label = "Export RDP Particle"
+    bl_label = "Save .rdp"
     bl_description = "Write the active particle effect with its edits as an .rdp file"
     bl_options = {"REGISTER"}  # noqa: RUF012
 
@@ -168,8 +168,8 @@ class ANNO_OT_export_rdp(bpy.types.Operator):
 
 class ANNO_OT_reset_particle_edit(bpy.types.Operator):
     bl_idname = "anno.reset_particle_edit"
-    bl_label = "Reset Particle Edits"
-    bl_description = "Go back to the values of the source .rdp"
+    bl_label = "Revert"
+    bl_description = "Drop the unsaved edits and go back to the values of the source .rdp"
     bl_options = {"REGISTER", "UNDO"}  # noqa: RUF012
 
     @classmethod
@@ -184,15 +184,15 @@ class ANNO_OT_reset_particle_edit(bpy.types.Operator):
             init_edit(owner, str(edit.source), file_system(context, str(edit.source_dir)), str(edit.source_dir))
             refresh(owner, context)
         except Exception:
-            report_error("particle edit reset failed", logger=log)
-            self.report({"ERROR"}, "Reset failed (see log)")
+            report_error("particle edit revert failed", logger=log)
+            self.report({"ERROR"}, "Revert failed (see log)")
             return {"CANCELLED"}
         return {"FINISHED"}
 
 
 MENU_ITEMS = (
-    MenuItem("IMPORT", "anno.import_rdp", "Anno Particle (.rdp)", "IMPORT", 25),
-    MenuItem("EXPORT", "anno.export_rdp", "Anno Particle (.rdp)", "EXPORT", 60),
+    MenuItem("IMPORT", "anno.import_rdp", "Anno Particle Effect (.rdp)", "IMPORT", 25),
+    MenuItem("EXPORT", "anno.export_rdp", "Anno Particle Effect (.rdp)", "EXPORT", 60),
 )
 BPY_CLASSES = (ANNO_OT_import_rdp, ANNO_OT_export_rdp, ANNO_OT_reset_particle_edit)
 REGISTER_PRIORITY = 30

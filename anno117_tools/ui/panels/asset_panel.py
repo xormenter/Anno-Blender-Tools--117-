@@ -29,7 +29,7 @@ class ANNO_PT_asset(bpy.types.Panel):
         return find_asset_root(active_element_object(context)) is not None
 
     def draw(self, context: Any) -> None:
-        """Root name, Select (from a child) / Validate / Export buttons; the MAIN element is the Element panel's."""
+        """Root name, Select (from a child) and Export; Validate is the Validation sub-panel's."""
         layout = self.layout
         active = active_element_object(context)
         root = find_asset_root(active)
@@ -39,10 +39,8 @@ class ANNO_PT_asset(bpy.types.Panel):
             row = layout.row(align=True)
             row.label(text=root.name, icon="OUTLINER_OB_EMPTY")
             if active is not root:
-                draw_operator(row, "anno.select_asset_root", text="Select asset root", icon="RESTRICT_SELECT_OFF")
-            row = layout.row(align=True)
-            draw_operator(row, "anno.validate_asset", text="Validate", icon="CHECKMARK")
-            draw_operator(row, "anno.export_asset", text="Export", icon="EXPORT")
+                draw_operator(row, "anno.select_asset_root", text="Select Asset Root", icon="RESTRICT_SELECT_OFF")
+            draw_operator(layout, "anno.export_asset", text="Export", icon="EXPORT")
         except Exception:
             report_error("asset panel failed to draw", once=True, logger=log)
             layout.label(text="Asset panel failed, see the log", icon="ERROR")
