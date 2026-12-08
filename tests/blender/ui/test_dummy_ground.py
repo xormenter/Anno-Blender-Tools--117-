@@ -23,6 +23,10 @@ def scene_with_dummy(env: Env) -> tuple[bpy.types.Object, bpy.types.Object, bpy.
     assert bpy.ops.anno.add_dummy() == {"FINISHED"}
     dummy = bpy.context.active_object
     model = next(o for o in root.children_recursive if o.anno.kind == kinds.MODEL and o.type == "MESH")
+    # The fixture model has no FileName, so it gets a mesh without geometry; give it a quad to land on.
+    quad = bpy.data.meshes.new("ground_quad")
+    quad.from_pydata([(-2, -2, 1), (2, -2, 1), (2, 2, 1), (-2, 2, 1)], [], [(0, 1, 2, 3)])
+    model.data = quad
     bpy.context.view_layer.update()
     corners = [model.matrix_world @ Vector(c) for c in model.bound_box]
     center = sum(corners, Vector()) / 8.0
