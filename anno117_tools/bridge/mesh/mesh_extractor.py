@@ -24,7 +24,7 @@ def _get(collection: Any, prop: str, count: int, width: int) -> FloatArray:
     return shaped
 
 
-def _weights(obj: Object, mesh: Mesh, joint_index: Mapping[str, int]) -> tuple[ByteArray, FloatArray] | None:
+def skin_weights(obj: Object, mesh: Mesh, joint_index: Mapping[str, int]) -> tuple[ByteArray, FloatArray] | None:
     """Top-4 influences per vertex, normalised. Reads ``vertex.groups`` once per vertex (skinned meshes are small)."""
     lookup = np.array([joint_index.get(vg.name, -1) for vg in obj.vertex_groups], np.int64)
     if lookup.size == 0 or (lookup < 0).all():
@@ -107,7 +107,7 @@ def extract_corners(
             vals = _get(attr.data, prop, len(attr.data), 4)
             out.corner_colors.append(vals[loop_vert][lt] if attr.domain == "POINT" else vals[lt])
         if joint_index:
-            res = _weights(eval_obj, mesh, joint_index)
+            res = skin_weights(eval_obj, mesh, joint_index)
             if res is not None:
                 out.vertex_joints, out.vertex_weights = res
         return out

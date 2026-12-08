@@ -180,16 +180,36 @@ def test_extract_bone_link_writes_hash_from_parent_bone(ctx: BuildContext) -> No
     assert extract_bone_link(arm, element) is element
 
 
-def test_skinned_edit_unsupported(ctx: BuildContext) -> None:
+def _skin_mesh(ctx: BuildContext):
     root = AssetMapper().build_asset(_asset(_model("m0", "hero", f"{DIR}/skin_lod0.rdm")), ctx)
     arm = next(o for o in root.children if o.type == "ARMATURE")
-    mesh = next(c for c in arm.children if c.type == "MESH")
+    return root, next(c for c in arm.children if c.type == "MESH")
+
+
+def test_skinned_edit_exports_with_weights(ctx: BuildContext) -> None:
+    root, mesh = _skin_mesh(ctx)
     for v in mesh.data.vertices:
         v.co.z *= 2.0
     update()
     ex = extract_ctx(ctx)
     AssetMapper().extract_asset(root, ex)
-    assert [i.code for i in ex.issues] == ["mesh.skinned_edit_unsupported"] and not ex.mesh_exports
+    assert not [i for i in ex.issues if i.severity.name == "ERROR"]
+    (export,) = ex.mesh_exports
+    a = export.arrays
+    assert a.joint_indices is not None and a.joint_weights is not None
+    assert set(a.joint_indices[:, 0].tolist()) == {0} and set(a.joint_indices[:, 1].tolist()) == {1}
+    assert np.allclose(a.joint_weights[0], [0.75, 0.25, 0, 0], atol=0.01)
+    data = write_rdm_mesh(a, VertexFormat.parse(export.vertex_format), 1, None)
+    assert read_rdm(data).meshes[0] is not None
+
+
+def test_skinned_weight_edit_detected(ctx: BuildContext) -> None:
+    root, mesh = _skin_mesh(ctx)
+    mesh.vertex_groups["arm_jnt"].add([0], 1.0, "REPLACE")
+    update()
+    ex = extract_ctx(ctx)
+    AssetMapper().extract_asset(root, ex)
+    assert len(ex.mesh_exports) == 1
 
 
 def test_unskinned_model_stays_mesh(ctx: BuildContext) -> None:

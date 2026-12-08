@@ -22,13 +22,14 @@ from ...core.geometry.rdm_meta import RdmMeta
 from ...core.geometry.vertex_format import VertexFormat
 from ...core.geometry.vertex_format_rules import derive_vertex_format
 from ...core.geometry.vertex_welder import weld
+from ...core.infra.content_hash import hash_arrays
 from ...core.infra.text_escape import escape_text, unescape_text
 from ...core.validation.issue import Severity
 from ...core.vfs.file_source import FileSource
 from ...core.vfs.path_resolver import lod_paths, model_path_candidates
 from .. import kinds
 from ..mesh.mesh_builder import assign_vertex_groups, build_mesh
-from ..mesh.mesh_extractor import extract_corners
+from ..mesh.mesh_extractor import extract_corners, skin_weights
 from ..mesh.mesh_hash import mesh_content_hash
 from ..mesh.rest_pose import rest_pose
 from .extract_context import MeshExport
@@ -47,6 +48,7 @@ NO_MESH_NAME = "AnnoNoMesh"
 NO_MESH_KEY = "anno_no_mesh"
 MATERIAL_COUNT_KEY = "anno_material_count"
 LOD_INFOS = "MaterialLODInfos"
+SKIN_HASH_KEY = "anno_skin_hash"
 _AABB_TOL = 1e-4
 _TOKEN = re.compile(r"[^A-Za-z0-9_.-]+")
 _LOD_SUFFIX = re.compile(r"_lod\d+$")
@@ -213,7 +215,10 @@ def _attach_skin(obj: bpy.types.Object, path: DataPath, ctx: BuildContext) -> No
         if rdm.skeleton_index is None or rdm.arrays.joint_indices is None:
             return
         obj.anno.model.skinned = True
-        assign_vertex_groups(obj, rdm.arrays, _joint_names(content))
+        names = _joint_names(content)
+        assign_vertex_groups(obj, rdm.arrays, names)
+        if isinstance(obj.data, bpy.types.Mesh):
+            obj.data[SKIN_HASH_KEY] = _skin_hash(obj, {n: i for i, n in enumerate(names)})
     except Exception as exc:
         log.exception("cannot attach skin of %s", path.text)
         ctx.add_issue(
@@ -315,17 +320,21 @@ def _targets(obj: bpy.types.Object) -> list[tuple[int, bpy.types.Mesh, str]]:
     return [(lvl, m, p) for lvl, (m, p) in sorted(out.items())]
 
 
-def _corners(obj: bpy.types.Object, mesh: bpy.types.Mesh, ctx: ExtractContext) -> CornerArrays:
+def _corners(
+    obj: bpy.types.Object, mesh: bpy.types.Mesh, ctx: ExtractContext, joint_index: dict[str, int] | None = None
+) -> CornerArrays:
     depsgraph: Any = ctx.depsgraph if ctx.depsgraph is not None else bpy.context.evaluated_depsgraph_get()
     if obj.data == mesh:
         with rest_pose(obj) as changed:  # a skinned mesh is extracted in the rest pose (14 section 4.3)
-            return extract_corners(obj, bpy.context.evaluated_depsgraph_get() if changed else depsgraph)
+            return extract_corners(
+                obj, bpy.context.evaluated_depsgraph_get() if changed else depsgraph, joint_index=joint_index
+            )
     previous = obj.data
     obj.data = mesh
     try:
         bpy.context.view_layer.update()
         with rest_pose(obj):
-            return extract_corners(obj, bpy.context.evaluated_depsgraph_get())
+            return extract_corners(obj, bpy.context.evaluated_depsgraph_get(), joint_index=joint_index)
     finally:
         obj.data = previous
         bpy.context.view_layer.update()
@@ -361,21 +370,103 @@ def _aabb(element: Element, positions: Any) -> Element:
     return element
 
 
+def _skin_hash(obj: bpy.types.Object, joint_index: dict[str, int]) -> str:
+    """Hash of the top-4 joint indices and weights of ``obj``'s vertex groups (empty text without any)."""
+    res = skin_weights(obj, obj.data, joint_index)  # type: ignore[arg-type]
+    if res is None:
+        return ""
+    return hash_arrays(res[0], np.round(res[1] * 255.0).astype(np.uint8))
+
+
+def _skeleton_joints(mesh: bpy.types.Mesh) -> tuple[RdmMeta, dict[str, int]] | None:
+    """The source rdm's meta and its joint-name -> index map, or None when the mesh has no usable skeleton."""
+    if not mesh.anno.rdm_meta:
+        return None
+    try:
+        meta = RdmMeta.from_json(unescape_text(str(mesh.anno.rdm_meta)))
+    except ReadError:
+        return None
+    index = meta.skeleton_index
+    if index is None or index >= len(meta.skeletons) or not meta.skeletons[index].joints:
+        return None
+    names = {_joint_text(j.name): i for i, j in enumerate(meta.skeletons[index].joints)}
+    return meta, names
+
+
+def _joint_text(name: object) -> str:
+    text = name.decode("utf-8", "replace") if isinstance(name, bytes) else str(name)
+    return text.rstrip("\0")
+
+
+def _changed_skinned(
+    obj: bpy.types.Object, mesh: bpy.types.Mesh, ctx: ExtractContext, uid: str
+) -> tuple[MeshArrays, str] | None:
+    """Skinned mesh edited since import -> welded arrays with joint indices/weights, else None.
+
+    Geometry is compared in the rest pose without skin data (the import hash); the weights are compared through the
+    hash stored at import. The skeleton itself is never edited: it is written back from the stored meta.
+    """
+    found = _skeleton_joints(mesh)
+    if found is None:
+        ctx.add_issue(
+            Severity.ERROR,
+            "mesh.skinned_no_skeleton",
+            f"{obj.name}: the source skeleton is missing, so the skinned mesh cannot be written",
+            uid=uid,
+        )
+        return None
+    meta, joint_index = found
+    corners = _corners(obj, mesh, ctx, joint_index)
+    geometry_same = (
+        bool(mesh.anno.source_hash)
+        and change_hash(replace(corners, vertex_joints=None, vertex_weights=None)) == mesh.anno.source_hash
+    )
+    old_skin = mesh.get(SKIN_HASH_KEY)
+    skin_same = old_skin is None or old_skin == _skin_hash(obj, joint_index)
+    if geometry_same and skin_same:
+        return None
+    if corners.vertex_joints is None or corners.vertex_weights is None:
+        ctx.add_issue(
+            Severity.ERROR,
+            "mesh.skinned_no_weights",
+            f"{obj.name}: no vertex group matches a joint of the skeleton; the original rdm is kept",
+            uid=uid,
+        )
+        return None
+    bpv = max(1, min(int(meta.bones_per_vertex or 4), 4))
+    weights = corners.vertex_weights
+    if bpv < 4 and bool((weights[:, bpv:] > 0).any()):
+        ctx.add_issue(
+            Severity.WARNING,
+            "mesh.skinned_influences_truncated",
+            f"{obj.name}: the skeleton allows {bpv} joint(s) per vertex; extra influences were dropped",
+            uid=uid,
+        )
+        weights = weights.copy()
+        weights[:, bpv:] = 0.0
+        total = weights.sum(axis=1, keepdims=True)
+        weights = np.where(total > 0, weights / np.maximum(total, 1e-12), 0.0).astype(np.float32)
+        corners = replace(corners, vertex_weights=weights)
+    unweighted = int((weights.sum(axis=1) <= 0).sum())
+    if unweighted:
+        ctx.add_issue(
+            Severity.WARNING,
+            "mesh.skinned_unweighted",
+            f"{obj.name}: {unweighted} vertices have no joint weight",
+            uid=uid,
+        )
+    fmt_name = derive_vertex_format(
+        None, True, bpv, len(corners.corner_colors), len(corners.corner_uvs), str(mesh.anno.vertex_format) or None
+    )
+    return weld(corners, VertexFormat.parse(fmt_name)), fmt_name
+
+
 def _changed_arrays(
     obj: bpy.types.Object, mesh: bpy.types.Mesh, level: int, skinned: bool, ctx: ExtractContext, uid: str
 ) -> tuple[MeshArrays, str] | None:
     """Welded arrays and vertex format of ``mesh`` when it was edited since import, else None (once per mesh)."""
     if skinned:
-        # Skinned meshes are never rewritten: compare the raw mesh (no armature pose) with the import hash.
-        if not mesh.anno.source_hash or baseline_hash(mesh) == mesh.anno.source_hash:
-            return None
-        ctx.add_issue(
-            Severity.ERROR,
-            "mesh.skinned_edit_unsupported",
-            f"{obj.name}: editing skinned meshes is not supported yet; the original rdm is kept",
-            uid=uid,
-        )
-        return None
+        return _changed_skinned(obj, mesh, ctx, uid)
     corners = _corners(obj, mesh, ctx)
     if mesh.anno.source_hash and change_hash(corners) == mesh.anno.source_hash:
         return None
