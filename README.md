@@ -1,4 +1,4 @@
-# anno117-tools
+# anno117-blender-tools
 
 Blender 5.3 extension for importing, editing and exporting Anno 117 assets (cfg/ifo/fc, rdm, materials, textures). Only the `anno117_tools/` folder is shipped; `tests/` and `tools/` are development material. Architecture rules are in `CLAUDE.md` and ADR-0001.
 
