@@ -194,7 +194,7 @@ def test_settings_defaults_without_environment(monkeypatch: pytest.MonkeyPatch) 
     settings = get_settings()
     assert settings.game_dir is None
     assert settings.worker_count >= 1
-    assert settings.cache_dir.parts[-2:] in (("anno117_tools", "cache"), (".cache", "anno117_tools"))
+    assert settings.cache_dir.name in ("cache", "blender117cache")
 
 
 def test_settings_bad_worker_value_falls_back(monkeypatch: pytest.MonkeyPatch) -> None:

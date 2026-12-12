@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 import os
+import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -24,7 +25,7 @@ ENV_CACHE_DIR = "ANNO117_CACHE_DIR"
 ENV_WORKERS = "ANNO117_WORKERS"
 _SERVICES_SUFFIX = ".bridge.services"
 _ADDON_KEY = __package__[: -len(_SERVICES_SUFFIX)] if __package__ else "anno117_tools"
-_APP_NAME = "anno117_tools"
+_FALLBACK_FOLDER = "blender117cache"
 
 
 def get_settings(context: Context | None = None) -> Settings:
@@ -96,16 +97,23 @@ def default_worker_count() -> int:
 
 
 def default_cache_dir() -> Path:
-    """Default cache root: Blender's per-user folder of this extension (same on every PC, set up by Blender).
+    """Default cache root: Blender's per-user folder of this extension (same on every PC, managed by Blender).
 
-    Falls back to a folder below the home directory when Blender has no extension folder for the add-on
-    (headless runs, legacy installs).
+    Without an extension folder (headless runs, tests, legacy installs) it is ``<system drive>/blender117cache``
+    (the temp folder off Windows): one obvious folder that is easy to find and to delete.
     """
     try:
         return Path(bpy.utils.extension_path_user(_ADDON_KEY, path="cache", create=True))
     except Exception:
-        log.debug("no extension user folder for %r; using the home fallback", _ADDON_KEY, exc_info=True)
-        return Path.home() / ".cache" / _APP_NAME
+        log.debug("no extension user folder for %r; using the shared fallback", _ADDON_KEY, exc_info=True)
+        return _fallback_cache_dir()
+
+
+def _fallback_cache_dir() -> Path:
+    """``C:/blender117cache`` on Windows (the system drive), ``<temp>/blender117cache`` elsewhere."""
+    if os.name == "nt":
+        return Path(os.environ.get("SYSTEMDRIVE", "C:") + "\\") / _FALLBACK_FOLDER
+    return Path(tempfile.gettempdir()) / _FALLBACK_FOLDER
 
 
 def _path_or_none(text: str) -> Path | None:
