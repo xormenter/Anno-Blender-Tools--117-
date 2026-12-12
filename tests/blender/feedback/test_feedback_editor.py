@@ -1,4 +1,4 @@
-"""Feedback editor (16 §5, §8.3) on a group built from a small .fc and on empty groups."""
+"""Feedback editor on a group built from a small .fc and on empty groups."""
 
 from __future__ import annotations
 

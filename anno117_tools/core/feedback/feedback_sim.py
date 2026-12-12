@@ -1,4 +1,4 @@
-"""Simulates all actors of several feedback configs together (design doc 16 §2, §4.3).
+"""Simulates all actors of several feedback configs together .
 
 Design: each actor is a generator (``ActorRunner``) that yields at barrier arrivals and round ends. An event loop
 advances every runnable actor until it yields. A barrier group (same config, same BarrierId) is released once every

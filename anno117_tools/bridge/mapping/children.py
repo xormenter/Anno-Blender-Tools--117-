@@ -1,4 +1,4 @@
-"""Building child objects from element lists and collecting them back (tasks/01 §9, §12a)."""
+"""Building child objects from element lists and collecting them back (docs/architecture.md)."""
 
 from __future__ import annotations
 
@@ -63,7 +63,7 @@ def _build_item(ctx: BuildContext, item: Element, parent_obj: bpy.types.Object) 
 
 
 def collect_children(owner_obj: bpy.types.Object, list_key: str) -> list[bpy.types.Object]:
-    """Objects owned by ``owner_obj`` for ``list_key`` (ownership rule of 01 §9), sorted by (order, name)."""
+    """Objects owned by ``owner_obj`` for ``list_key`` (ownership rule in docs/architecture.md), by (order, name)."""
     found: list[bpy.types.Object] = []
     stack: list[bpy.types.Object] = list(owner_obj.children)
     while stack:

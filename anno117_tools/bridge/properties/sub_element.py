@@ -1,4 +1,4 @@
-"""AnnoSubElement: one non-object element, flattened into its owner's sub_elements (01 §7)."""
+"""AnnoSubElement: one non-object element, flattened into its owner's sub_elements (docs/architecture.md)."""
 
 from __future__ import annotations
 

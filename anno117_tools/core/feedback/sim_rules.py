@@ -1,4 +1,4 @@
-"""Every guessed or tunable rule of the feedback simulation, as small pure functions (design doc 16 §2).
+"""Every guessed or tunable rule of the feedback simulation, as small pure functions .
 
 Each rule that is not settled by the game data is marked ``# (guess)`` so a game test can correct it in one place.
 """

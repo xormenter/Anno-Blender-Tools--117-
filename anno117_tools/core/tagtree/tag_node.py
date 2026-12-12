@@ -1,4 +1,4 @@
-"""One tag of a cfg/ifo/fc tag tree (not XML, see PLAN 03 §5). Mirrors anno-toolbox isd2070.SNode."""
+"""One tag of a cfg/ifo/fc tag tree (not XML, see docs/file-formats.md). Mirrors anno-toolbox isd2070.SNode."""
 
 from __future__ import annotations
 

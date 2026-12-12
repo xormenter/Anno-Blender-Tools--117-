@@ -1,4 +1,4 @@
-"""Block compression of one mip level: etcpak (BC1/4/5/7), numpy (BC1/BC4/BC5), texconv (optional).
+"""Block compression of one mip level: etcpak (BC1/4/5/7), numpy (BC1/BC4/BC5).
 
 etcpak is the only third-party import of ``core`` and is imported lazily.
 """
@@ -15,7 +15,6 @@ from numpy.typing import NDArray
 
 from ..errors import UnsupportedError
 from .dds_writer import DxgiFormat
-from .texconv_backend import encode_texconv, find_texconv
 
 log = logging.getLogger(__name__)
 
@@ -25,7 +24,6 @@ class EncoderBackend(str, Enum):
 
     ETCPAK = "ETCPAK"
     NUMPY = "NUMPY"
-    TEXCONV = "TEXCONV"
 
 
 def _load_etcpak() -> Any | None:
@@ -35,14 +33,12 @@ def _load_etcpak() -> Any | None:
         return None
 
 
-def available_backends(texconv_path: str | None = None) -> tuple[EncoderBackend, ...]:
+def available_backends() -> tuple[EncoderBackend, ...]:
     """Backends usable right now (NUMPY always)."""
     out: list[EncoderBackend] = []
     if _load_etcpak() is not None:
         out.append(EncoderBackend.ETCPAK)
     out.append(EncoderBackend.NUMPY)
-    if find_texconv(texconv_path) is not None:
-        out.append(EncoderBackend.TEXCONV)
     return tuple(out)
 
 
@@ -176,6 +172,4 @@ def encode(rgba: NDArray[Any], fmt: DxgiFormat, backend: EncoderBackend) -> byte
         return _encode_etcpak(a, fmt)
     if backend == EncoderBackend.NUMPY:
         return _encode_numpy(a, fmt)
-    if backend == EncoderBackend.TEXCONV:
-        return encode_texconv(a, fmt)
     raise UnsupportedError(f"unknown backend {backend!r}")

@@ -98,6 +98,14 @@ def test_particle_without_file(ctx: BuildContext) -> None:  # noqa: F811
     assert out == asset
 
 
+def test_show_particles_off_builds_no_preview(fx_ctx: BuildContext) -> None:
+    fx_ctx.settings = replace(fx_ctx.settings, show_particles=False)
+    asset = asset_with("Particles", PARTICLE)
+    root, out = round_trip(asset, fx_ctx)
+    assert out == asset
+    assert previews_of(_owner(root)) == []
+
+
 def test_preview_plays_the_recording_and_is_not_exported(fx_ctx: BuildContext) -> None:
     asset = asset_with("Particles", PARTICLE)
     root, out = round_trip(asset, fx_ctx)

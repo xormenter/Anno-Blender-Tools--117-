@@ -1,4 +1,4 @@
-"""Pure layout of the Timeline feedback lanes: blocks per actor row, step-boundary ticks and colours (16 §8.4)."""
+"""Pure layout of the Timeline feedback lanes: blocks per actor row, step-boundary ticks and colours."""
 
 from __future__ import annotations
 

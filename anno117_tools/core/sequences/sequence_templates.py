@@ -1,4 +1,4 @@
-"""Schema-correct defaults of new SEQUENCE / Track / TrackElement sub-elements (14 §3.5)."""
+"""Schema-correct defaults of new SEQUENCE / Track / TrackElement sub-elements."""
 
 from __future__ import annotations
 

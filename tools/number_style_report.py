@@ -1,7 +1,7 @@
 """Corpus check: which float text style (SHORTEST / FIXED6) do game files use?
 
 Usage: python tools/number_style_report.py [--game <game folder>] --sample 2000
-Requires tagtree.tag_reader.read_tree (T01).
+Requires tagtree.tag_reader.read_tree.
 """
 
 from __future__ import annotations

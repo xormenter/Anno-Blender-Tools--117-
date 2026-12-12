@@ -13,7 +13,6 @@ from anno117_tools.core.textures.bc_encoder import EncoderBackend, available_bac
 from anno117_tools.core.textures.dds_writer import DxgiFormat, level_size, write_dds
 from anno117_tools.core.textures.encode_worker import encode_texture_job, run_jobs
 from anno117_tools.core.textures.mipmaps import build_mips
-from anno117_tools.core.textures.texconv_backend import find_texconv
 from anno117_tools.core.textures.texture_export_plan import TextureJob, format_for_role
 
 HAS_ETCPAK = EncoderBackend.ETCPAK in available_backends()
@@ -179,12 +178,8 @@ def test_raw_formats() -> None:
     assert len(encode(a, DxgiFormat.R16G16B16A16_FLOAT, EncoderBackend.NUMPY)) == 4 * 4 * 8
 
 
-def test_backends_and_missing_texconv() -> None:
+def test_numpy_backend_always_available() -> None:
     assert EncoderBackend.NUMPY in available_backends()
-    missing = "Z:/nope/texconv.exe"  # fake path
-    assert find_texconv(missing) is None
-    with pytest.raises(UnsupportedError):
-        bc_encoder.encode_texconv(np.zeros((4, 4, 4), np.uint8), DxgiFormat.BC7_UNORM, missing)
 
 
 def test_missing_etcpak(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -1,4 +1,4 @@
-"""Drop keys a clip track can do without (constant or collinear runs), within a tolerance (14 §3.5)."""
+"""Drop keys a clip track can do without (constant or collinear runs), within a tolerance."""
 
 from __future__ import annotations
 

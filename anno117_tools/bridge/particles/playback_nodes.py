@@ -1,4 +1,4 @@
-"""The shared ``ANNO_RDP_Playback`` geometry node group (design note 17 §3.1).
+"""The shared ``ANNO_RDP_Playback`` geometry node group.
 
 Keeps the cache points of the current recording frame and draws each as a textured quad: camera-facing for
 view-aligned materials (spun by the rotation track), else turned by the rotation track as Euler angles. In the

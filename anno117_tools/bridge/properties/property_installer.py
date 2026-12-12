@@ -1,4 +1,4 @@
-"""Attaches the PropertyGroups to the ID types (01 §7). Called by class_registry after registration."""
+"""Attaches the PropertyGroups to the ID types (docs/architecture.md). Called by class_registry after registration."""
 
 from __future__ import annotations
 

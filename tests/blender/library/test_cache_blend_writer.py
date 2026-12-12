@@ -114,7 +114,7 @@ def test_unreadable_cfg_raises_and_leaves_nothing_behind(lib_env: LibEnv) -> Non
 
 
 def test_cache_blend_holds_no_preview_state(lib_env: LibEnv) -> None:
-    """14 §3.4: no Actions, no NLA preview tracks, no sequence state in a cache blend."""
+    """No Actions, no NLA preview tracks, no sequence state in a cache blend."""
     stale = bpy.data.actions.new("anno:stale_clip")
     out = cache_blend_path(lib_env.cache_root, LEAF)
     write_cache_blend(LEAF, lib_env.fs, out, lib_env.settings, previews=False)

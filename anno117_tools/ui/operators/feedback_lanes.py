@@ -1,4 +1,4 @@
-"""Click a feedback lane block in the Timeline: playhead to its start, select the step (16 §8.4)."""
+"""Click a feedback lane block in the Timeline: playhead to its start, select the step."""
 
 from __future__ import annotations
 

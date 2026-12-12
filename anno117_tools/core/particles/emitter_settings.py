@@ -1,4 +1,4 @@
-"""The PARTICLE cfg fields that change how its ``.rdp`` plays (design note 17 §3.3).
+"""The PARTICLE cfg fields that change how its ``.rdp`` plays.
 
 ``TimeScale`` speeds the recording up, ``Color`` and ``Alpha`` tint every sprite, and ``SubImageSize`` names the
 flipbook layout outright (columns, rows, cells), which beats guessing it from the texture.

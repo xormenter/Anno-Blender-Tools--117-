@@ -1,4 +1,4 @@
-"""ANNO_PT_simulation: the feedback simulation controls, a sub-panel of Feedback (16 §4.2, §4.3)."""
+"""ANNO_PT_simulation: the feedback simulation controls, a sub-panel of Feedback."""
 
 from __future__ import annotations
 

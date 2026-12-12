@@ -1,4 +1,4 @@
-"""The selection of the feedback editor (active config, loop, step) and the lookups its panel needs (16 §8.3)."""
+"""The selection of the feedback editor (active config, loop, step) and the lookups its panel needs."""
 
 from __future__ import annotations
 

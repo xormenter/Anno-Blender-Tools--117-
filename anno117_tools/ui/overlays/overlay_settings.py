@@ -1,6 +1,6 @@
 """Scene toggles for the viewport aids (gizmos and overlays), attached as ``Scene.anno_overlays``.
 
-EXCEPTION to "T10 owns properties" (agreed in T36): this small PropertyGroup is registered here and attached to
+EXCEPTION to "properties live in bridge/properties" : this small PropertyGroup is registered here and attached to
 the scene in ``register_extra`` (removed in ``unregister_extra``). All but the dummy names default to on; use
 ``overlay_enabled`` which also answers True when the property is missing (e.g. before registration).
 """

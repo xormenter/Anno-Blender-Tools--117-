@@ -141,7 +141,7 @@ def compare_bytes(a: bytes, b: bytes, *, unordered_lists: frozenset[str] = froze
     """Compare two serialized files; equal bytes are IDENTICAL, otherwise the parsed trees are compared."""
     if a == b:
         return CompareResult(CompareLevel.IDENTICAL, ())
-    from .tag_reader import read_tree  # lazy: written by T01
+    from .tag_reader import read_tree  # lazy
 
     result = compare_trees(read_tree(a), read_tree(b), unordered_lists=unordered_lists)
     if result.level == CompareLevel.IDENTICAL:

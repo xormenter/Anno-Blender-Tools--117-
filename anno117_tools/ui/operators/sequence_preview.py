@@ -1,4 +1,4 @@
-"""Operators of the sequence and clip preview (14 §3.1, §3.3): show a sequence, all assets, play / load clips."""
+"""Operators of the sequence and clip preview: show a sequence, all assets, play / load clips."""
 
 from __future__ import annotations
 

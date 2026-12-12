@@ -1,4 +1,4 @@
-"""BuildContext: state of one Element -> Blender build (tasks/01 §10)."""
+"""BuildContext: state of one Element -> Blender build (docs/architecture.md)."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Feedback lanes in the Timeline (Dope Sheet in Timeline mode): one row per actor below the summary (16 §8.4).
+"""Feedback lanes in the Timeline (Dope Sheet in Timeline mode): one row per actor below the summary.
 
 Drawn with ``gpu`` in the dope sheet WINDOW region; the draw handle is kept in ``SessionState``.
 """

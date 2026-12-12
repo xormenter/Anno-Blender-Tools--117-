@@ -1,4 +1,4 @@
-"""Sequence editor (14 §3.5) on a synthetic asset root."""
+"""Sequence editor on a synthetic asset root."""
 
 from __future__ import annotations
 

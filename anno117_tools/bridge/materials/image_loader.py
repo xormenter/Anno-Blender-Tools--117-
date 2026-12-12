@@ -1,4 +1,4 @@
-"""ImageLoader: loads the dds of a texture reference into a Blender Image (06 §5, G4)."""
+"""ImageLoader: loads the dds of a texture reference into a Blender Image."""
 
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ class ImageLoader:
         self.ctx = ctx
 
     def load(self, reference_text: str, role: str) -> bpy.types.Image | None:
-        """Image for ``reference_text`` (quality preference, G4), or the magenta placeholder when nothing exists.
+        """Image for ``reference_text`` (quality preference), or the magenta placeholder when nothing exists.
 
         Returns None for an empty reference. Failures while reading are logged and give the placeholder.
         """

@@ -63,7 +63,7 @@ def game(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def ctx(game: Path) -> Iterator[BuildContext]:
-    collection = bpy.data.collections.new("T19")
+    collection = bpy.data.collections.new("test")
     bpy.context.scene.collection.children.link(collection)
     build = BuildContext(
         registry=SchemaRegistry.load_default(),

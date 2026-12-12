@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 from ....core.domain.data_path import DataPath
 from ....core.errors import ExportBlockedError
-from ....core.textures.bc_encoder import EncoderBackend, available_backends
+from ....core.textures.bc_encoder import EncoderBackend
 from ....core.textures.encode_worker import run_jobs
 from ....core.textures.texture_export_plan import TextureJob
 from ....core.validation.issue import Severity
@@ -29,13 +29,13 @@ _PACK_SLOTS = {"normal": ("glow", "gloss"), "metal": ("ao",)}
 
 
 def target_stem(data_path: DataPath) -> str:
-    """``a/b/name.psd`` -> ``a/b/name`` (the dds is ``<stem>_0.dds``, G5)."""
+    """``a/b/name.psd`` -> ``a/b/name`` (the dds is ``<stem>_0.dds``)."""
     suffix = data_path.suffix
     return data_path.text[: -len(suffix)] if suffix else data_path.text
 
 
 def _slots(image: bpy.types.Image, role: str) -> dict[str, bpy.types.Image | None]:
-    """Main image plus optional pack images named by the ID properties ``anno_pack_<slot>`` (G6)."""
+    """Main image plus optional pack images named by the ID properties ``anno_pack_<slot>``."""
     import bpy as _bpy
 
     slots: dict[str, bpy.types.Image | None] = {role if role in _PACK_SLOTS else "main": image}
@@ -45,11 +45,7 @@ def _slots(image: bpy.types.Image, role: str) -> dict[str, bpy.types.Image | Non
     return slots
 
 
-def _backend(ctx: ExtractContext) -> str:
-    texconv = str(ctx.settings.texconv_path) if ctx.settings.texconv_path else None
-    available = available_backends(texconv)
-    if EncoderBackend.ETCPAK not in available and EncoderBackend.TEXCONV in available:
-        return EncoderBackend.TEXCONV.value
+def _backend() -> str:
     return EncoderBackend.ETCPAK.value  # a missing backend fails per job -> texture.encode_failed
 
 
@@ -92,7 +88,7 @@ def plan_textures(ctx: ExtractContext) -> list[PlannedFile]:
             except Exception as exc:
                 log.exception("texture %s cannot be read", name)
                 raise _block(ctx, name, export.data_path.text, exc) from exc
-            jobs.append(TextureJob(export.role, temp / str(index) / "t", rgba=rgba, backend=_backend(ctx)))
+            jobs.append(TextureJob(export.role, temp / str(index) / "t", rgba=rgba, backend=_backend()))
             pending.append((export.image, out_path, digest))
         if not jobs:
             return []

@@ -10,7 +10,7 @@ class Settings:
     cache_dir: Path
     worker_count: int = 2
     texture_quality: int = 0  # 0 = high (_0.dds)
-    texconv_path: Path | None = None
     log_level: str = "INFO"
     build_previews: bool = True
+    show_particles: bool = True
     preview_engine: str = "EEVEE"  # "EEVEE" or "WORKBENCH"

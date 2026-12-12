@@ -1,4 +1,4 @@
-"""Flipbook layout detection for particle textures (design note 17 §2.3).
+"""Flipbook layout detection for particle textures.
 
 ``MovieTexPath`` textures come in two animated layouts, and the ``.rdp`` does not say which:
 

@@ -1,4 +1,4 @@
-"""Edit the asset's SEQUENCE sub-elements in place (14 §3.5): add / duplicate / remove sequences, tracks, elements.
+"""Edit the asset's SEQUENCE sub-elements in place: add / duplicate / remove sequences, tracks, elements.
 
 ``sub_elements`` is flat and depth first; ``parent`` is an index. Inserting shifts the parents of later subs,
 removing drops a whole subtree and shifts them back. Export resolves model refs from ``ref_object``, so moving

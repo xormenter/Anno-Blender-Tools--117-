@@ -124,7 +124,7 @@ Env = tuple[BuildContext, ExtractContext, bpy.types.Object]
 
 @pytest.fixture
 def env() -> Iterator[Env]:
-    collection = bpy.data.collections.new("T24")
+    collection = bpy.data.collections.new("test")
     bpy.context.scene.collection.children.link(collection)
     registry = SchemaRegistry.load_default()
     mappers = MapperRegistry.discover()

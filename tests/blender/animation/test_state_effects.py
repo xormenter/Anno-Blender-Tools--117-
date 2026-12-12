@@ -1,4 +1,4 @@
-"""P2 of design note 14 on real assets: switched bone links, colour, sway, State box help (needs ANNO117_GAME_DIR)."""
+"""Condition-state effects on real assets: bone links, colour, sway, State box help (needs ANNO117_GAME_DIR)."""
 
 from __future__ import annotations
 

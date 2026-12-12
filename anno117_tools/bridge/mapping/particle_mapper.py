@@ -1,4 +1,4 @@
-"""ParticleMapper: PARTICLE parts as sphere Empties with a playback preview child (design note 17 §3.2)."""
+"""ParticleMapper: PARTICLE parts as sphere Empties with a playback preview child."""
 
 from __future__ import annotations
 
@@ -46,6 +46,8 @@ class ParticleMapper:
         obj.anno.kind = self.kind
         ctx.store(element, obj.anno.element)
         apply_transform(obj, element, asset_root_of(parent), ctx)
+        if not ctx.settings.show_particles:
+            return obj
         if stem and build_preview(obj, str(file_name), ctx, EmitterSettings.of(element)) is not None:
             try:
                 init_edit(obj, str(file_name), ctx.fs)

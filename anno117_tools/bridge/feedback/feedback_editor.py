@@ -1,4 +1,4 @@
-"""Edit the configs, loops and steps of a FEEDBACK_GROUP in place (16 §5, §8.3).
+"""Edit the configs, loops and steps of a FEEDBACK_GROUP in place.
 
 The group's ``sub_elements`` are flat and depth first (FeedbackDefinition > FeedbackConfig > SequenceDefinition >
 Loop > ElementContainer > Step; a Branch step holds BranchItem arms, each with a BranchPair holding its steps).

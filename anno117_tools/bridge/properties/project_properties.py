@@ -1,4 +1,4 @@
-"""AnnoProjectProperties: Scene.anno_project, project-wide state and the issue list (01 §7)."""
+"""AnnoProjectProperties: Scene.anno_project, project-wide state and the issue list (docs/architecture.md)."""
 
 from __future__ import annotations
 

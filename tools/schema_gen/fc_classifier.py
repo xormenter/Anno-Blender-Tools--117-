@@ -1,4 +1,4 @@
-"""Classifier for .fc feedback files (07 §1/§6, R3 §3, decisions I3/I5).
+"""Classifier for .fc feedback files.
 
 Element names follow the task: FC_DummyRoot, FC_DummyGroup, FC_Dummy, FC_FeedbackDefinition,
 FC_FeedbackConfig, FC_SequenceDefinition, FC_Loop (Loop0/1/2), FC_DefaultState, FC_Step, FC_BranchItem ...

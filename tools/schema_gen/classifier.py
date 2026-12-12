@@ -1,7 +1,7 @@
 """Classifier protocol: the file-type specific decisions of the schema generator.
 
 The scanner (scanner.py) is generic; a classifier tells it which nodes are elements in their own right,
-which children to leave raw, and how to correct field kinds. T16 adds ifo/fc classifiers.
+which children to leave raw, and how to correct field kinds.
 """
 
 from __future__ import annotations

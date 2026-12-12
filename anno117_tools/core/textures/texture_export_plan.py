@@ -17,7 +17,7 @@ TINY_SIDE = 16
 
 
 def format_for_role(role: str, width: int, height: int) -> DxgiFormat:
-    """Format per role (G5): diffuse/normal/metal BC7, height BC4, night glow and dye mask BC1.
+    """Format per role: diffuse/normal/metal BC7, height BC4, night glow and dye mask BC1.
 
     Tiny dye strips (a side of at most 16 px) and unknown roles are stored as RGBA8.
     """

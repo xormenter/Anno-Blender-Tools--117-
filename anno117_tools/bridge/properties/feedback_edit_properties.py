@@ -1,4 +1,4 @@
-"""Object.anno_feedback_edit: the selection of the Feedback panel and the proxies for values shown converted (16 §8.3).
+"""Object.anno_feedback_edit: the selection of the Feedback panel and the proxies for values shown converted.
 
 The indices are UI state of the FEEDBACK_GROUP object: ``config_index`` and ``step_index`` are indices into its
 ``sub_elements`` (they are the active indices of the two lists), ``loop_index`` is the loop number (0..2).

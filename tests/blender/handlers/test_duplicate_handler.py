@@ -44,7 +44,7 @@ def cleanup() -> Iterator[None]:
 
 
 def test_assumption_blender_duplicate_copies_uid_and_refs(cleanup: None) -> None:
-    """Records what bpy.ops.object.duplicate does by itself (results are in the T32 report)."""
+    """Records what bpy.ops.object.duplicate does by itself ."""
     duplicate_handler.unregister_extra()  # observe Blender alone
     try:
         a, b = make_part("nat_a", "ua"), make_part("nat_b", "ub")

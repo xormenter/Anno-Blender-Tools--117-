@@ -1,4 +1,4 @@
-"""An Action on an armature sampled into an AnimationClip: the inverse of ``build_action`` (14 §3.5).
+"""An Action on an armature sampled into an AnimationClip: the inverse of ``build_action``.
 
 ``build_action`` keys the basis ``rest_inverse @ local``; here ``local = rest_inverse^-1 @ basis``. Only bones with
 F-curves become tracks (an unkeyed root stands at the origin when read back, like a clip that does not name it).

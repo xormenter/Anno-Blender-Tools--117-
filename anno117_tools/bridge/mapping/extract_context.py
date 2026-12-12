@@ -1,4 +1,4 @@
-"""ExtractContext: state of one Blender -> Element extraction (tasks/01 §10)."""
+"""ExtractContext: state of one Blender -> Element extraction (docs/architecture.md)."""
 
 from __future__ import annotations
 

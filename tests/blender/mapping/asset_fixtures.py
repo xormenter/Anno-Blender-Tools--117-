@@ -1,4 +1,4 @@
-"""Shared helpers for the T20 tests: real mappers, hand-built assets."""
+"""Shared helpers for the tests: real mappers, hand-built assets."""
 
 from __future__ import annotations
 
@@ -76,7 +76,7 @@ def make_asset(extra_config: bool = False) -> ModelAsset:
 
 @pytest.fixture
 def real_ctx() -> Iterator[BuildContext]:
-    collection = bpy.data.collections.new("T20")
+    collection = bpy.data.collections.new("test")
     bpy.context.scene.collection.children.link(collection)
     ctx = BuildContext(
         registry=SchemaRegistry.load_default(),

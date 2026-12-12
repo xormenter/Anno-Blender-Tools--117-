@@ -1,4 +1,4 @@
-"""ImportService: cfg (+ ifo, fc, rdm) -> Blender objects as a cancellable job (PLAN 03 §2)."""
+"""ImportService: cfg (+ ifo, fc, rdm) -> Blender objects as a cancellable job."""
 
 from __future__ import annotations
 
@@ -201,7 +201,7 @@ class ImportService:
         return list(found)
 
     def _ensure_lib(self, st: _ImportState, asset: ModelAsset) -> Any:
-        """Phase ensure-lib (03 §2 step 5): build the sub-files (FILE cfgs) the library does not have yet.
+        """Phase ensure-lib: build the sub-files (FILE cfgs) the library does not have yet.
 
         Waits for the build job inside this job. Any failure only leaves the FILE objects as placeholders.
         """

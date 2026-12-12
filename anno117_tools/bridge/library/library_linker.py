@@ -1,4 +1,4 @@
-"""LibraryLinker: the SubFileProvider that links sub-files from the cache blends (PLAN 04 §4)."""
+"""LibraryLinker: the SubFileProvider that links sub-files from the cache blends."""
 
 from __future__ import annotations
 

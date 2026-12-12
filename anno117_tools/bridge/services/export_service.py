@@ -1,4 +1,4 @@
-"""ExportService: scene tree -> cfg / ifo / fc (and new animation) files in the mod folder, as a job (PLAN 03 §3)."""
+"""ExportService: scene tree -> cfg / ifo / fc (and new animation) files in the mod folder, as a job."""
 
 from __future__ import annotations
 
@@ -52,7 +52,7 @@ class ExportReport:
 
 
 class ExportService:
-    """Builds the export job. Any failure to extract or encode blocks this asset only (01 §12a)."""
+    """Builds the export job. Any failure to extract or encode blocks this asset only (docs/architecture.md)."""
 
     def __init__(self, context: Context, project: ProjectService | None = None) -> None:
         self.context = context

@@ -1,4 +1,4 @@
-"""Binding between an element's ORIENTATION_TRANSFORM and the Blender object transform (tasks/01 §9)."""
+"""Binding between an element's ORIENTATION_TRANSFORM and the Blender object transform (docs/architecture.md)."""
 
 from __future__ import annotations
 
@@ -106,7 +106,7 @@ def _set(item: Element, key: str, new: tuple[float, ...] | float, default: tuple
     return item.with_field(FieldValue(key, rounded))
 
 
-SWAY_KEY = "anno117_swaying"  # custom property of an object a procedural sway currently turns (14 §3.2)
+SWAY_KEY = "anno117_swaying"  # custom property of an object a procedural sway currently turns
 
 
 def sway_free_basis(obj: bpy.types.Object) -> Matrix:

@@ -1,4 +1,4 @@
-"""Operators of the sequence editor (14 §3.5): add / duplicate / remove sequences, tracks and track elements."""
+"""Operators of the sequence editor: add / duplicate / remove sequences, tracks and track elements."""
 
 from __future__ import annotations
 

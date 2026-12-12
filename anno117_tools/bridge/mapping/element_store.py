@@ -1,4 +1,4 @@
-"""Element <-> AnnoElementData conversion (tasks/01 §7). The only place that does it."""
+"""Element <-> AnnoElementData conversion (docs/architecture.md). The only place that does it."""
 
 from __future__ import annotations
 

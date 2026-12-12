@@ -1,4 +1,4 @@
-"""RdpNode: one tag of an ``.rdp`` particle file (design note 17 §2.1)."""
+"""RdpNode: one tag of an ``.rdp`` particle file."""
 
 from __future__ import annotations
 

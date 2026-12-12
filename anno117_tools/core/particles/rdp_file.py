@@ -1,4 +1,4 @@
-"""RdpFile: typed read access to a parsed ``.rdp`` (design note 17 §2.2-2.5); the nodes stay the source of truth."""
+"""RdpFile: typed read access to a parsed ``.rdp``; the nodes stay the source of truth."""
 
 from __future__ import annotations
 
@@ -100,7 +100,7 @@ class RdpFile:
         return tuple(RdpMaterial.of(m, fallback) for m in box.children if m.tag == "Material")
 
     def spans(self) -> tuple[npt.NDArray[np.int64], npt.NDArray[np.int64]]:
-        """(start frame, tick count) per particle. Looped particles may wrap past the last frame (17 §2.4)."""
+        """(start frame, tick count) per particle. Looped particles may wrap past the last frame."""
         n = self.particle_count
         starts = np.frombuffer(self.blob("P_Starts"), dtype="<u2", count=n).astype(np.int64)
         ends = np.frombuffer(self.blob("P_Ends"), dtype="<u2", count=n).astype(np.int64)

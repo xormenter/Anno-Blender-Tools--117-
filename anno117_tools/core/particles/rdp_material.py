@@ -1,4 +1,4 @@
-"""RdpMaterial: the preview-relevant fields of one ``Materials/Material`` of an ``.rdp`` (design note 17 §2.3)."""
+"""RdpMaterial: the preview-relevant fields of one ``Materials/Material`` of an ``.rdp``."""
 
 from __future__ import annotations
 

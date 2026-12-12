@@ -132,7 +132,7 @@ def test_encode_failure_blocks_with_issue(tmp_path: Path, monkeypatch: pytest.Mo
     image = _image("bad", 8)
     ctx = _ctx(tmp_path)
     _export(ctx, image, "diffuse")
-    monkeypatch.setattr(texture_step, "_backend", lambda _ctx: "BOGUS")
+    monkeypatch.setattr(texture_step, "_backend", lambda: "BOGUS")
     with pytest.raises(ExportBlockedError):
         texture_step.plan_textures(ctx)
     assert any(i.code == "texture.encode_failed" and i.severity == Severity.ERROR for i in ctx.issues)

@@ -1,4 +1,4 @@
-"""Armature object from rdm joint bind poses (T28)."""
+"""Armature object from rdm joint bind poses."""
 
 from __future__ import annotations
 

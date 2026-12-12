@@ -12,4 +12,4 @@ A Blender 5.3 extension for importing, editing and exporting Anno 117 assets: cf
 3. In the add-on preferences set **Game Folder** to the unpacked Anno 117 data (it is only read) and **Mod Folder** to where exported files should go.
 
 ## Contributing
-Developer setup, tests and conventions are in [docs/contributing.md](docs/contributing.md). Architecture rules are in `CLAUDE.md` and ADR-0001.
+Developer setup, tests and conventions are in [docs/contributing.md](docs/contributing.md). AI agents: read `AGENTS.md`. Architecture rules are in [docs/architecture.md](docs/architecture.md).

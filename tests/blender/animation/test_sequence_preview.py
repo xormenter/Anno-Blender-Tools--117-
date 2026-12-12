@@ -1,4 +1,4 @@
-"""Sequence and clip preview on a real asset (14 §5 tests): needs ANNO117_GAME_DIR."""
+"""Sequence and clip preview on a real asset: needs ANNO117_GAME_DIR."""
 
 from __future__ import annotations
 

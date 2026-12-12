@@ -1,4 +1,4 @@
-"""MapperRegistry: spec name -> Mapper, with PART / group fallbacks (tasks/01 §8, §10)."""
+"""MapperRegistry: spec name -> Mapper, with PART / group fallbacks (docs/architecture.md)."""
 
 from __future__ import annotations
 

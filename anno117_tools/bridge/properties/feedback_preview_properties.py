@@ -1,4 +1,4 @@
-"""Object.anno_feedback_preview: settings and saved preview-range state of the feedback preview (16 §4.2, §4.3).
+"""Object.anno_feedback_preview: settings and saved preview-range state of the feedback preview.
 
 Attached to the asset root in ``register_extra`` (like ``Scene.anno_library``). Update callbacks only schedule work.
 """

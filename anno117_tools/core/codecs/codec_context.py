@@ -33,7 +33,7 @@ class DecodeContext:
 
 @dataclass
 class EncodeContext:
-    """Encode options. ``ref_index``/``ref_name`` are set by the reference pass (T17)."""
+    """Encode options. ``ref_index``/``ref_name`` are set by the reference pass."""
 
     float_style: FloatStyle = FloatStyle.SHORTEST
     ref_index: Callable[[str, str], int | None] = _no_index  # (ref_list, target uid) -> index

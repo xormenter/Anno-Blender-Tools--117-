@@ -23,7 +23,7 @@ from mapping_helpers import FakeMapper
 
 @pytest.fixture
 def build_ctx() -> Iterator[BuildContext]:
-    collection = bpy.data.collections.new("T14")
+    collection = bpy.data.collections.new("test")
     bpy.context.scene.collection.children.link(collection)
     mappers = MapperRegistry(
         [FakeMapper(kinds.PART, ("*PART*",)), FakeMapper(kinds.MODEL, ("MODEL",))],

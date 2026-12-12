@@ -1,4 +1,4 @@
-"""Benchmark of import / export phases on a synthetic, scalable asset (PLAN 10 sec. 1 budgets).
+"""Benchmark of import / export phases on a synthetic, scalable asset (performance budgets).
 
 Run inside Blender (headless):
   blender -b --factory-startup --python-exit-code 1 -P tools/bench/bench_import_export.py -- [--models 20] [--files 300]

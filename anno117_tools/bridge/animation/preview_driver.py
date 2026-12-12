@@ -1,4 +1,4 @@
-"""Sequence and clip preview (14 §4.2): NLA strips on the armatures, frame range, markers, bits over time.
+"""Sequence and clip preview: NLA strips on the armatures, frame range, markers, bits over time.
 
 The sequence's bits are a second layer of the condition state (``sequence_conditions``); a frame handler updates
 it from the cached plan and runs the light ``apply_state(root, playback=True)`` only when the mask changes.
@@ -201,7 +201,7 @@ def _feedback_on(root: Any) -> bool:
 
 
 def _plan_seconds(root: Any, plan: PlaybackPlan, seconds: float) -> float:
-    """While the feedback preview runs, the sequence repeats inside its (longer) preview range (16 §4.3)."""
+    """While the feedback preview runs, the sequence repeats inside its (longer) preview range."""
     if plan.cycle > 0.0 and _feedback_on(root):
         return seconds % plan.cycle
     return seconds
@@ -236,7 +236,7 @@ def _realized_subs(root: Any) -> list[Any]:
 
 
 def _inherited(root: Any) -> int:
-    """The sequence bits of the asset a realized sub-asset sits in (14 §3.4); 0 for a top-level asset."""
+    """The sequence bits of the asset a realized sub-asset sits in; 0 for a top-level asset."""
     if not root.get(REALIZED_KEY):
         return 0
     outer = _asset_root(root.parent)

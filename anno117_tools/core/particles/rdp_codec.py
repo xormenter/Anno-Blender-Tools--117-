@@ -1,4 +1,4 @@
-"""Byte-exact reader and writer of the ``.rdp`` tag dialect (design note 17 §2.1).
+"""Byte-exact reader and writer of the ``.rdp`` tag dialect.
 
 ``<Tag>value</>`` closes with an anonymous ``</>``; a tag followed by another tag opens a container; blobs are
 ``CDATA[`` + uint32 LE length + raw bytes + ``]``. Closed nodes are followed by CRLF; the few files with other

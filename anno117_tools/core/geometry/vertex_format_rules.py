@@ -1,4 +1,4 @@
-"""Choose the rdm vertex format a mesh needs (05 section 4, R5 G10, R1 format table)."""
+"""Choose the rdm vertex format a mesh needs (see docs/meshes-and-coordinates.md)."""
 
 from __future__ import annotations
 

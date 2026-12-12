@@ -1,4 +1,4 @@
-"""AnnoFieldItem: one FieldValue of an element (01 §7)."""
+"""AnnoFieldItem: one FieldValue of an element (docs/architecture.md)."""
 
 from __future__ import annotations
 

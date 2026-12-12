@@ -58,7 +58,7 @@ def lod_paths(lod0: DataPath, fs: FileSource, max_lod: int = 4) -> list[DataPath
 
 
 def texture_candidates(text: str, quality: int) -> list[DataPath]:
-    """Candidate texture files for a reference (G4).
+    """Candidate texture files for a reference.
 
     `foo.psd` gives `foo_<quality>.dds`, then `foo_0.dds`. A reference that already ends in `.dds` is tried as
     written first; its stem has any trailing `_<digits>` removed before the two quality-based names are derived,

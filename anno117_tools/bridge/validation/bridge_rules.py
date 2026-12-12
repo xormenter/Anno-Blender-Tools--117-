@@ -1,4 +1,4 @@
-"""Validation rules that need Blender data: materials, mesh attributes, images, LODs, ifo polygons (T35).
+"""Validation rules that need Blender data: materials, mesh attributes, images, LODs, ifo polygons.
 
 ``run_bridge_rules(root, ctx)`` inspects the objects of one asset and returns ``Issue``s. Every issue's
 ``element_uid`` is the uid of the *object's* element, so Select and the fix-its find the object.

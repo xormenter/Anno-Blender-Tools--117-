@@ -1,4 +1,4 @@
-"""load_post handler: re-point linked cache blends to this machine's cache dir (PLAN 04 §4, decision J)."""
+"""load_post handler: re-point linked cache blends to this machine's cache dir."""
 
 from __future__ import annotations
 

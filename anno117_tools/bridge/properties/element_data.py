@@ -1,4 +1,4 @@
-"""AnnoElementData: one Element owned by an ID datablock (01 §7)."""
+"""AnnoElementData: one Element owned by an ID datablock (docs/architecture.md)."""
 
 from __future__ import annotations
 

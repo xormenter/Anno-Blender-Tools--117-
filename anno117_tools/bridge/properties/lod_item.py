@@ -1,4 +1,4 @@
-"""AnnoLodItem: one level of detail of a model object (01 §7)."""
+"""AnnoLodItem: one level of detail of a model object (docs/architecture.md)."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Info generators: bounding boxes and build blocker from the models of an asset (PLAN 08 §3)."""
+"""Info generators: bounding boxes and build blocker from the models of an asset."""
 
 from __future__ import annotations
 

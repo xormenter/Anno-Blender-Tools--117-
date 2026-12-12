@@ -1,4 +1,4 @@
-"""AnimationClip -> anim rdm bytes: the exact inverse of ``rdm_mesh_reader.read_rdm_animations`` (14 §3.5)."""
+"""AnimationClip -> anim rdm bytes: the exact inverse of ``rdm_mesh_reader.read_rdm_animations``."""
 
 from __future__ import annotations
 

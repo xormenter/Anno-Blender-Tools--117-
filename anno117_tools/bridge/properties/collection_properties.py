@@ -1,4 +1,4 @@
-"""AnnoCollectionProperties: Collection.anno, the data path of a library cache collection (01 §7)."""
+"""AnnoCollectionProperties: Collection.anno, the data path of a library cache collection (docs/architecture.md)."""
 
 from __future__ import annotations
 

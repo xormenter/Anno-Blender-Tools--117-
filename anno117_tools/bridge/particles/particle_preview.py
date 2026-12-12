@@ -1,4 +1,4 @@
-"""The playback preview under a PARTICLE Empty (design note 17 §3.2).
+"""The playback preview under a PARTICLE Empty.
 
 The Empty keeps owning the cfg element; its child ``<name>.fx`` is a viewport-only mesh object (kind NONE, never
 exported) that shows the shared cache mesh through the ``ANNO_RDP_Playback`` modifier. The child follows its

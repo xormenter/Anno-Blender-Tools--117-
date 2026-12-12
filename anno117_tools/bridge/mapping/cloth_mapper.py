@@ -1,4 +1,4 @@
-"""ClothMapper: CLOTH parts; same flow as MODEL, other spec and no AABB fields (T26)."""
+"""ClothMapper: CLOTH parts; same flow as MODEL, other spec and no AABB fields."""
 
 from __future__ import annotations
 

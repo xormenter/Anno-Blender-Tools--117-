@@ -84,4 +84,19 @@ Export the asset as usual. For every clip added with **Add as Anno Animation**, 
 - Clips move bones only. Moving a whole object does not create animation.
 - Linked sub-files cannot follow a sequence. Use **Make Real** to preview them.
 - Sampling uses a fixed 15 keys per second, not the original key times.
-- Open questions about game behaviour (`Speed`, `LoopCount`, effect restart flags) are listed in design note 14 §7.
+- Open questions about game behaviour (`Speed`, `LoopCount`, effect restart flags) are not yet verified in game.
+
+## Data model (for contributors)
+
+> **Caveat:** the format details in this section were deduced from the game files and may be wrong or incomplete; verify before relying on them.
+
+
+| Where | What |
+|---|---|
+| `Models/Config/Animations/Config` (ANIMATION) | `FileName` (anim rdm), `LoopCount`, `Scale`; the index in this list is the `AnimationID` |
+| anim rdm | per-joint key tracks, times in seconds (rate 15 in 99% of files); tracks match joints **by name** |
+| `Sequences/Config` (SEQUENCE) | `SequenceID`, `Speed`, `Looped`, `EffectRestartOffset`, `DisableEffects`, `RestartEffects`, `Track*` |
+| `Track/TrackElement` | `Type`, `StartTime`/`EndTime` (ms), then per type: 0 animation (`ModelID`, `AnimationID`), 1 effect (`ParticleID`), 2 state (`Condition` mask), 3 sound (`GUID`...) |
+| `Transformer/Config/Conditions` | bitmask on every transformer, see [condition state](condition-state.md) |
+
+A sequence does two things: it starts clips on models and it switches condition bits. Everything that depends on bits (visibility, state poses, colours, bone links, sway) belongs to the condition state. A clip plays at `1 / Scale` and repeats to fill its element. The sequence preview sets the NLA strips on the armatures; sequence state is session-only and never stored in library cache blends. The feedback side is in [feedback format](feedback-format.md).

@@ -1,4 +1,4 @@
-"""Evaluate a skinned mesh in the armature's rest pose (14 §4.3), restoring the pose setting afterwards."""
+"""Evaluate a skinned mesh in the armature's rest pose, restoring the pose setting afterwards."""
 
 from __future__ import annotations
 

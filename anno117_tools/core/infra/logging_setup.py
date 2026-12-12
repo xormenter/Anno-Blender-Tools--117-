@@ -1,4 +1,4 @@
-"""Logging for the add-on package: a rotating file in the cache directory plus stderr (01 §12a)."""
+"""Logging for the add-on package: a rotating file in the cache directory plus stderr (docs/architecture.md)."""
 
 from __future__ import annotations
 

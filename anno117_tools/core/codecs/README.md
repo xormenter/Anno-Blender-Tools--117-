@@ -1,6 +1,6 @@
 # core/codecs
 
-`ElementCodec` maps `TagNode` trees to schema-driven `Element` values and back (tasks/01 Section 4-6).
+`ElementCodec` maps `TagNode` trees to schema-driven `Element` values and back (docs/architecture.md).
 
 - `decode(node, spec, ctx)` / `decode_item(node, list_spec, ctx)`; `encode(element, ctx)` / `encode_item(element, list_spec, ctx)`.
 - Guarantee: `apply_style(encode(decode(n)), CFG)` serializes to the bytes of `n` for CFG/FC documents. Everything
@@ -19,7 +19,7 @@
 - `ctx.stats` counters: `raw_fragments`, `raw_containers`, `raw_elements`, `raw_whole_nodes`, `text_overrides`,
   `decode_errors`.
 
-## Document level (T17)
+## Document level
 - `document_codec.DocumentCodec`: whole file <-> `AssetDocument`. The ifo tree is nameless; its single `<Info>` child is
   decoded with `IFO_FILE` (tag `Info`) and re-wrapped on write. `AssetDocument.short_close` keeps legacy ifo files
   that close tags with `</>`.

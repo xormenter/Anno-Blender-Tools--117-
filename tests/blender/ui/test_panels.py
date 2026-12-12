@@ -94,7 +94,7 @@ def scene_objects() -> Iterator[dict[str, Any]]:
     root = _obj("T30Asset", kinds.ASSET, "MAIN")
     objs = {"ASSET": root}
     for kind, spec in ((kinds.MODEL, "MODEL"), (kinds.FILE, "FILE"), (kinds.PART, "COLLISION"), (kinds.LIGHT, "LIGHT")):
-        objs[kind] = _obj(f"T30{kind}", kind, spec, root)
+        objs[kind] = _obj(f"obj_{kind}", kind, spec, root)
     model = objs[kinds.MODEL]
     fields = model.anno.element.fields
     set_scalar(fields, "Name", FieldKind.STRING, "hello")

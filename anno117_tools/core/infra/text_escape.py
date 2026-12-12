@@ -1,4 +1,4 @@
-"""Reversible escaping of arbitrary bytes into printable text for Blender string properties (01 §6).
+"""Reversible escaping of arbitrary bytes into printable text for Blender string properties (docs/architecture.md).
 
 Rules: bytes 0x20-0x7E are kept, except backslash which becomes `\\`; every other byte becomes `\\xNN`
 (lowercase hex). `unescape(escape(b)) == b` for every byte string.

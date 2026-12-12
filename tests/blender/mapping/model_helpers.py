@@ -41,7 +41,7 @@ def rdm_bytes(materials: tuple[int, ...] = (0,) * 12, fmt: str = STATIC, scale: 
 
 
 def make_ctx(files: dict[str, bytes]) -> BuildContext:
-    collection = bpy.data.collections.new("T26")
+    collection = bpy.data.collections.new("test")
     bpy.context.scene.collection.children.link(collection)
     return BuildContext(
         registry=SchemaRegistry.load_default(),

@@ -1,6 +1,6 @@
 # bridge/properties
 
-Blender-side storage of the addon (contract: `tasks/01-architecture-contract.md` §7).
+Blender-side storage of the addon (see docs/architecture.md).
 
 - `PropertyGroup` classes, one per file, each exporting `BPY_CLASSES` and `REGISTER_PRIORITY`
   (leaf groups 0, sub_element 2, element_data 5, model/asset 7, ID groups and preferences 10).

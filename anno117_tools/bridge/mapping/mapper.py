@@ -1,4 +1,4 @@
-"""Mapper protocol: one element type <-> one kind of Blender object (tasks/01 §10)."""
+"""Mapper protocol: one element type <-> one kind of Blender object (docs/architecture.md)."""
 
 from __future__ import annotations
 

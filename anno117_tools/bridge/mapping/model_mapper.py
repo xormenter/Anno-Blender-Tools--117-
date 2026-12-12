@@ -1,4 +1,4 @@
-"""ModelMapper: MODEL parts as mesh objects with materials and LODs (T26)."""
+"""ModelMapper: MODEL parts as mesh objects with materials and LODs."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""The point-cloud cache of an ``.rdp`` (design note 17 §3.1): one vertex per tick, tracks as attributes.
+"""The point-cloud cache of an ``.rdp``: one vertex per tick, tracks as attributes.
 
 Shared by every PARTICLE that plays the same file; filled with ``foreach_set`` only (no per-tick Python).
 """

@@ -1,4 +1,4 @@
-"""Starts and stops the add-on logging (01 §12a). Runs first so every other module logs to the file."""
+"""Starts and stops the add-on logging (docs/architecture.md). Runs first so every other module logs to the file."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""ANNO_PT_animations: the ANIMATION clips of a skinned model of the asset as a list, each with Play (14 §3.3)."""
+"""ANNO_PT_animations: the ANIMATION clips of a skinned model of the asset as a list, each with Play."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Operators of the asset's condition state (09 §4, design note 15): set/toggle the state, add a transform, info."""
+"""Operators of the asset's condition state: set/toggle the state, add a transform, info."""
 
 from __future__ import annotations
 

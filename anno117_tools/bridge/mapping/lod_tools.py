@@ -1,4 +1,4 @@
-"""Loading and switching the LOD meshes of a model object (T26)."""
+"""Loading and switching the LOD meshes of a model object."""
 
 from __future__ import annotations
 

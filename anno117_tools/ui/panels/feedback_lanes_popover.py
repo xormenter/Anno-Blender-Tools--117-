@@ -1,4 +1,4 @@
-"""Timeline header popover "Feedback Lanes": lanes on / off and the config filter (16 §4.3)."""
+"""Timeline header popover "Feedback Lanes": lanes on / off and the config filter."""
 
 from __future__ import annotations
 

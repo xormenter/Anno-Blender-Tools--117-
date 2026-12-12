@@ -1,4 +1,4 @@
-"""Cache keys of library entries (G28: dependencies are hashed, not just the cfg mtime)."""
+"""Cache keys of library entries (dependencies are hashed, not just the cfg mtime)."""
 
 from __future__ import annotations
 

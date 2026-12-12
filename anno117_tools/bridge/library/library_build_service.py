@@ -1,4 +1,4 @@
-"""Builds library cache blends in background Blender workers, dependency first and resumable (04 §3)."""
+"""Builds library cache blends in background Blender workers, dependency first and resumable."""
 
 from __future__ import annotations
 
@@ -159,7 +159,7 @@ class LibraryBuildService:
         return self._job("Build library entries", list(data_paths))
 
     def build_folder(self, folder: DataPath) -> Job:
-        """Eager build of every cfg below ``folder`` (04 §3.5)."""
+        """Eager build of every cfg below ``folder``."""
         paths = [e.data_path for e in self.index.search("", limit=_ALL, folder=folder)]
         return self._job(f"Build {folder.text}", paths)
 

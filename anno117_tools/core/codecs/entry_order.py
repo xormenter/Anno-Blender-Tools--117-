@@ -1,4 +1,4 @@
-"""Merge an element's stored entry order with the schema order (tasks/01 Section 4)."""
+"""Merge an element's stored entry order with the schema order (docs/architecture.md)."""
 
 from __future__ import annotations
 

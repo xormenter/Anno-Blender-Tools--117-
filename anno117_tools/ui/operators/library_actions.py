@@ -1,6 +1,6 @@
-"""Library browser actions: import editable, add as sub-file, build folder / whole library (PLAN 04 §5, §3, §7).
+"""Library browser actions: import editable, add as sub-file, build folder / whole library.
 
-``anno.library_browse`` is the browser's own navigation (sets the folder, clears the search). It is not in 01 §11.
+``anno.library_browse`` is the browser's own navigation (sets the folder, clears the search).
 """
 
 from __future__ import annotations

@@ -50,3 +50,21 @@ colour, plus one to six sprite materials. Code: `core/particles/` (`RdpFile`, `R
 - How the rotation bytes encode non-billboard orientation is still unknown.
 - Authoring and baking new `.rdp` files is planned (`17-particles.md` phase 3). Unchanged files are referenced by
   path, so exports keep them as they are.
+
+## The `.rdp` format (for contributors)
+
+> **Caveat:** the format details in this section were deduced from the game files and may be wrong or incomplete; verify before relying on them.
+
+An `.rdp` is a **recorded particle animation**, not a simulation: per particle the frames it lives in, and per live particle-frame (a "tick") its position, rotation, scale and colour. The game plays it back as textured sprites. Frames are capped at 255 (16-bit indices).
+
+**Container.** Same text-tag dialect as other Anno files (`<Tag>value</>`, CRLF). Binary blobs are `<Tag>CDATA[ <uint32 LE byte length> <raw bytes> ]</>`. No header or version; the file starts with `<FrameCount>`. Reader/writer: `core/particles/rdp_codec.py` (byte-exact).
+
+**Header:** `FrameCount`, `FrameTime` (ms; 33.33 in most files), `Looped` (particles may wrap past the last frame), `ParticleCount`, `TotalTickCount` (length of every `T_*` track), `MaxScale`, `Center`/`Extents` (box that quantises positions), render flags `SelfOcclusion`, `Lighting`, `DoSort`, `Invincible`, optional `MaxSH`, `TexturePath`, `NormalMapPath`.
+
+**Materials** (`Materials/Material`, 1 to 6 per file; each particle picks one by `P_Materials`): `ViewAligned` (1 billboard, 0 oriented quad), `Additive`, `Order`, `Refractive`, `OpaqueWithDepth`, `DistanceFade`, `TerrainAdapt`, texture fields `MovieTexPath`, `MovieFPS` (flipbook speed), `MovieNormPath`, `MovieMotionPath`, `cropUVWH` (atlas rectangle), colour ramps, six-way lightmaps, `ColorBoost` (HDR multiplier), special shapes (`LineType`, `WaveParticle`...). Texture paths end in `.psd`; on disk the game uses `<stem>_0.dds`.
+
+**Per-particle tables** (length `ParticleCount`): `P_Starts` uint16, `P_Ends` uint16 (inclusive; `end < start` wraps across the loop seam in looped files), `P_Materials` uint8. Tick count rule: `TotalTickCount = sum((end - start) mod FrameCount + 1)`.
+
+**Per-tick tracks** (length `TotalTickCount`, particle-major then frame order): `T_Positions` 3 x uint16 (`Center + (v / 65535 * 2 - 1) * Extents`), `T_Rotations` 3 x uint8 (encoding not fully understood; byte 1 looks like the in-plane spin), `T_Scales` 3 x uint8 (`v / 255 * MaxScale`), `T_Colors` 4 x uint8 RGBA, optional `T_Occlusion`.
+
+**In the game:** a cfg `Particles/Config` part references the file; sequences start effects through TrackElement `Type 1` with `ParticleID`. At time t, frame = `t / FrameTime` (wrapped when looped); every particle whose range covers the frame is drawn as a quad. The cfg `Center`/`Extent` grow when particles exist, so cfg bounds should include the rdp box.

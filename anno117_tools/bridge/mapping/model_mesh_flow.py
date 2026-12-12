@@ -1,4 +1,4 @@
-"""Shared mesh flow of MODEL and CLOTH: rdm -> mesh on import, changed mesh -> MeshExport on export (T26)."""
+"""Shared mesh flow of MODEL and CLOTH: rdm -> mesh on import, changed mesh -> MeshExport on export."""
 
 from __future__ import annotations
 

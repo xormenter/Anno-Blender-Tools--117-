@@ -1,4 +1,4 @@
-"""PreviewUpdater: keeps generated preview trees in sync with the stored element (06 §3)."""
+"""PreviewUpdater: keeps generated preview trees in sync with the stored element."""
 
 from __future__ import annotations
 

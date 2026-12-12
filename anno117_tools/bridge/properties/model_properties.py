@@ -1,4 +1,4 @@
-"""AnnoModelProperties: LOD list and skinning flag of a model object (01 §7)."""
+"""AnnoModelProperties: LOD list and skinning flag of a model object (docs/architecture.md)."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""AnnoMaterialProperties: Material.anno, the MATERIAL element of a material (01 §7)."""
+"""AnnoMaterialProperties: Material.anno, the MATERIAL element of a material (docs/architecture.md)."""
 
 from __future__ import annotations
 

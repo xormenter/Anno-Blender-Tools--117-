@@ -55,7 +55,7 @@ def group_fields(fields: Any, schema: ShaderSchema | None) -> tuple[list[tuple[s
 
 
 def refresh_after_edit(mat: Any, catalog: Any) -> None:
-    """Rebuild the preview tree of ``mat`` (T19's depsgraph handler also does this when fields change)."""
+    """Rebuild the preview tree of ``mat``(the depsgraph handler also does this when fields change)."""
     try:
         refresh_material(mat, catalog)
     except Exception:

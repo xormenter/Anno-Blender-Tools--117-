@@ -1,4 +1,4 @@
-"""Frame-change and load hooks of the sequence preview (14 §4.2, §4.3)."""
+"""Frame-change and load hooks of the sequence preview."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""condition_state: the active condition state places, hides and writes back per state (design note 15)."""
+"""condition_state: the active condition state places, hides and writes back per state ."""
 
 from __future__ import annotations
 

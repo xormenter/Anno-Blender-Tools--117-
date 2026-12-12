@@ -1,1 +1,1 @@
-"""Feedback preview: simulated actors in the viewport (16 §3.5, §4)."""
+"""Feedback preview: simulated actors in the viewport."""

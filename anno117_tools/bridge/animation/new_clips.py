@@ -1,4 +1,4 @@
-"""New Anno animations: an ANIMATION sub-element that remembers a Blender Action, sampled on export (14 §3.5).
+"""New Anno animations: an ANIMATION sub-element that remembers a Blender Action, sampled on export.
 
 The link is the custom property ``anno_action`` (the Action's name) on the ANIMATION sub-element. Only sub-elements
 carrying it are written on export; imported clips without it are never rewritten (the original rdm stays).

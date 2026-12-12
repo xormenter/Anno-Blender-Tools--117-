@@ -1,4 +1,4 @@
-"""Operators of the feedback preview (16 §4.2, §4.3, §8.2): toggle, reroll, extend, fit range, clear, jump to a step."""
+"""Operators of the feedback preview: toggle, reroll, extend, fit range, clear, jump to a step."""
 
 from __future__ import annotations
 

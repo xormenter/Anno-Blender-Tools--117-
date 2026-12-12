@@ -1,4 +1,4 @@
-"""ANNO_PT_library: search, folder tree, selected entry details and the library actions (PLAN 04 §7).
+"""ANNO_PT_library: search, folder tree, selected entry details and the library actions.
 
 The preview collection is owned by this module: created in ``register_extra`` and removed in ``unregister_extra``.
 It is only a UI cache of preview images and holds no addon data (same kind of exception as ``overlay_settings``).

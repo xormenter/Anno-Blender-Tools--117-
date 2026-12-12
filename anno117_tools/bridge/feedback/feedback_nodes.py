@@ -90,7 +90,7 @@ def node_bytes(node: SubNode, key: str) -> bytes:
 
 
 def step_type_name(value: int | None) -> str:
-    """Name of a step type id (16 §1.2), ``Type N`` for unknown ones."""
+    """Name of a step type id, ``Type N`` for unknown ones."""
     if value is None:
         return "Step"
     return STEP_TYPE_NAMES.get(value, f"Type {value}")

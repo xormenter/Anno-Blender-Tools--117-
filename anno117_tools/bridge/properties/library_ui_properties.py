@@ -1,6 +1,6 @@
 """Scene.anno_library: state of the library browser (search text, current folder, result rows).
 
-EXCEPTION to "T10 owns properties" (same pattern as T36 ``overlay_settings``): this PropertyGroup is registered here
+EXCEPTION to "properties live in bridge/properties": this PropertyGroup is registered here
 and attached to the scene in ``register_extra`` (removed in ``unregister_extra``). The result rows are a plain
 collection refilled by ``refresh_results`` from the library index (``<cache_dir>/library_index.sqlite``); the index
 connection is kept for the session in ``SessionState`` (main thread only), like ``panel_services``.

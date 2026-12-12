@@ -1,4 +1,4 @@
-"""Procedural sway while the timeline plays (14 §3.2), from the winning ANIMATION_TRANSFORM.
+"""Procedural sway while the timeline plays, from the winning ANIMATION_TRANSFORM.
 
 ``Oscillation`` is taken as the swing angle in degrees, about the axes whose ``Rotation`` is not zero (the sign
 of ``Rotation`` is the direction). Without an ``Oscillation``, ``Rotation`` itself is the angle. Both readings are

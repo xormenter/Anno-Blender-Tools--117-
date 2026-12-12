@@ -8,4 +8,4 @@ Codes: `ref.broken`, `ref.dangling`, `export.no_mod_root`, `export.inside_game_d
 `ifo.polygon_self_intersect`, `ifo.off_grid`, `ifo.box_negative_extent` (fix `ifo.abs_extents`),
 `ifo.heightmap_size`, `ifo.no_bounding_box`, `structure.empty_main`, `structure.raw_elements`.
 
-Bridge-only checks (mesh attributes, Blender images) live in `bridge/validation/` (T35).
+Bridge-only checks (mesh attributes, Blender images) live in `bridge/validation/`.

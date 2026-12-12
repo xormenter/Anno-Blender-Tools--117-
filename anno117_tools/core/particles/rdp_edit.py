@@ -1,4 +1,4 @@
-"""RdpEdit: simple value edits of an ``.rdp``, applied to its nodes (design note 17 §2).
+"""RdpEdit: simple value edits of an ``.rdp``, applied to its nodes.
 
 The file stays a baked recording; these edits change its header values, its materials and the whole track at once:
 

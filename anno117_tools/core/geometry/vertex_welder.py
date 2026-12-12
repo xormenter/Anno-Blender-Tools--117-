@@ -50,7 +50,7 @@ def weld(corners: CornerArrays, fmt: VertexFormat) -> MeshArrays:
 
     Two corners merge when their vertex index and every attribute the format stores quantise to the same value
     (float16 for half elements, bytes for packed ones). Triangles are first stably sorted by material slot so
-    each slot becomes one contiguous submesh (G12); unused slots produce no submesh.
+    each slot becomes one contiguous submesh; unused slots produce no submesh.
     """
     c = int(corners.corner_vertex.shape[0])
     if c % 3 or corners.triangle_material.shape[0] != c // 3:

@@ -65,7 +65,7 @@ class CacheResult:
 
 
 class _GraphicsOnlySource:
-    """FileSource wrapper that hides the ifo / fc siblings (a library entry is graphics only, 04 §1)."""
+    """FileSource wrapper that hides the ifo / fc siblings (a library entry is graphics only)."""
 
     def __init__(self, inner: FileSource) -> None:
         self.inner = inner
@@ -169,7 +169,7 @@ def write_cache_blend(
 
 
 def _strip_preview_state(collection: Collection) -> None:
-    """A cache blend holds no Actions, NLA preview tracks or sequence state (14 §3.4): the preview is session-only."""
+    """A cache blend holds no Actions, NLA preview tracks or sequence state: the preview is session-only."""
     for obj in collection.all_objects:
         if obj.animation_data is not None:
             obj.animation_data_clear()

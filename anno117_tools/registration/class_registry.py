@@ -1,4 +1,4 @@
-"""Ordered discovery and (un)registration of bpy classes (tasks/01 §8)."""
+"""Ordered discovery and (un)registration of bpy classes (docs/architecture.md)."""
 
 from __future__ import annotations
 

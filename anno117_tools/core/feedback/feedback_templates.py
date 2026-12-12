@@ -1,4 +1,4 @@
-"""Schema-correct defaults of new feedback sub-elements: configs, loops, steps and branch arms (16 §1.2, §8.3)."""
+"""Schema-correct defaults of new feedback sub-elements: configs, loops, steps and branch arms."""
 
 from __future__ import annotations
 

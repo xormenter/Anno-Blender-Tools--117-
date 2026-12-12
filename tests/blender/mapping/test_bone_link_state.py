@@ -1,4 +1,4 @@
-"""BONELINK, COLOR and sway follow the condition state (14 §3.2), on a synthetic skinned asset."""
+"""BONELINK, COLOR and sway follow the condition state, on a synthetic skinned asset."""
 
 from __future__ import annotations
 

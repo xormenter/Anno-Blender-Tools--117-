@@ -1,4 +1,4 @@
-"""Generic, schema-driven element model (tasks/01 §4)."""
+"""Generic, schema-driven element model (docs/architecture.md)."""
 
 from __future__ import annotations
 

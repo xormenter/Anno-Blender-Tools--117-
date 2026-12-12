@@ -1,4 +1,4 @@
-"""Elements created from scratch (R5 G26/G27 defaults)."""
+"""Elements created from scratch (defaults)."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ def _vec(values: tuple[float, ...]) -> tuple[float, ...]:
 
 
 def new_main_element(registry: SchemaRegistry) -> Element:
-    """A fresh MAIN element with the defaults of the old addon (G26); entries missing in the schema are left out."""
+    """A fresh MAIN element with the defaults of the old addon; entries missing in the schema are left out."""
     spec = registry.spec("MAIN")
     known = {f.key for f in spec.fields}
     wanted = (
@@ -41,7 +41,7 @@ def new_main_element(registry: SchemaRegistry) -> Element:
 
 
 def new_orientation(registry: SchemaRegistry, transform: Transform) -> Element:
-    """A fresh ORIENTATION_TRANSFORM (Conditions 0) holding ``transform`` (G27)."""
+    """A fresh ORIENTATION_TRANSFORM (Conditions 0) holding ``transform``."""
     registry.spec("ORIENTATION_TRANSFORM")
     return Element(
         spec="ORIENTATION_TRANSFORM",
@@ -89,7 +89,7 @@ def new_part(
     overrides: tuple[FieldValue, ...] = (),
     with_transformer: bool = True,
 ) -> Element:
-    """A fresh element of ``spec_name`` (G24-G27): every required field with its default, then ``overrides``.
+    """A fresh element of ``spec_name``: every required field with its default, then ``overrides``.
 
     Config specs get their ``ConfigType``; ``name`` fills ``Name`` when the spec has it; specs with a
     ``Transformer`` list get one identity ORIENTATION_TRANSFORM.

@@ -1,4 +1,4 @@
-"""MaterialBuilder: MATERIAL Element <-> Blender Material (06 §4, §5)."""
+"""MaterialBuilder: MATERIAL Element <-> Blender Material."""
 
 from __future__ import annotations
 

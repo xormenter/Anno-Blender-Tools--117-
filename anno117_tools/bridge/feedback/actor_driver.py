@@ -1,4 +1,4 @@
-"""Drive the feedback actors: NLA clips, frame handler, preview range, debounced re-sim (16 §3.5, §4).
+"""Drive the feedback actors: NLA clips, frame handler, preview range, debounced re-sim.
 
 Per frame the handler is O(actors): a binary search into the actor's cached start array, one location / rotation /
 scale write and the visibility. No ``bpy.ops``. The state lives in ``SessionState``,

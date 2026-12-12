@@ -1,4 +1,4 @@
-"""An AnimationClip as a slotted Action on an armature (14 §3.3, 13 §F).
+"""An AnimationClip as a slotted Action on an armature.
 
 A track key is the joint's local transform ``L`` (Blender space, relative to its parent). Blender poses a bone as
 ``parent_pose @ rest_rel @ basis`` with ``rest_rel = parent.matrix_local^-1 @ bone.matrix_local``, so the keyed

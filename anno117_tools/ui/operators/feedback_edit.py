@@ -1,4 +1,4 @@
-"""Operators of the Feedback panel: configs, loops, steps and branch arms (16 §8.3)."""
+"""Operators of the Feedback panel: configs, loops, steps and branch arms."""
 
 from __future__ import annotations
 

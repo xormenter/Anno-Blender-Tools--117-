@@ -1,4 +1,4 @@
-"""Animation clips read from an anim rdm, in Blender space (14 §3.3)."""
+"""Animation clips read from an anim rdm, in Blender space."""
 
 from __future__ import annotations
 

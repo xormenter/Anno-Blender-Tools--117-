@@ -1,4 +1,4 @@
-"""Classifier for .ifo info files (08 §1, R3 §7, decisions H1-H4).
+"""Classifier for .ifo info files.
 
 The scanned node is the ``<Info>`` element (the CLI unwraps it); its children are the top-level tags.
 Every structured child becomes a spec ``IFO_<Tag>`` (an uncontained list in IFO_FILE); nested structures

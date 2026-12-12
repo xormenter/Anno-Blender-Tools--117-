@@ -1,4 +1,4 @@
-"""Write single fields of feedback sub-elements: values, name references, id lists and the GUID list (16 §8.3)."""
+"""Write single fields of feedback sub-elements: values, name references, id lists and the GUID list."""
 
 from __future__ import annotations
 

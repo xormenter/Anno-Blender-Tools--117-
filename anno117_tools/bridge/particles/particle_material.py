@@ -1,10 +1,10 @@
-"""Unlit sprite materials for ``.rdp`` previews (design note 17 §3.1).
+"""Unlit sprite materials for ``.rdp`` previews.
 
 colour = texture x tick colour (``anno_color``) x object colour (COLOR_TRANSFORM tint), alpha likewise;
 additive materials add their emission, the others blend over by alpha. Flipbook textures (``flipbook_grid``) show
 the cell of the particle's age: spread over its life, or at ``MovieFPS`` when that is set. ``cropUVWH`` then picks
 the atlas region. A colour ramp (``EmissiveRampPath``, else ``AlbedoRampPath``) recolours the sprite by its green
-channel. Six-way lightmaps are not previewed (17 §4 P2b).
+channel. Six-way lightmaps are not previewed.
 """
 
 from __future__ import annotations

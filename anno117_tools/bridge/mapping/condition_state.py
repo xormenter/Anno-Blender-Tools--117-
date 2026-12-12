@@ -1,6 +1,6 @@
-"""The active condition state of an asset (09 §4): which transformers apply, where objects stand, what shows.
+"""The active condition state of an asset: which transformers apply, where objects stand, what shows.
 
-Rules (design note 15): an ORIENTATION_TRANSFORM applies when all its condition bits are on, the last one that
+Rules : an ORIENTATION_TRANSFORM applies when all its condition bits are on, the last one that
 applies drives the object, Conditions 0 always applies. A VISIBILITY_TRANSFORM shows its part when one of its bits
 is on (0: always), as the toolbox viewer does. Other transformers with Conditions match like an ORIENTATION.
 
@@ -106,7 +106,7 @@ def asset_root(obj: Any) -> Any:
 
 
 def effective_conditions(root: Any) -> int:
-    """The state the viewport shows (14 §4.1): the user's bits | the previewed sequence's bits at this frame."""
+    """The state the viewport shows: the user's bits | the previewed sequence's bits at this frame."""
     asset = root.anno.asset
     return unsigned(asset.active_conditions) | unsigned(asset.sequence_conditions)
 
@@ -181,9 +181,11 @@ def preview_applying() -> bool:
 
 
 def animation_driven(obj: Any) -> bool:
-    """Whether ``obj`` hangs below a bone that may be posed: its world matrix then is no edit by the user
-    (14 §4.3), so it must never be written into an ORIENTATION. While the preview applies, every bone-linked
-    object counts (the pose of a cleared clip is not evaluated yet)."""
+    """Whether ``obj`` hangs below a bone that may be posed.
+
+    Its world matrix then is no edit by the user, so it must never be written into an ORIENTATION.
+    While the preview applies, every bone-linked object counts (the pose of a cleared clip is not evaluated yet).
+    """
     if obj.get(SWAY_KEY):
         return True
     seen = 0
@@ -262,7 +264,7 @@ def moved_off_binding(obj: Any) -> bool:
 
 
 def link_goal(obj: Any, active: int) -> tuple[Any, str] | None:
-    """(armature, bone name) of the BONELINK winning under ``active``, None without a usable link (14 §3.2)."""
+    """(armature, bone name) of the BONELINK winning under ``active``, None without a usable link."""
     data = obj.anno.element
     position = winners(data, active).get(BONELINK)
     if position is None:
@@ -394,7 +396,7 @@ def element_objects(root: Any) -> list[Any]:
 def apply_state(root: Any, playback: bool = False) -> None:
     """Re-place and show/hide every element of the asset under its effective condition state (viewport only).
 
-    ``playback``: the light path of a sequence preview (14 §4.2): nothing is written back into the ORIENTATIONs and
+    ``playback``: the light path of a sequence preview: nothing is written back into the ORIENTATIONs and
     only objects whose binding or visibility changes are touched.
     """
     with FieldEditGuard():
@@ -572,7 +574,7 @@ def bit_setters(root: Any, bit: int) -> list[Any]:
 
 
 def sequences_showing(obj: Any) -> list[Any]:
-    """The sequences under whose state bits ``obj`` is visible (14 §3.2), empty for a part without a VISIBILITY."""
+    """The sequences under whose state bits ``obj`` is visible, empty for a part without a VISIBILITY."""
     data = obj.anno.element
     if not any(sub.spec == VISIBILITY for sub in transformer_subs(data)):
         return []

@@ -61,9 +61,9 @@ def _from_preferences(prefs: Any) -> Settings:
         cache_dir=cache_dir,
         worker_count=int(prefs.worker_count),
         texture_quality=int(prefs.texture_quality),
-        texconv_path=_path_or_none(str(prefs.texconv_path)),
         log_level=str(prefs.log_level),
         build_previews=bool(prefs.build_previews),
+        show_particles=bool(prefs.show_particles),
         preview_engine=str(prefs.preview_engine),
     )
 
@@ -96,11 +96,16 @@ def default_worker_count() -> int:
 
 
 def default_cache_dir() -> Path:
-    """Default cache root. TODO(T03): replace with CacheDirectory.default_root() once T03 is merged (same rule)."""
-    local_app_data = os.environ.get("LOCALAPPDATA", "")
-    if os.name == "nt" and local_app_data:
-        return Path(local_app_data) / _APP_NAME / "cache"
-    return Path.home() / ".cache" / _APP_NAME
+    """Default cache root: Blender's per-user folder of this extension (same on every PC, set up by Blender).
+
+    Falls back to a folder below the home directory when Blender has no extension folder for the add-on
+    (headless runs, legacy installs).
+    """
+    try:
+        return Path(bpy.utils.extension_path_user(_ADDON_KEY, path="cache", create=True))
+    except Exception:
+        log.debug("no extension user folder for %r; using the home fallback", _ADDON_KEY, exc_info=True)
+        return Path.home() / ".cache" / _APP_NAME
 
 
 def _path_or_none(text: str) -> Path | None:

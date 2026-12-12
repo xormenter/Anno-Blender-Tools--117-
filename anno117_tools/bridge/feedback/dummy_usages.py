@@ -1,4 +1,4 @@
-"""Which feedback steps reference a dummy by name (16 §8.2)."""
+"""Which feedback steps reference a dummy by name."""
 
 from __future__ import annotations
 

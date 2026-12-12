@@ -1,4 +1,4 @@
-"""PreviewNodeGroupFactory: shared preview node groups per family and the per-material preview tree (06 §3)."""
+"""PreviewNodeGroupFactory: shared preview node groups per family and the per-material preview tree."""
 
 from __future__ import annotations
 

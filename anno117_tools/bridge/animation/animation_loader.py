@@ -1,4 +1,4 @@
-"""Load a model's ANIMATION clips as Actions when needed (14 §3.3).
+"""Load a model's ANIMATION clips as Actions when needed.
 
 An Action is cached in ``bpy.data`` by its key (file | rig signature | fps), so models sharing an anim rdm and a rig
 share one Action, and a change of the scene rate builds a new one. The addon never changes the scene rate.

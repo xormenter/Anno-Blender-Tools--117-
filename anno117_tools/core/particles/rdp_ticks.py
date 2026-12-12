@@ -1,4 +1,4 @@
-"""RdpTicks: the dequantised per-tick tracks of an ``.rdp`` (design note 17 §2.5), vectorised, in Anno space."""
+"""RdpTicks: the dequantised per-tick tracks of an ``.rdp``, vectorised, in Anno space."""
 
 from __future__ import annotations
 
@@ -27,9 +27,9 @@ def _track(rdp: RdpFile, tag: str, dtype: str, width: int, ticks: int) -> F32:
 class RdpTicks:
     """One row per live particle-frame, particle-major.
 
-    ``frame`` is wrapped into ``[0, FrameCount)``; ``rotation`` is the raw byte triple / 255 (encoding open, 17 §5);
+    ``frame`` is wrapped into ``[0, FrameCount)``; ``rotation`` is the raw byte triple / 255 (encoding open);
     ``color`` is RGBA in 0..1 as stored; ``age`` counts frames since the particle's birth, ``life`` is its frame count
-    (flipbooks animate over the particle's life, 17 §2.3).
+    (flipbooks animate over the particle's life).
     """
 
     particle: I32

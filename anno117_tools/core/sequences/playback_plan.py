@@ -1,7 +1,7 @@
-"""What a sequence plays over one cycle (14 §4.2): clip spans per model, condition bits over time, events.
+"""What a sequence plays over one cycle: clip spans per model, condition bits over time, events.
 
 Times are seconds of the preview timeline: stored ms / 1000 / the sequence's ``Speed`` (assumed to scale the whole
-timeline, 14 §7 q2). A clip plays at ``1 / Scale`` (toolbox ``clip_time``) and repeats to fill its element, at most
+timeline). A clip plays at ``1 / Scale`` (toolbox ``clip_time``) and repeats to fill its element, at most
 ``LoopCount`` times when that is above 0.
 """
 

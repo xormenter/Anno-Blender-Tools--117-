@@ -1,4 +1,4 @@
-"""BONELINK parenting: a part hangs on a joint of another model's skeleton (D4, T28).
+"""BONELINK parenting: a part hangs on a joint of another model's skeleton.
 
 ``BoneHash`` is the FNV-1a 32 hash of the joint name. The ORIENTATION_TRANSFORM of a bone-linked part is relative to
 the joint (its offsets are a few cm: the hand holding a tool), so the part's ``matrix_basis`` is that transform and its
@@ -128,7 +128,7 @@ def apply_bone_link(
 def extract_bone_link(obj: bpy.types.Object, element: Element) -> Element:
     """Write ``BoneHash`` from the parent bone of a bone-parented ``obj``.
 
-    A part may hold several BONELINKs (one per state, 14 §3.2) and the state switches the parent between their
+    A part may hold several BONELINKs (one per state) and the state switches the parent between their
     joints, so a parent that already matches any link's hash changes nothing. Only a joint the user picked by hand
     is written, into the link that wins under the asset's current state.
     """

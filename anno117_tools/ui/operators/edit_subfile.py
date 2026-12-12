@@ -1,4 +1,4 @@
-"""anno.edit_subfile / anno.edit_subfile_copy: turn a linked sub-file into an editable asset (PLAN 04 §5)."""
+"""anno.edit_subfile / anno.edit_subfile_copy: turn a linked sub-file into an editable asset."""
 
 from __future__ import annotations
 

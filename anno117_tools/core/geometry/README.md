@@ -2,7 +2,7 @@
 
 Pure numpy geometry code (no `bpy`/`mathutils`). One section per module; later tasks add their own section.
 
-## coordinate_system.py / quaternion.py (T04)
+## coordinate_system.py / quaternion.py
 
 The only Anno <-> Blender conversion (D1, `COORD_VERSION = 1`). Anno is Y-up, Blender is Z-up; Anno `(x, y, z)`
 maps to Blender `(x, z, y)`:
@@ -25,7 +25,7 @@ quaternion sign and Scale/NonUniformScale split); otherwise it decomposes (colum
 x scale, SVD for the closest rotation). Vertex arrays are float32, single transforms float64; positions are a
 pure permutation so `-0.0` survives.
 
-## vertex_format.py / rdm_mesh_reader.py / skeleton.py (T13)
+## vertex_format.py / rdm_mesh_reader.py / skeleton.py
 
 `read_rdm_meshes(data) -> RdmContent` decodes every mesh with `np.frombuffer` views over the whole vertex buffer (no
 per-vertex Python; 200k vertices in about 0.11 s). `VertexFormat` parses/describes layout names via the vendored
@@ -56,10 +56,10 @@ Rules (credit: anno-toolbox, MIT, `models/rdmmesh.py`, `formats/rdmglb.py`):
 - Skeleton joints: position as stored (the inverse bind pose) permuted to Blender; rotation un-conjugated, then
   `(x, y, z, w) -> (-x, -z, -y, w)`; parent `-1` for roots; name as latin-1 bytes.
 
-## corner_arrays.py / vertex_welder.py / vertex_codec.py / rdm_mesh_writer.py / rdm_meta.py (T18)
+## corner_arrays.py / vertex_welder.py / vertex_codec.py / rdm_mesh_writer.py / rdm_meta.py
 
 `weld(CornerArrays, VertexFormat) -> MeshArrays`: triangles are stably sorted by material slot (one `Submesh` per used
-slot, slot order, G12), then every corner is keyed by (vertex index, normal, tangent, sign, UVs, colours, joints,
+slot, slot order), then every corner is keyed by (vertex index, normal, tangent, sign, UVs, colours, joints,
 weights) **quantised to what the format stores** (`vertex_codec`: half -> float16, packed bytes -> `round((c+1)*127.5)`
 or `round(x*255)`). `np.unique` on the int32 key rows (as void) gives unique vertices; output order is order of first
 use, so a file already in that order is stable. Only streams the format has are kept.
@@ -73,7 +73,7 @@ skeleton index, bones per vertex and the skeletons; `to_json()/from_json()`. Not
 Because the bitangent is re-derived from N, T and the sign, its packed bytes may move by one step once; formats without
 `B` (and everything else) round-trip byte-identically.
 
-## bounds.py / vertex_format_rules.py (T18)
+## bounds.py / vertex_format_rules.py
 
 `Aabb`, `aabb_of_points`, `aabb_union`, `transform_aabb(aabb, matrix4)`, `main_bounds(parts, mesh_parts)` (Radius =
 |Extent|, E5). `derive_vertex_format(...)` picks the layout from skinning, colour sets and UV sets; `current` wins while

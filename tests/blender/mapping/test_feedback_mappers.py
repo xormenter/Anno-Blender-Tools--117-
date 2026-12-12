@@ -78,7 +78,7 @@ def fc_bytes() -> bytes:
 
 
 def new_ctx() -> Iterator[BuildContext]:
-    collection = bpy.data.collections.new("T25")
+    collection = bpy.data.collections.new("test")
     bpy.context.scene.collection.children.link(collection)
     mappers = MapperRegistry(
         [PartMapper(), GenericGroupMapper(), FeedbackGroupMapper(), DummyGroupMapper(), DummyMapper()]

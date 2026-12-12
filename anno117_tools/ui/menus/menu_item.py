@@ -1,4 +1,4 @@
-"""MenuItem: one operator entry of an Anno menu (tasks/01 Section 8)."""
+"""MenuItem: one operator entry of an Anno menu (docs/architecture.md)."""
 
 from __future__ import annotations
 

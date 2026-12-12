@@ -1,4 +1,4 @@
-"""AnnoObjectProperties: Object.anno, the Blender-side state of one scene object (01 §7, §9)."""
+"""AnnoObjectProperties: Object.anno, the Blender-side state of one scene object (docs/architecture.md)."""
 
 from __future__ import annotations
 

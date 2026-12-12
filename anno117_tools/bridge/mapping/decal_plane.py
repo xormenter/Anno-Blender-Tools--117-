@@ -1,4 +1,4 @@
-"""Shared unit plane (+-1 quad) used by every decal object (R5 G15)."""
+"""Shared unit plane (+-1 quad) used by every decal object."""
 
 from __future__ import annotations
 

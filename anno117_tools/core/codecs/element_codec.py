@@ -1,4 +1,4 @@
-"""Generic, schema-driven codec between TagNode trees and Element values (tasks/T12, tasks/01 Section 4-6)."""
+"""Generic, schema-driven codec between TagNode trees and Element values (see docs/architecture.md)."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""DecalMapper: DECAL parts as unit-plane meshes scaled by Extents (R5 G15)."""
+"""DecalMapper: DECAL parts as unit-plane meshes scaled by Extents."""
 
 from __future__ import annotations
 

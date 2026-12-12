@@ -1,4 +1,4 @@
-"""Export pipeline steps. ``bounds_step`` (T33) and ``texture_step`` (T31) replace their stub bodies later."""
+"""Export pipeline steps. ``bounds_step`` and ``texture_step`` replace their stub bodies later."""
 
 from __future__ import annotations
 

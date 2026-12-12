@@ -1,4 +1,4 @@
-"""AnnoMeshProperties: Mesh.anno, source and export bookkeeping of an rdm mesh (01 §7)."""
+"""AnnoMeshProperties: Mesh.anno, source and export bookkeeping of an rdm mesh (docs/architecture.md)."""
 
 from __future__ import annotations
 

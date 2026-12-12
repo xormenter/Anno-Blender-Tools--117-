@@ -1,4 +1,4 @@
-"""Skinned MODEL -> armature + mesh child, BONELINK parenting (T28)."""
+"""Skinned MODEL -> armature + mesh child, BONELINK parenting."""
 
 from __future__ import annotations
 

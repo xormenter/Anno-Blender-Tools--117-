@@ -1,4 +1,4 @@
-"""Build and clear the ``Feedback Preview`` collection of an asset (16 §3.5, §4.2).
+"""Build and clear the ``Feedback Preview`` collection of an asset.
 
 Each actor gets its own armature object and mesh objects that share the Armature / Mesh / Material datablocks of the
 unit library collection (objects are copied, data is not). Without a unit (no game folder, unknown cfg) an arrow

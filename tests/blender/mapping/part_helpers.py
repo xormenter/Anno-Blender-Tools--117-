@@ -30,7 +30,7 @@ __all__ = ["asset_with", "ctx", "extract_ctx", "item", "round_trip", "update"]
 
 @pytest.fixture
 def ctx() -> Iterator[BuildContext]:
-    collection = bpy.data.collections.new("T23")
+    collection = bpy.data.collections.new("test")
     bpy.context.scene.collection.children.link(collection)
     build = BuildContext(
         registry=SchemaRegistry.load_default(),

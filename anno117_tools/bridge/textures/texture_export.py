@@ -1,4 +1,4 @@
-"""Blender image -> numpy pixels, channel packing (G6) and content hash."""
+"""Blender image -> numpy pixels, channel packing and content hash."""
 
 from __future__ import annotations
 
@@ -42,7 +42,7 @@ def _gray(image: bpy.types.Image | None, height: int, width: int, default: float
 
 
 def pack_channels(slots: dict[str, bpy.types.Image | None], role: str) -> NDArray[np.float32]:
-    """Pack separate images into the game texture layout (G6).
+    """Pack separate images into the game texture layout.
 
     ``normal``: RG from slot ``normal``, B from slot ``glow`` (default 0), A from slot ``gloss`` (default 0).
     ``metal``: R from slot ``metal`` (default 0), G and B 0, A from slot ``ao`` (default 1).

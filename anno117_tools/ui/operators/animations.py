@@ -1,4 +1,4 @@
-"""anno.add_anno_animation: the armature's active Action becomes a new ANIMATION config (14 §3.5)."""
+"""anno.add_anno_animation: the armature's active Action becomes a new ANIMATION config."""
 
 from __future__ import annotations
 

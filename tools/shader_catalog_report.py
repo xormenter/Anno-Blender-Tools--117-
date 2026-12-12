@@ -20,7 +20,7 @@ from tools.dev_paths import add_game_dir_argument
 
 
 class _DiskSource:
-    """Minimal read-only FileSource over a folder (the real DirectorySource is T03)."""
+    """Minimal read-only FileSource over a folder ."""
 
     name = "disk"
 

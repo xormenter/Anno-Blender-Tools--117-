@@ -1,4 +1,4 @@
-"""AnnoImageProperties: Image.anno, the texture path and role of an image (01 §7)."""
+"""AnnoImageProperties: Image.anno, the texture path and role of an image (docs/architecture.md)."""
 
 from __future__ import annotations
 

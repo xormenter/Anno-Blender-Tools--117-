@@ -1,4 +1,4 @@
-"""AnnoIssueItem: one validation issue shown in the validation panel (01 §7)."""
+"""AnnoIssueItem: one validation issue shown in the validation panel (docs/architecture.md)."""
 
 from __future__ import annotations
 

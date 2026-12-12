@@ -1,4 +1,4 @@
-"""AnnoRawItem: one raw (unmapped) child node, stored escaped (01 §7)."""
+"""AnnoRawItem: one raw (unmapped) child node, stored escaped (docs/architecture.md)."""
 
 from __future__ import annotations
 

@@ -83,7 +83,7 @@ def enum_label(registry: SchemaRegistry, enum: str, value: int | str) -> str:
 
 
 def has_operator(idname: str) -> bool:
-    """True when the operator ``anno.<name>`` is registered (T29 may not have delivered it yet)."""
+    """True when the operator ``anno.<name>`` is registered."""
     prefix, _, name = idname.partition(".")
     return hasattr(bpy.types, f"{prefix.upper()}_OT_{name}")
 

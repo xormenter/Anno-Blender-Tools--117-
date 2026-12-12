@@ -1,4 +1,4 @@
-"""ANNO_PT_feedback: edit the feedback configs of an asset (actors, loops, steps), see 16 §8.3."""
+"""ANNO_PT_feedback: edit the feedback configs of an asset (actors, loops, steps)."""
 
 from __future__ import annotations
 

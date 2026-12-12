@@ -1,4 +1,4 @@
-"""UniqueNamer: readable unique names, generated up front (tasks/01 §9)."""
+"""UniqueNamer: readable unique names, generated up front (docs/architecture.md)."""
 
 from __future__ import annotations
 

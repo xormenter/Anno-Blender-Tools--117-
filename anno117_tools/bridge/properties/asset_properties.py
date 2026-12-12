@@ -1,4 +1,4 @@
-"""AnnoAssetProperties: asset-level data of an ASSET root object (01 §7)."""
+"""AnnoAssetProperties: asset-level data of an ASSET root object (docs/architecture.md)."""
 
 from __future__ import annotations
 

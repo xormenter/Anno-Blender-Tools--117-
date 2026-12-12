@@ -74,7 +74,7 @@ class AssetMapper:
         ctx.objects_by_uid[main.uid] = root
         ctx.build_children(main, root, lists)
         self._link_bones(main, lists, ctx)
-        for obj in element_objects(root):  # the base state's viewport colours (14 §3.2)
+        for obj in element_objects(root):  # the base state's viewport colours
             apply_color(obj, 0)
 
         if asset.info is not None:
@@ -87,7 +87,7 @@ class AssetMapper:
 
     @staticmethod
     def _link_bones(main: Element, lists: tuple[str, ...], ctx: BuildContext) -> None:
-        """Post-build hook (T28): parent every part with a BONELINK_TRANSFORM to its bone."""
+        """Post-build hook: parent every part with a BONELINK_TRANSFORM to its bone."""
         models = [ctx.objects_by_uid.get(item.uid) for item in main.items("Models")]
         for key in lists:
             for item in main.items(key):
