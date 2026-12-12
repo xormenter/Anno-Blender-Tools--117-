@@ -48,7 +48,7 @@ class AnnoFeedbackPreviewProperties(bpy.types.PropertyGroup):
     animate: BoolProperty(
         name="Animate Units",
         description="Play the unit animations. Off: units glide along their paths in one pose, which plays much faster",
-        default=True,
+        default=False,
         update=_resim,
     )  # type: ignore[valid-type]
     show_props: BoolProperty(
