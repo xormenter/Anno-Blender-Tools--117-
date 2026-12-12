@@ -26,6 +26,7 @@ Paths outside the repo (game folder, Blender, anno-toolbox) come only from `tool
 Corpus tests (`@pytest.mark.corpus`) run in light mode by default (a few game files each). Set `ANNO117_TESTS=full` for larger samples (capped at a few dozen files); `-m "not corpus"` skips them.
 Game files are read-only and never copied into the repo; corpus tests need `ANNO117_GAME_DIR` (`@pytest.mark.corpus`).
 Set the game dir (`game_dir` in `local_paths.toml`, or `ANNO117_GAME_DIR`) before any test run; without it corpus tests and about 26 Blender tests skip silently (364 passed / 36 skipped instead of 390 / 10). Check skip reasons (`-rs`) before calling a run green.
+Texture tests need etcpak: core tests use `.venv` (has it); Blender tests use `.blender-deps`, which must hold etcpak + archspec (rebuild: `.venv\Scripts\python -m pip install --target .blender-deps --no-deps anno117_tools/wheels/archspec-*.whl anno117_tools/wheels/etcpak-*win_amd64.whl`). If texture tests fail/skip for etcpak, run that command instead of treating it as unrelated.
 A new git worktree lacks the gitignored machine files: copy `local_paths.toml` and junction `.venv`, `.blender-deps` and `anno117_tools/wheels` from the main checkout (`cmd /c mklink /J .venv <main>\.venv`), or tests abort or skip.
 
 ## Releases (automatic zip)
