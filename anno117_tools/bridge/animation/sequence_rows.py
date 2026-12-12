@@ -71,6 +71,14 @@ def sequence_by_uid(root: Any, uid: str) -> Sequence | None:
     return next((s for s in asset_sequences(root) if s.uid == uid), None) if uid else None
 
 
+def has_clips(model: Any) -> bool:
+    """True when ``model`` has an ANIMATION config (``bool(model_clips(model))`` without reading any field)."""
+    return any(
+        str(sub.spec) == ANIMATION and str(sub.list_key) == ANIMATIONS_LIST and int(sub.parent) == -1
+        for sub in model.anno.element.sub_elements
+    )
+
+
 def model_clips(model: Any) -> list[tuple[str, float, int]]:
     """(FileName, Scale, LoopCount) per ANIMATION config of a model object; the position is the AnimationID."""
     clips = []

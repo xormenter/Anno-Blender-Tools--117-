@@ -63,6 +63,7 @@ def _args() -> argparse.Namespace:
     parser.add_argument("--draws", type=int, default=200)
     parser.add_argument("--step", type=int, default=-1, help="sub_elements index of the step to edit (-1: first)")
     parser.add_argument("--top", type=int, default=30)
+    parser.add_argument("--all-panels", action="store_true", help="time every ANNO_PT_* panel per active object")
     return parser.parse_args(sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else [])
 
 
@@ -94,6 +95,9 @@ def main() -> None:
     print(f"[panel] sub_elements={len(subs)} step={step} ({subs[step].spec if len(subs) > step else '-'})")
 
     context = _Context(bpy.context, group)
+    if args.all_panels:
+        _all_panels(bpy, root, group, args)
+        return
 
     def draw_all() -> None:
         for cls in (ANNO_PT_feedback, ANNO_PT_simulation):
@@ -115,6 +119,78 @@ def main() -> None:
     out = io.StringIO()
     pstats.Stats(profiler, stream=out).sort_stats("cumulative").print_stats(args.top)
     print(out.getvalue())
+
+
+def _all_panels(bpy: Any, root: Any, group: Any, args: argparse.Namespace) -> None:
+    """Time each ANNO_PT_* panel (poll + draw, every sub-section open) with root, feedback group and a mesh active."""
+    ours = (c for c in bpy.types.Panel.__subclasses__() if c.__name__.startswith("ANNO_PT_"))
+    panels = sorted(ours, key=lambda c: c.__name__)
+    mesh = next((o for o in root.children_recursive if o.type == "MESH"), None)
+    actives = {"root": root, "feedback": group, "mesh": mesh}
+    worst: list[tuple[float, str]] = []
+    for label, active in actives.items():
+        if active is None:
+            continue
+        context = _Context(bpy.context, active)
+        for o in bpy.context.view_layer.objects:
+            o.select_set(o == active)
+        bpy.context.view_layer.objects.active = active
+        total = 0.0
+        for cls in panels:
+            holder = _holder(cls)
+
+            def once(cls: Any = cls, holder: Any = holder, context: Any = context) -> bool:
+                poll = getattr(cls, "poll", None)
+                if poll is not None and not poll(context):
+                    return False
+                if hasattr(cls, "draw_header"):
+                    cls.draw_header(holder, context)
+                cls.draw(holder, context)
+                return True
+
+            try:
+                for _ in range(3):
+                    shown = once()
+                t = time.perf_counter()
+                for _ in range(args.draws):
+                    once()
+                ms = (time.perf_counter() - t) * 1000.0 / args.draws
+            except Exception as exc:
+                print(f"[{label}] {cls.__name__}: error {exc!r}")
+                continue
+            total += ms
+            worst.append((ms, f"{label}:{cls.__name__}"))
+            print(f"[{label}] {cls.__name__:28s} {'shown' if shown else 'hidden'} {ms:8.3f} ms")
+        print(f"[{label}] TOTAL {total:.3f} ms/redraw")
+    worst.sort(reverse=True)
+    for _ms, name in [w for w in worst if "ANNO_PT_element" not in w[1]][:3]:
+        label, cname = name.split(":")
+        context = _Context(bpy.context, actives[label])
+        cls = getattr(bpy.types, cname)
+        holder = _holder(cls)
+        print(f"===== {name}")
+        profiler = cProfile.Profile()
+        profiler.enable()
+        for _ in range(args.draws):
+            cls.draw(holder, context)
+        profiler.disable()
+        out = io.StringIO()
+        pstats.Stats(profiler, stream=out).sort_stats("cumulative").print_stats(args.top)
+        print(out.getvalue())
+
+
+def _holder(cls: Any) -> Any:
+    """A stand-in ``self`` for a Panel: layout is the stub, anything else resolves on the panel class."""
+
+    class _H:
+        layout = _Stub()
+        bl_idname = cls.__name__
+
+        def __getattr__(self, name: str) -> Any:
+            value = getattr(cls, name)
+            return value.__get__(self) if hasattr(value, "__get__") and callable(value) else value
+
+    return _H()
 
 
 main()

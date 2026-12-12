@@ -373,14 +373,18 @@ def _descendants(root: Any) -> Iterator[tuple[Any, bool]]:
     A sub-asset made real starts hidden when its FILE is: Blender does not hide children with their parent.
     """
     start = bool(root.get(REALIZED_KEY)) and bool(root.anno.condition_hidden)
-    stack = [(child, start) for child in root.children]
+    # ``Object.children`` scans every object of the file per call: map the subtree in one pass instead (same order).
+    kids: dict[Any, list[Any]] = {}
+    for obj in root.children_recursive:
+        kids.setdefault(obj.parent, []).append(obj)
+    stack = [(child, start) for child in kids.get(root, ())]
     while stack:
         obj, parent_hidden = stack.pop(0)
         yield obj, parent_hidden
         if obj.get(REALIZED_KEY):  # a Make Real sub-asset has its own asset space and state (apply_state)
             continue
         hidden = parent_hidden or bool(obj.anno.condition_hidden)
-        stack.extend((child, hidden) for child in obj.children)
+        stack.extend((child, hidden) for child in kids.get(obj, ()))
 
 
 def element_objects(root: Any) -> list[Any]:
@@ -542,14 +546,24 @@ def known_states(root: Any) -> tuple[tuple[int, ...], tuple[int, ...], tuple[tup
     return tuple(sorted(sequences)), tuple(sorted(transformers)), named
 
 
-def bit_users(root: Any, bit: int) -> list[Any]:
-    """The element objects of ``root`` with a transformer that uses condition bit ``bit``."""
+def bit_users(root: Any, bit: int, masks: list[tuple[Any, int]] | None = None) -> list[Any]:
+    """The element objects of ``root`` with a transformer that uses condition bit ``bit``.
+
+    ``masks``: ``used_masks(root)`` when the caller asks for many bits (one walk and one read of the transformers).
+    """
     flag = 1 << bit
-    return [
-        obj
-        for obj in element_objects(root)
-        if any(conditions_of(sub) & flag for sub in transformer_subs(obj.anno.element))
-    ]
+    return [obj for obj, mask in (used_masks(root) if masks is None else masks) if mask & flag]
+
+
+def used_masks(root: Any) -> list[tuple[Any, int]]:
+    """(element object, OR of the condition masks of its transformers) for every element object of ``root``."""
+    result = []
+    for obj in element_objects(root):
+        mask = 0
+        for sub in transformer_subs(obj.anno.element):
+            mask |= conditions_of(sub)
+        result.append((obj, mask))
+    return result
 
 
 def bit_setters(root: Any, bit: int) -> list[Any]:

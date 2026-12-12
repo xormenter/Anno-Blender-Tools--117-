@@ -8,7 +8,7 @@ from typing import Any, ClassVar
 import bpy
 
 from ...bridge.animation.preview_driver import has_preview
-from ...bridge.animation.sequence_rows import model_clips
+from ...bridge.animation.sequence_rows import has_clips
 from ...bridge.error_log import report_error
 from .panel_helpers import draw_operator, find_asset_root
 
@@ -22,7 +22,7 @@ def skinned_models(root: Any) -> list[Any]:
     """The armatures of the asset that have ANIMATION configs, in hierarchy order."""
     if root is None:
         return []
-    return [o for o in root.children_recursive if o.type == "ARMATURE" and model_clips(o)]
+    return [o for o in root.children_recursive if o.type == "ARMATURE" and has_clips(o)]
 
 
 def animation_model(context: Any) -> Any:
@@ -73,7 +73,7 @@ class ANNO_PT_animations(bpy.types.Panel):
             root = find_asset_root(model)
             if root is not None and len(skinned_models(root)) > 1:
                 layout.prop(root.anno.asset, "animation_model", text="Model", icon="ARMATURE_DATA")
-            if model_clips(model):
+            if has_clips(model):
                 layout.template_list(
                     "ANNO_UL_clips",
                     "",

@@ -19,6 +19,7 @@ from ...bridge.mapping.condition_state import (
     known_states,
     sequences_showing,
     unsigned,
+    used_masks,
 )
 from ...core.game_data.condition_catalog import ConditionCatalog
 from .catalog_access import catalogs
@@ -80,13 +81,14 @@ def _bit_title(conditions: Any, labels: dict[int, str], bit: int) -> str:
 def _draw_bit_help(layout: Any, root: Any, conditions: Any, catalog: Any, bits: list[int]) -> None:
     """Per used bit: its label button, the sequences that set it and how many parts use it (each with Select)."""
     labels = condition_labels(root)
+    masks = used_masks(root)
     for bit in bits:
         box = layout.box()
         row = box.row(align=True)
         row.label(text=_bit_title(conditions, labels, bit))
         draw_operator(row, "anno.set_condition_label", text="", icon="GREASEPENCIL", bit=bit)
         setters = bit_setters(root, bit)
-        users = bit_users(root, bit)
+        users = bit_users(root, bit, masks)
         for sequence in setters[:MAX_HELP_ROWS]:
             row = box.row(align=True)
             row.label(text=f"set by {sequence_title(catalog, sequence)}", icon="ACTION")
