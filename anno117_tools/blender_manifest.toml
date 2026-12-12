@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 id = "anno117_tools"
 version = "0.9.3"
-name = "Anno 117 Tools"
+name = "Anno 117 Blender Tools"
 tagline = "Import and export Anno 117 assets"
 maintainer = "xormenter"
 type = "add-on"

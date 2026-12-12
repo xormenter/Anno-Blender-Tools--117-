@@ -1,4 +1,4 @@
-# Anno 117 Tools
+# Anno 117 Blender Tools
 
 A Blender 5.3 extension for importing, editing and exporting **Anno 117 – Pax Romana** assets: `.cfg` / `.ifo` / `.fc` data, `.rdm` models, `.rdp` particle effects, materials and textures.
 
