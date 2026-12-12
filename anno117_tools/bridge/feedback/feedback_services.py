@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 import math
+import time
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from types import MappingProxyType
@@ -43,37 +44,49 @@ _Resolve = Callable[[int], AssetRecord | None]
 _NO_RECORDS: Mapping[int, AssetRecord] = MappingProxyType({})
 
 
-def _overlay(mod_root: Path | None, index: AssetIndex, check: bool) -> ModOpsOverlay | None:
-    """The cached overlay of ``mod_root``, re-read when ``check`` finds the patch files changed."""
+def _overlay(mod_root: Path | None, index: AssetIndex, check: bool, recheck_after: float = 0.0) -> ModOpsOverlay | None:
+    """The cached overlay of ``mod_root``, re-read when ``check`` finds the patch files changed.
+
+    A check re-reads every patch file of the mod folder; ``recheck_after`` skips it when the last check is younger
+    than that many seconds (panel redraws run every frame during playback).
+    """
     if mod_root is None or not mod_root.is_dir():
         return None
     cache = get_session().feedback_overlay
     cached = cache.get("overlay")
-    if (
-        isinstance(cached, ModOpsOverlay)
-        and cache.get("root") == str(mod_root)
-        and not (check and not cached.is_current(mod_root))
-    ):
-        return cached
+    if isinstance(cached, ModOpsOverlay) and cache.get("root") == str(mod_root):
+        if not check:
+            return cached
+        now = time.monotonic()
+        if recheck_after > 0.0 and now - float(cache.get("checked", -math.inf)) < recheck_after:
+            return cached
+        current = cached.is_current(mod_root)
+        cache["checked"] = time.monotonic()
+        if current:
+            return cached
     overlay = ModOpsOverlay.read(mod_root, index.resolve)
     cache["overlay"] = overlay
     cache["root"] = str(mod_root)
+    cache["checked"] = time.monotonic()
     return overlay
 
 
-def _record_resolver(project: ProjectService, check: bool) -> _Resolve | None:
+def _record_resolver(project: ProjectService, check: bool, recheck_after: float = 0.0) -> _Resolve | None:
     index = project.asset_index()
     if index is None:
         return None
-    overlay = _overlay(project.mod_root, index, check)
+    overlay = _overlay(project.mod_root, index, check, recheck_after)
     records = None if overlay is None else overlay.records()
     return lambda guid: index.resolve(guid, records)
 
 
-def unit_resolver(context: Context) -> UnitResolver | None:
-    """A resolver over the asset index plus the mod folder's ModOps patches; None without a game asset index."""
+def unit_resolver(context: Context, recheck_after: float = 0.0) -> UnitResolver | None:
+    """A resolver over the asset index plus the mod folder's ModOps patches; None without a game asset index.
+
+    ``recheck_after``: see ``_overlay`` (UI drawing passes a second; actions that build from it pass nothing).
+    """
     try:
-        resolve = _record_resolver(ProjectService(context), True)
+        resolve = _record_resolver(ProjectService(context), True, recheck_after)
         return None if resolve is None else UnitResolver(resolve)
     except Exception:
         report_error("unit resolver failed", logger=log)

@@ -478,6 +478,12 @@ def _units_ready(uid: str) -> None:
 
     def later() -> None:
         _state(uid)["units_pending"] = False
+        # Reusing the actors and only re-adding their strips was not enough: they still slid along in one pose until
+        # "Animate" was toggled (which builds fresh actors). Drop the signature so this pass rebuilds them too.
+        root = _root(uid)
+        collection = actor_builder.collection_of(root) if root is not None else None
+        if collection is not None and collection.get(actor_builder.SIGNATURE_KEY) is not None:
+            del collection[actor_builder.SIGNATURE_KEY]
         _reapply(uid)
 
     add_timer(__name__, later, DEBOUNCE)

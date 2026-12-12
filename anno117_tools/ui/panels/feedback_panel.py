@@ -52,6 +52,7 @@ log = logging.getLogger(__name__)
 REGISTER_PRIORITY = 50
 
 _LIST_ROWS = 5
+_RECHECK_SECONDS = 1.0  # how stale the drawn unit info may be after a ModOps patch file of the mod changed
 _SCALARS: dict[int, tuple[tuple[str, str], ...]] = {
     0: (
         ("SpeedFactorF", "Speed"),
@@ -221,7 +222,7 @@ def _draw_actors(layout: UILayout, nodes: list[SubNode], config: SubNode, contex
     if body is None:
         return
     assets = catalogs(context).assets
-    resolver = unit_resolver(context)
+    resolver = unit_resolver(context, recheck_after=_RECHECK_SECONDS)
     box = body.box()
     for position, (guid, _variation) in enumerate(config_guids(nodes, config)):
         row = box.row(align=True)
