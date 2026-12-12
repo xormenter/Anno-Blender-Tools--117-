@@ -57,6 +57,26 @@ def test_copy_unit_takes_prop_instancers(unit: dict[str, Any]) -> None:
     assert actor_builder.shown_in(tool[actor_builder.VIS_KEY], 0xC0000 & 0x40000)
 
 
+def test_copy_unit_skips_particle_playback_mesh(unit: dict[str, Any]) -> None:
+    from anno117_tools.bridge.particles.particle_preview import PREVIEW_KEY
+
+    emitter = bpy.data.objects.new("test_unit_emitter", None)
+    emitter.parent = unit["arm"]
+    fx = bpy.data.objects.new("test_unit_emitter.fx", bpy.data.meshes.new("test_unit_fx"))
+    fx.parent = emitter
+    fx[PREVIEW_KEY] = True
+    for obj in (emitter, fx):
+        unit["col"].objects.link(obj)
+    try:
+        made = actor_builder._copy_unit("Actor 3.0", unit["col"], unit["target"])
+        assert made is not None
+        assert "test_unit_emitter.fx" not in made["src"]
+        assert "test_unit_mesh" in made["src"]
+    finally:
+        bpy.data.objects.remove(fx)
+        bpy.data.objects.remove(emitter)
+
+
 def test_copy_unit_without_body_is_none(unit: dict[str, Any]) -> None:
     only_tool = bpy.data.collections.new("ANNO_only_tool")
     only_tool.objects.link(unit["tool"])

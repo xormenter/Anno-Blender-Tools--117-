@@ -239,10 +239,15 @@ def _copy_unit(
     masks: frozenset[int] | None = None,
 ) -> dict[str, Any] | None:
     # Props from their own file (tools, baskets) are empties instancing a library collection, held by a hand bone.
+    # A particle's playback mesh (``<emitter>.fx``) is left out: its emitter Empty is not copied, so the copy would
+    # lose the emitter transform and play on its own clock instead of the unit's sequence.
+    from ..particles.particle_preview import is_preview
+
     candidates = [
         o
         for o in unit.all_objects
-        if o.type in ("ARMATURE", "MESH") or (o.instance_type == "COLLECTION" and o.instance_collection is not None)
+        if (o.type in ("ARMATURE", "MESH") and not is_preview(o))
+        or (o.instance_type == "COLLECTION" and o.instance_collection is not None)
     ]
     if not any(o.type in ("ARMATURE", "MESH") for o in candidates):
         return None
