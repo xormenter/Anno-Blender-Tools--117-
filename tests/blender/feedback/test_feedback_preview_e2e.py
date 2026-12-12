@@ -30,7 +30,7 @@ def test_mini_institution_actors_walk_from_their_dummies(tmp_path: Path, monkeyp
     assert configs and all(loop.start_dummy in dummies or loop.start_group for c in configs for loop in c.loops)
 
     root.anno_feedback_preview.animate = True  # off by default
-    root.anno_feedback_preview.sequence_fallback = True  # off by default: the vigile has no exact sequence for these ids
+    root.anno_feedback_preview.sequence_fallback = True  # off by default; the unit has no exact sequences
     actor_driver.show(bpy.context, root, True)
     result = feedback_services.cached_result(root)
     assert result is not None and result.window > 10.0  # intro once, then the main loop: more than a fade-in
