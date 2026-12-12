@@ -10,6 +10,8 @@ import logging
 import shutil
 import subprocess
 import sys
+import tomllib
+import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # repo root, for tools.dev_paths
@@ -96,11 +98,24 @@ def stage(build_dir: Path, wheels: list[Path]) -> Path:
     return target
 
 
+def plain_zip(source: Path, dist: Path) -> Path:
+    """Zip the staged extension like `blender --command extension build` does (manifest at the zip root)."""
+    meta = tomllib.loads((source / "blender_manifest.toml").read_text(encoding="utf-8"))
+    out = dist / f"{meta['id']}-{meta['version']}.zip"
+    out.unlink(missing_ok=True)
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zf:
+        for f in sorted(source.rglob("*")):
+            if f.is_file():
+                zf.write(f, f.relative_to(source).as_posix())
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     """Entry point."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--blender", default=blender_exe(), help="default: the configured / detected Blender")
     parser.add_argument("--no-validate", action="store_true")
+    parser.add_argument("--no-blender", action="store_true", help="zip with Python instead of Blender (CI)")
     parser.add_argument("--offline", action="store_true", help="use cached wheels only")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(message)s")
@@ -109,6 +124,9 @@ def main(argv: list[str] | None = None) -> int:
     source = stage(ROOT / "build" / "extension", wheels)
     dist = ROOT / "dist"
     dist.mkdir(exist_ok=True)
+    if args.no_blender:
+        log.info("built: %s", plain_zip(source, dist).name)
+        return 0
     blender = [args.blender, "--command", "extension"]
     if not args.no_validate:
         subprocess.run([*blender, "validate", str(source)], check=True)

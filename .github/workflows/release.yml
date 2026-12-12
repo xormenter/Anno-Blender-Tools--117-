@@ -14,7 +14,6 @@ permissions:
   contents: write
 
 env:
-  BLENDER_VERSION: "5.3.0"
   TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
@@ -26,7 +25,7 @@ jobs:
           ref: ${{ env.TAG }}
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.13"
       - name: Stamp version from tag
         run: |
           VERSION="${TAG#v}"
@@ -35,12 +34,8 @@ jobs:
           fi
           sed -i -E "s/^version = \".*\"/version = \"$VERSION\"/" anno117_tools/blender_manifest.toml
           grep -q "^version = \"$VERSION\"" anno117_tools/blender_manifest.toml
-      - name: Download Blender
-        run: |
-          mkdir blender-portable
-          curl -fsSL "https://download.blender.org/release/Blender5.3/blender-${BLENDER_VERSION}-linux-x64.tar.xz" | tar -xJ -C blender-portable --strip-components=1
-      - name: Build extension zip (validates manifest)
-        run: python tools/build_extension.py --blender "$PWD/blender-portable/blender"
+      - name: Build extension zip
+        run: python tools/build_extension.py --no-blender
       - uses: actions/upload-artifact@v4
         with:
           name: extension-zip
