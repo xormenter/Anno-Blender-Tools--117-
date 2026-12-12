@@ -69,6 +69,8 @@ class SessionState:
     feedback_states: dict[str, dict[str, Any]] = field(default_factory=dict)  # root uid -> actor driver state
     feedback_results: dict[str, Any] = field(default_factory=dict)  # root uid -> SimResult
     feedback_overlay: dict[str, Any] = field(default_factory=dict)
+    # (assets.xml, cache dir) -> ((size, mtime_ns) of assets.xml, AssetIndex): decoding the cache takes ~200 ms
+    asset_indexes: dict[tuple[str, str], tuple[tuple[int, int], Any]] = field(default_factory=dict)
     feedback_unit_cfgs: dict[Any, Any] = field(default_factory=dict)
     feedback_clips: dict[Any, Any] = field(default_factory=dict)
     uid_names: dict[str, str] = field(default_factory=dict)  # anno_uid -> object name

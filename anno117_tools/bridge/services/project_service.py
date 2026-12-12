@@ -19,6 +19,7 @@ from ...core.vfs.directory_source import DirectorySource
 from ...core.vfs.layered_file_system import LayeredFileSystem
 from ..error_log import report_error
 from ..mapping.mapper_registry import MapperRegistry
+from ..session_state import get_session
 from .settings_provider import get_settings
 
 if TYPE_CHECKING:
@@ -95,11 +96,28 @@ class ProjectService:
         xml = self.game_dir.joinpath(*ASSETS_XML)
         if not xml.is_file():
             return None
+        # One loaded index per session while assets.xml is unchanged: services are created per call (every panel
+        # redraw, so every frame during playback), and loading the cached index took ~200 ms each time.
+        memo = get_session().asset_indexes
+        key = (str(xml), str(self.settings.cache_dir))
+        try:
+            stat = xml.stat()
+            stamp: tuple[int, int] | None = (stat.st_size, stat.st_mtime_ns)
+        except OSError:
+            stamp = None
+        found = memo.get(key)
+        if stamp is not None and found is not None and found[0] == stamp:
+            self._asset_index = found[1]
+            return self._asset_index
+        memo.pop(key, None)
         cache = CacheDirectory(self.settings.cache_dir).subdir("catalog") / "asset_index.json"
         try:
             self._asset_index = AssetIndex.load_or_build(xml, cache)
         except AnnoError:
             report_error(f"cannot load the asset index from {xml}", logger=log)
+            return None
+        if stamp is not None:
+            memo[key] = (stamp, self._asset_index)
         return self._asset_index
 
     def known_guids(self) -> frozenset[int] | None:
