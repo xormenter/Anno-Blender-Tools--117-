@@ -41,6 +41,7 @@ class ANNO_PT_asset(bpy.types.Panel):
             if active is not root:
                 draw_operator(row, "anno.select_asset_root", text="Select Asset Root", icon="RESTRICT_SELECT_OFF")
             draw_operator(layout, "anno.export_asset", text="Export", icon="EXPORT")
+            draw_operator(layout, "anno.remove_asset", text="Remove Asset", icon="TRASH")
         except Exception:
             report_error("asset panel failed to draw", once=True, logger=log)
             layout.label(text="Asset panel failed, see the log", icon="ERROR")
