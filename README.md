@@ -4,6 +4,12 @@ A Blender 5.3 extension for importing, editing and exporting **Anno 117 – Pax 
 
 Import an asset's cfg and you get the model, its materials and textures, and the ifo/fc data as ordinary Blender objects. Edit them, validate, and export back into a mod folder. **Nothing is lost on the way:** anything the add-on does not understand is kept as raw data and written back unchanged, and unedited meshes are written back byte for byte.
 
+## About this add-on
+
+There is also an older Blender add-on for Anno 117 by the anno-mods team: [anno-mods/Blender-Anno-117](https://github.com/anno-mods/Blender-Anno-117). That one was hand-coded a few years ago. This add-on was vibe-coded with Claude from scratch.
+
+Its workflows are not properly tested yet, so expect rough edges and report what you find. What it does well is display how assets look in game, accurately, and it crashes on far fewer assets than the old add-on.
+
 ## Features
 
 - **Import** a whole asset from its `.cfg` (File > Import or drag and drop), or a single `.rdm` mesh or `.rdp` particle effect. Broken sub-files become placeholders and are listed in the validation panel; the rest of the import carries on.
