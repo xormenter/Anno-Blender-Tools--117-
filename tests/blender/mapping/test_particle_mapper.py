@@ -192,3 +192,21 @@ def test_viewport_quads_face_the_view_empty(fx_ctx: BuildContext) -> None:
     evaluated = preview.evaluated_get(bpy.context.evaluated_depsgraph_get())
     normal = evaluated.data.polygons[0].normal
     assert normal.y < -0.999  # parallel to the screen, not lying flat
+
+
+def test_colour_ramp_recolours_the_green_sprite(fx_ctx: BuildContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    from anno117_tools.bridge.materials.image_loader import ImageLoader
+    from anno117_tools.bridge.particles.particle_material import particle_material
+    from anno117_tools.core.particles.rdp_material import RdpMaterial
+
+    sprite, ramp = bpy.data.images.new("sprite", 2, 2), bpy.data.images.new("ramp", 4, 1)
+    monkeypatch.setattr(ImageLoader, "load", lambda _self, path, _role: sprite if path == "s.psd" else ramp)
+
+    def sources(mat: bpy.types.Material) -> int:
+        return sum(1 for n in mat.node_tree.nodes if n.bl_idname == "ShaderNodeTexImage")
+
+    plain = particle_material("plain", RdpMaterial(texture="s.psd"), fx_ctx)
+    fire = particle_material("fire", RdpMaterial(texture="s.psd", ramp="r.psd"), fx_ctx)
+    assert sources(plain) == 1
+    assert sources(fire) == 2
+    assert any(n.bl_idname == "ShaderNodeSeparateColor" for n in fire.node_tree.nodes)

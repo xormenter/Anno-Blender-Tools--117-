@@ -31,6 +31,7 @@ def synthetic(looped: bool = False) -> bytes:
         "<Extents><x>1.0</>\r\n<y>1.0</>\r\n<z>2.0</>\r\n</>\r\n"
         "<Materials><Material><ViewAligned>1</>\r\n<Additive>1</>\r\n<ColorBoost>4</>\r\n"
         "<MovieTexPath>data\\fx\\smoke.psd</>\r\n"
+        "<AlbedoRampPath>data\\fx\\albedo_ramp.psd</>\r\n<EmissiveRampPath>data\\fx\\emissive_ramp.psd</>\r\n"
         "<cropUVWH><w>0.5</>\r\n<x>0.25</>\r\n<y>0.0</>\r\n<z>0.5</>\r\n</>\r\n</>\r\n"
         "<Material>\r\n<ViewAligned>0</>\r\n<Additive>0</>\r\n</>\r\n</>\r\n"
     ).encode()
@@ -66,6 +67,7 @@ def test_header_and_materials() -> None:
     first, second = rdp.materials()
     assert first.additive and first.color_boost == 4.0 and first.texture == "data\\fx\\smoke.psd"
     assert first.crop == (0.25, 0.0, 0.5, 0.5)
+    assert first.ramp == "data\\fx\\emissive_ramp.psd" and second.ramp == ""
     assert second.view_aligned == 0 and not second.additive and second.crop == (0.0, 0.0, 1.0, 1.0)
 
 

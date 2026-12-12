@@ -38,12 +38,13 @@ colour, plus one to six sprite materials. Code: `core/particles/` (`RdpFile`, `R
 | Sequence effect track (`ParticleID`) | The child shows during the track span and plays from the span start. It loops only if the file is looped |
 | cfg `TimeScale` | Sets `Speed` (playback rate) |
 | cfg `Color` / `Alpha` | Multiplied onto the child's object colour, together with the COLOR_TRANSFORM tint |
+| `EmissiveRampPath` (else `AlbedoRampPath`) | The sprite's green channel indexes the ramp, which gives its colour. Fire sprites are pure green masks, so without the ramp they showed green |
 | cfg `SubImageSize` | The flipbook layout (columns x rows); without it the texture is scanned |
 | Standalone (no sequence) | The effect loops so it stays visible while you scrub |
 
 ## Not previewed yet
 
-- Colour ramps (`AlbedoRampPath`, `EmissiveRampPath`) and six-way smoke lightmaps.
+- Six-way smoke lightmaps.
 - Refraction, `LineType` ribbons, wave and churn particles.
 - Exact `ColorBoost` brightness: the preview uses a gentle approximation.
 - How the rotation bytes encode non-billboard orientation is still unknown.

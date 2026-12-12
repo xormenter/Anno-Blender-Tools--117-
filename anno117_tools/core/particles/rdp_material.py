@@ -31,6 +31,7 @@ class RdpMaterial:
     order: int = 0
     movie_fps: float = 0.0
     crop: tuple[float, float, float, float] = (0.0, 0.0, 1.0, 1.0)
+    ramp: str = ""  # emissive (else albedo) colour ramp; the texture's green channel indexes it
 
     @staticmethod
     def of(node: RdpNode, fallback_texture: str = "") -> RdpMaterial:
@@ -46,4 +47,5 @@ class RdpMaterial:
             order=int(_float(node, "Order")),
             movie_fps=_float(node, "MovieFPS"),
             crop=crop,
+            ramp=_text(node, "EmissiveRampPath") or _text(node, "AlbedoRampPath"),
         )

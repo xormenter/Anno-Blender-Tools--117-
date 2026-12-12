@@ -3,7 +3,8 @@
 colour = texture x tick colour (``anno_color``) x object colour (COLOR_TRANSFORM tint), alpha likewise;
 additive materials add their emission, the others blend over by alpha. Flipbook textures (``flipbook_grid``) show
 the cell of the particle's age: spread over its life, or at ``MovieFPS`` when that is set. ``cropUVWH`` then picks
-the atlas region. Colour ramps and six-way lightmaps are not previewed (17 §4 P2b).
+the atlas region. A colour ramp (``EmissiveRampPath``, else ``AlbedoRampPath``) recolours the sprite by its green
+channel. Six-way lightmaps are not previewed (17 §4 P2b).
 """
 
 from __future__ import annotations
@@ -96,7 +97,25 @@ def _cell_uv(t: _Tree, uv: Any, grid: Grid, fps: float) -> Any:
     return joined.outputs[0]
 
 
-def _fill(mat: bpy.types.Material, spec: RdpMaterial, image: bpy.types.Image | None) -> None:
+def _ramp_color(t: _Tree, texture: Any, ramp: bpy.types.Image) -> Any:
+    """The ramp colour at the sprite's green channel (fire sprites are pure green masks; the ramp makes them orange).
+
+    The sprite is read as sRGB, so its green is brought back to the raw value the game samples with; every ramp row is
+    the same, so the middle row is used."""
+    split = t.node("ShaderNodeSeparateColor")
+    t.link(texture.outputs["Color"], split.inputs["Color"])
+    raw = t.math("POWER", split.outputs["Green"], 1.0 / 2.2)
+    joined = t.node("ShaderNodeCombineXYZ")
+    t.link(raw, joined.inputs["X"])
+    joined.inputs["Y"].default_value = 0.5
+    lookup = t.node("ShaderNodeTexImage", image=ramp, extension="EXTEND")
+    t.link(joined.outputs[0], lookup.inputs["Vector"])
+    return lookup.outputs["Color"]
+
+
+def _fill(
+    mat: bpy.types.Material, spec: RdpMaterial, image: bpy.types.Image | None, ramp: bpy.types.Image | None = None
+) -> None:
     mat.node_tree.nodes.clear()
     t = _Tree(mat)
     uv = t.node("ShaderNodeUVMap", uv_map=UV_NAME).outputs["UV"]
@@ -114,7 +133,10 @@ def _fill(mat: bpy.types.Material, spec: RdpMaterial, image: bpy.types.Image | N
         t.link(uv, crop.inputs["Vector"])
         texture = t.node("ShaderNodeTexImage", image=image)
         t.link(crop.outputs["Vector"], texture.inputs["Vector"])
-        color = t.multiply_color(color, texture.outputs["Color"])
+        sprite = texture.outputs["Color"]
+        if ramp is not None and not is_placeholder(ramp):
+            sprite = _ramp_color(t, texture, ramp)
+        color = t.multiply_color(color, sprite)
         alpha = t.math("MULTIPLY", alpha, texture.outputs["Alpha"])
     emission = t.node("ShaderNodeEmission")
     emission.inputs["Strength"].default_value = 1.0 + spec.color_boost * BOOST_PER_STEP
@@ -151,5 +173,6 @@ def particle_material(name: str, spec: RdpMaterial, ctx: BuildContext, grid: Gri
     image = ImageLoader(ctx).load(spec.texture, "diffuse") if spec.texture else None
     if image is not None and grid is not None and not is_placeholder(image):
         image[GRID_KEY] = grid
-    _fill(mat, spec, image)
+    ramp = ImageLoader(ctx).load(spec.ramp, "diffuse") if spec.ramp and image is not None else None
+    _fill(mat, spec, image, ramp)
     return mat
