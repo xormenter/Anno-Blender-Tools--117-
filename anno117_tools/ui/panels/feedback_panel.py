@@ -306,6 +306,9 @@ def draw_feedback(layout: UILayout, group: Object, context: Context) -> None:
     row = layout.row(align=True)
     row.operator("anno.dummies_to_ground", icon="SNAP_FACE")
     row.operator("anno.dummies_fix_adaptation", text="Fix Adaptation", icon="MOD_SMOOTH")
+    overlays = getattr(context.scene, "anno_overlays", None)
+    if overlays is not None:
+        layout.prop(overlays, "show_dummy_names", text="Show Dummy Names", icon="FONT_DATA")
     nodes = sub_nodes(group.anno.element.sub_elements)
     if not config_nodes(nodes):
         layout.label(text="No feedback configs", icon="INFO")
