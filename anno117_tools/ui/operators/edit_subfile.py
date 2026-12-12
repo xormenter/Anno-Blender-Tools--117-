@@ -266,6 +266,13 @@ class ANNO_OT_make_all_real(bpy.types.Operator):
         root = active_asset(context)
         return root is not None and bool(_instanced_files(root))
 
+    def invoke(self, context: bpy.types.Context, event: bpy.types.Event) -> set[str]:
+        return set(
+            context.window_manager.invoke_confirm(
+                self, event, message="Replace every instance of this asset by real content?"
+            )
+        )
+
     def execute(self, context: bpy.types.Context) -> set[str]:
         try:
             root = active_asset(context)

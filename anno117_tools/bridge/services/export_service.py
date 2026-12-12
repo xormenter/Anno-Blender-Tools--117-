@@ -252,9 +252,27 @@ class ExportService:
                 part = temp / f"{index}.tmp"
                 part.write_bytes(item.data)
                 staged.append((item, destination, part))
-            for item, destination, part in staged:
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                part.replace(destination)
+            moved: list[tuple[Path, Path | None]] = []  # (destination, backup of the file it replaced)
+            try:
+                for index, (_item, destination, part) in enumerate(staged):
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    backup: Path | None = None
+                    if destination.is_file():
+                        backup = temp / f"{index}.bak"
+                        shutil.copy2(destination, backup)
+                    part.replace(destination)
+                    moved.append((destination, backup))
+            except OSError:
+                for destination, backup in reversed(moved):  # roll back: no half-written export
+                    try:
+                        if backup is not None:
+                            backup.replace(destination)
+                        else:
+                            destination.unlink(missing_ok=True)
+                    except OSError:
+                        log.exception("cannot roll back %s", destination)
+                raise
+            for item, _destination, _part in staged:
                 written.append(item.data_path)
                 _notify(item)
         except OSError as exc:

@@ -331,13 +331,20 @@ def set_excluded(root: Any, excluded: bool) -> None:
                 found.exclude = excluded
 
 
+BAKED_KEY = "anno_feedback_baked"  # marks the meshes the driver baked, so clear() can drop them
+
+
 def clear(root: Any) -> None:
     """Remove the actor objects and the collection of ``root``."""
     collection = collection_of(root)
     if collection is None:
         return
+    baked = {o.data for o in collection.objects if o.type == "MESH" and o.data is not None and o.data.get(BAKED_KEY)}
     # one batch: removing objects one by one is quadratic in Blender (20 s for ~1000 actor objects)
     bpy.data.batch_remove([*collection.objects, collection])
+    orphans = [m for m in baked if m.users == 0]  # the baked meshes this add-on made for the removed actors
+    if orphans:
+        bpy.data.batch_remove(orphans)
 
 
 def build(

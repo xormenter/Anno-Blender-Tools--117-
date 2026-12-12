@@ -1,7 +1,7 @@
 # Getting started
 
 ## Install
-Build the zip with `python tools/build_extension.py` (result: `dist/anno117_tools-0.1.0.zip`), then in Blender use Preferences > Get Extensions > Install from Disk.
+Download `anno117_tools-<version>.zip` from the GitHub Releases page (or build it with `python tools/build_extension.py`; result: `dist/anno117_tools-<version>.zip`), then in Blender use Preferences > Get Extensions > Install from Disk.
 
 ## Set the folders
 In the add-on preferences set:

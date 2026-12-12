@@ -1,6 +1,6 @@
 # Anno 117 Tools (Blender 5.3 extension)
 
-Plan and task packages: `C:\Users\Lars\Desktop\newAnnoAddon\anno-addon-plan\anno-addon-plan\tasks\` (read `00-agent-briefing.md`, `01-architecture-contract.md` first).
+Plan and task packages: `<plan-dir>/tasks/` (read `00-agent-briefing.md`, `01-architecture-contract.md` first).
 
 ## Rules (01 §2, §8, §12a)
 - Python 3.11 compatible (Blender runs 3.13). Every module starts with `from __future__ import annotations`.
@@ -27,3 +27,9 @@ Corpus tests (`@pytest.mark.corpus`) run in light mode by default (a few game fi
 Game files are read-only and never copied into the repo; corpus tests need `ANNO117_GAME_DIR` (`@pytest.mark.corpus`).
 Set the game dir (`game_dir` in `local_paths.toml`, or `ANNO117_GAME_DIR`) before any test run; without it corpus tests and about 26 Blender tests skip silently (364 passed / 36 skipped instead of 390 / 10). Check skip reasons (`-rs`) before calling a run green.
 A new git worktree lacks the gitignored machine files: copy `local_paths.toml` and junction `.venv`, `.blender-deps` and `anno117_tools/wheels` from the main checkout (`cmd /c mklink /J .venv <main>\.venv`), or tests abort or skip.
+
+## Releases (automatic zip)
+GitHub builds the installable extension zip only when a tag `vX.Y.Z` is pushed (`.github/workflows/release.yml` creates the release and attaches `anno117_tools-<version>.zip`). Without a tag there is no zip. CI itself only lints (no game files on GitHub), so run the tests locally first.
+- After a commit on `main` that changes user-visible behaviour (features, fixes, export/import/UI changes), release it: bump the version per `docs/versioning.md` (`ADDON_VERSION`, `blender_manifest.toml`, `pyproject.toml`; this bump is allowed despite the pyproject rule above), run the tests, commit, then `git tag vX.Y.Z` and `git push origin main vX.Y.Z`.
+- Do NOT tag for docs-only, tests-only, CI-only or refactor-only commits, or when tests/ruff/mypy/lint-imports are not green. Never reuse or move an existing tag; take the next PATCH (or MINOR, see versioning.md) instead.
+- Tag only when the user's task is complete, and mention the tag in your final report. Batch several small commits into one release rather than tagging each.

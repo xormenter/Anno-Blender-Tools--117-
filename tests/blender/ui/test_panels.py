@@ -218,7 +218,7 @@ LAYOUT = (
     (ANNO_PT_feedback, "Anno Animation", None, 10),
     (ANNO_PT_simulation, "Anno Animation", "ANNO_PT_feedback", 0),
     (ANNO_PT_animations, "Anno Animation", None, 20),
-    (ANNO_PT_animation_hint, "Anno Animation", None, 30),
+    (ANNO_PT_animation_hint, "Anno Animation", None, -1),
     (ANNO_PT_library, "Anno Library", None, 0),
 )
 
@@ -262,7 +262,7 @@ def test_display_panel(scene_objects: dict[str, Any]) -> None:
 def test_animation_hint_panel(scene_objects: dict[str, Any]) -> None:
     panel = _panel()
     ANNO_PT_animation_hint.draw(panel, _ctx(None))
-    assert "Select part of an asset" in panel.layout.texts()
+    assert "Select an Anno asset (or any part of it) to edit its animation" in panel.layout.texts()
     panel = _panel()
     ANNO_PT_animation_hint.draw(panel, _ctx(scene_objects[kinds.MODEL]))
     assert panel.layout.texts() == []

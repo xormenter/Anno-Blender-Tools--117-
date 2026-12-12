@@ -286,6 +286,7 @@ def _bake_frozen(context: Any, actors: list[dict[str, Any]]) -> None:
             mesh = bpy.data.meshes.new_from_object(
                 part.evaluated_get(depsgraph), preserve_all_data_layers=True, depsgraph=depsgraph
             )
+            mesh[actor_builder.BAKED_KEY] = True
             shared[key] = mesh
         for mod in mods:
             part.modifiers.remove(mod)
@@ -470,7 +471,16 @@ def _units_ready(uid: str) -> None:
     which reuses the actors and only re-adds their strips.
     """
     _reapply(uid)
-    add_timer(__name__, lambda: _reapply(uid), DEBOUNCE)
+    st = _state(uid)
+    if st.get("units_pending"):
+        return
+    st["units_pending"] = True
+
+    def later() -> None:
+        _state(uid)["units_pending"] = False
+        _reapply(uid)
+
+    add_timer(__name__, later, DEBOUNCE)
 
 
 def apply(root: Any, result: SimResult) -> None:
@@ -715,6 +725,14 @@ def on_load(*_args: Any) -> None:
             schedule_resim(root)
 
 
+def on_undo_redo(*_args: Any) -> None:
+    """Undo/redo may free the NLA tracks the cached entries point to: drop them and re-sim."""
+    for uid, state in list(_states().items()):
+        state["entries"] = []
+        if state["shown"]:
+            schedule_resim(_root(uid))
+
+
 def _make(target: Callable[..., None], name: str) -> Callable[..., None]:
     @persistent  # type: ignore[untyped-decorator]
     def handler(*args: Any) -> None:
@@ -739,12 +757,19 @@ def register_extra() -> None:
     unregister_extra()
     bpy.app.handlers.frame_change_post.append(_make(_on_frame, "frame"))
     bpy.app.handlers.load_post.append(_make(on_load, "load"))
+    bpy.app.handlers.undo_post.append(_make(on_undo_redo, "undo"))
+    bpy.app.handlers.redo_post.append(_make(on_undo_redo, "redo"))
     subscribe(__name__, (bpy.types.Object, bpy.types.Curve), _dispatched)
 
 
 def unregister_extra() -> None:
     unsubscribe(__name__)
     cancel_timers(__name__)
-    for handlers in (bpy.app.handlers.frame_change_post, bpy.app.handlers.load_post):
+    for handlers in (
+        bpy.app.handlers.frame_change_post,
+        bpy.app.handlers.load_post,
+        bpy.app.handlers.undo_post,
+        bpy.app.handlers.redo_post,
+    ):
         for handler in [h for h in handlers if getattr(h, _MARK, False)]:
             handlers.remove(handler)

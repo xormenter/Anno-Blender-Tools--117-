@@ -195,7 +195,7 @@ class ANNO_OT_feedback_clear_sequences(_PickOperator):
     bl_description = "Empty the sequence list of the step"
 
     def invoke(self, context: bpy.types.Context, event: Any) -> set[str]:
-        return self.execute(context)
+        return set(context.window_manager.invoke_confirm(self, event, message="Empty the sequence list of the step?"))
 
     def apply(self, group: Any) -> None:
         field_edit.set_int_list(group, self.sub_index, self.key, [])

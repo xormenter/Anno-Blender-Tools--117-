@@ -70,6 +70,10 @@ def pack_channels(slots: dict[str, bpy.types.Image | None], role: str) -> NDArra
 
 def image_hash(image: bpy.types.Image) -> str:
     """Content hash of the 8-bit quantised pixels plus size."""
-    rgba = image_to_rgba(image)
+    return rgba_hash(image_to_rgba(image))
+
+
+def rgba_hash(rgba: NDArray[np.float32]) -> str:
+    """Content hash of already read (or packed) pixels; covers every packed slot image."""
     quantised = np.rint(np.clip(rgba, 0.0, 1.0) * 255.0).astype(np.uint8)
     return hash_arrays(quantised)

@@ -145,7 +145,7 @@ def _clip_info(fs: Any, fps: float, missing: list[str]) -> Any:
     return info
 
 
-def build_plan(root: Any, fs: Any, missing: list[str] | None = None) -> PlaybackPlan | None:
+def build_plan(root: Any, fs: Any, missing: list[str] | None = None, persist: bool = True) -> PlaybackPlan | None:
     """Plan the root's active sequence, loading clips through ``fs`` (None: only clips already loaded)."""
     asset = root.anno.asset
     sequence = sequence_by_uid(root, str(asset.active_sequence_uid))
@@ -153,7 +153,9 @@ def build_plan(root: Any, fs: Any, missing: list[str] | None = None) -> Playback
         return None
     names = ConditionCatalog.fallback()
     plan = PlaybackPlan.build(sequence, _clip_info(fs, scene_fps(bpy.context.scene), missing or []), names.name)
-    _plans()[(ensure_uid(root), sequence.uid)] = plan
+    uid = ensure_uid(root) if persist else get_uid(root)  # persist=False: no ID-property write (frame handler)
+    if uid:
+        _plans()[(uid, sequence.uid)] = plan
     return plan
 
 
@@ -162,7 +164,7 @@ def plan_of(root: Any) -> PlaybackPlan | None:
     if not uid:
         return None
     plan = _plans().get((get_uid(root), uid))
-    return plan if plan is not None else build_plan(root, None)
+    return plan if plan is not None else build_plan(root, None, persist=False)
 
 
 def _armatures(root: Any) -> list[Any]:
@@ -367,9 +369,13 @@ def sway_roots(scene: Any) -> list[Any]:
     return asset_roots(scene)
 
 
+_sway_time: dict[int, tuple[float | None, float]] = {}  # scene pointer -> (last timeline time, time looped away)
+
+
 def on_playback_stop(scene: Any) -> None:
     """Playback stopped: take the procedural sway off the parts again."""
-    for key in (_SWAY_LAST, _SWAY_LOOPED):
+    _sway_time.pop(scene.as_pointer(), None)
+    for key in (_SWAY_LAST, _SWAY_LOOPED):  # properties left by older versions
         if key in scene:
             del scene[key]
     for root in sway_roots(scene):
@@ -384,12 +390,11 @@ def sway_seconds(scene: Any, seconds: float) -> float:
         else (scene.frame_start, scene.frame_end)
     )
     loop = (end - start + 1) / scene_fps(scene)
-    looped = float(scene.get(_SWAY_LOOPED, 0.0))
-    last = scene.get(_SWAY_LAST)
+    key = scene.as_pointer()
+    last, looped = _sway_time.get(key, (None, 0.0))
     if last is not None and last - seconds > loop / 2.0:  # jumped back to the start of the loop
         looped += loop
-        scene[_SWAY_LOOPED] = looped
-    scene[_SWAY_LAST] = seconds
+    _sway_time[key] = (seconds, looped)
     return looped + seconds
 
 
@@ -421,7 +426,13 @@ def on_frame(scene: Any) -> None:
 def on_load(_scene: Any) -> None:
     """After a .blend load: re-attach the plans, or drop a preview whose plan cannot be built."""
     _plans().clear()
-    for root in preview_roots(bpy.context.scene):
+    _sway_time.clear()
+    for scene in bpy.data.scenes:
+        _restore_plans(scene)
+
+
+def _restore_plans(scene: Any) -> None:
+    for root in preview_roots(scene):
         try:
             if build_plan(root, None) is None:
                 root.anno.asset.active_sequence_uid = ""

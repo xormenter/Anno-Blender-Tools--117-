@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import atexit
 import importlib
 import importlib.util
 import logging
@@ -38,10 +39,23 @@ def _session_module() -> ModuleType | None:
         return None
 
 
+def _stop_workers_at_exit() -> None:
+    """Stop worker processes when Blender quits without unregistering. Never raises."""
+    try:
+        session = _session_module()
+        state = session.peek_session() if session is not None else None
+        if state is not None:
+            state.stop_workers()
+    except Exception:
+        log.exception("stopping the workers at exit failed")
+
+
 def register() -> None:
     """Register all discovered classes in priority order, run register_extra(), then install properties."""
     import bpy
 
+    atexit.unregister(_stop_workers_at_exit)  # idempotent: one hook however often register runs
+    atexit.register(_stop_workers_at_exit)
     for module in discover_modules():
         for cls in getattr(module, "BPY_CLASSES", ()):
             bpy.utils.register_class(cls)
@@ -58,6 +72,7 @@ def unregister() -> None:
     """Reverse of register(). Tolerates modules that fail to import and classes already unregistered."""
     import bpy
 
+    atexit.unregister(_stop_workers_at_exit)
     session = _session_module()
     if session is not None:
         try:

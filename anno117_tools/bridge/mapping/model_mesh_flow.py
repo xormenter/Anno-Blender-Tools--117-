@@ -197,7 +197,10 @@ def _resolve_mesh(element: Element, ctx: BuildContext) -> tuple[bpy.types.Mesh, 
 
 
 def load_model_mesh(element: Element, ctx: BuildContext) -> bpy.types.Mesh:
-    """The mesh of a MODEL/CLOTH element's ``FileName`` (shared per rdm); the placeholder cube when missing, no geometry when empty."""
+    """The mesh of a MODEL/CLOTH element's ``FileName`` (shared per rdm).
+
+    The placeholder cube when missing, no geometry when empty.
+    """
     return _resolve_mesh(element, ctx)[0]
 
 

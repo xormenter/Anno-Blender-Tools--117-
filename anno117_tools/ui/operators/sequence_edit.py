@@ -72,6 +72,13 @@ class ANNO_OT_sequence_remove(_SequenceEditOperator):
 
     index: IntProperty(name="Sequence", default=-1)
 
+    def invoke(self, context: bpy.types.Context, event: bpy.types.Event) -> set[str]:
+        return set(
+            context.window_manager.invoke_confirm(
+                self, event, message="Remove the picked sequence with its tracks and elements?"
+            )
+        )
+
     def edit(self, root: Any, fs: Any) -> None:
         editor.remove_sequence(root, self.index, fs)
 

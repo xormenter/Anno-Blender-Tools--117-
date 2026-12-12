@@ -22,6 +22,7 @@ class CatalogLoader:
         self._executor = executor
         self._cancel = threading.Event()
         self._pending: list[tuple[str, int, Future[Any]]] = []
+        self._threads: set[threading.Thread] = set()
 
     @property
     def active(self) -> bool:
@@ -31,9 +32,11 @@ class CatalogLoader:
     def submit(self, tasks: Mapping[str, Callable[[], Any]], generation: int) -> None:
         """Queue one load per entry of ``tasks``, tagged with ``generation``."""
         cancel = self._cancel
+        threads = self._threads
         for name, task in tasks.items():
 
             def run(task: Callable[[], Any] = task) -> Any:
+                threads.add(threading.current_thread())
                 if cancel.is_set():
                     raise CancelledError
                 return task()
@@ -66,7 +69,7 @@ class CatalogLoader:
     def join(self, timeout: float) -> bool:
         """Wait for the executor's threads after :meth:`cancel`; True once none is alive."""
         end = time.monotonic() + timeout
-        threads = list(getattr(self._executor, "_threads", ()))  # ThreadPoolExecutor offers no timed join
+        threads = list(self._threads)  # ThreadPoolExecutor offers no timed join; threads that ran a task are tracked
         for thread in threads:
             thread.join(max(0.0, end - time.monotonic()))
         return not any(thread.is_alive() for thread in threads)

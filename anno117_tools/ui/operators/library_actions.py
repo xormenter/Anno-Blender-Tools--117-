@@ -122,6 +122,13 @@ class ANNO_OT_library_import(bpy.types.Operator):
     bl_label = "Import Editable"
     bl_options: ClassVar[set[str]] = {"REGISTER", "UNDO"}
 
+    @classmethod
+    def poll(cls, context: bpy.types.Context) -> bool:
+        if _selected_entry(context) is None:
+            cls.poll_message_set("Select a library entry first")
+            return False
+        return True
+
     def execute(self, context: bpy.types.Context) -> set[str]:
         try:
             source = _selected_entry(context)
@@ -157,6 +164,16 @@ class ANNO_OT_library_add_subfile(bpy.types.Operator):
     bl_label = "Add as Sub-file"
     bl_options: ClassVar[set[str]] = {"REGISTER", "UNDO"}
 
+    @classmethod
+    def poll(cls, context: bpy.types.Context) -> bool:
+        if _selected_entry(context) is None:
+            cls.poll_message_set("Select a library entry first")
+            return False
+        if target_asset(context) is None:
+            cls.poll_message_set("Select or make an asset first")
+            return False
+        return True
+
     def execute(self, context: bpy.types.Context) -> set[str]:
         try:
             source = _selected_entry(context)
@@ -190,6 +207,14 @@ class ANNO_OT_library_build_folder(bpy.types.Operator):
     bl_idname = "anno.library_build_folder"
     bl_label = "Build This Folder"
     bl_options: ClassVar[set[str]] = {"REGISTER"}
+
+    @classmethod
+    def poll(cls, context: bpy.types.Context) -> bool:
+        props = getattr(context.scene, "anno_library", None)
+        if props is None or not str(props.folder):
+            cls.poll_message_set("Open a library folder first (or use Build Entire Library)")
+            return False
+        return True
 
     def execute(self, context: bpy.types.Context) -> set[str]:
         try:

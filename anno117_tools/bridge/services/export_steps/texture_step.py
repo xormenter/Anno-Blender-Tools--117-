@@ -15,7 +15,7 @@ from ....core.textures.bc_encoder import EncoderBackend, available_backends
 from ....core.textures.encode_worker import run_jobs
 from ....core.textures.texture_export_plan import TextureJob
 from ....core.validation.issue import Severity
-from ...textures.texture_export import image_hash, pack_channels
+from ...textures.texture_export import pack_channels, rgba_hash
 from . import PlannedFile
 
 if TYPE_CHECKING:
@@ -84,11 +84,11 @@ def plan_textures(ctx: ExtractContext) -> list[PlannedFile]:
             name = export.image.name
             out_path = DataPath.of(f"{target_stem(export.data_path)}_0.dds")
             try:
-                digest = image_hash(export.image)
+                rgba = pack_channels(_slots(export.image, export.role), export.role)  # pixels read once
+                digest = rgba_hash(rgba)  # of the packed result: a changed glow/gloss/ao slot counts too
                 if str(export.image.anno.source_hash) == digest:
                     log.debug("texture %s unchanged", export.data_path)
                     continue
-                rgba = pack_channels(_slots(export.image, export.role), export.role)
             except Exception as exc:
                 log.exception("texture %s cannot be read", name)
                 raise _block(ctx, name, export.data_path.text, exc) from exc

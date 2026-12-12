@@ -65,8 +65,6 @@ class ANNO_OT_import_asset(bpy.types.Operator):
             if path.suffix.lower() == ".rdm":
                 return set(bpy.ops.anno.import_rdm(filepath=str(path)))
             service = ImportService(context)
-            if not self.confirmed and service.needs_confirmation(path):
-                return set(bpy.ops.anno.import_asset("INVOKE_DEFAULT", filepath=str(path)))
             job = service.import_job(path)
             start_job(context, job, _selected)
             if job.done:

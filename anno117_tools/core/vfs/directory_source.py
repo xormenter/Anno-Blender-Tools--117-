@@ -46,7 +46,7 @@ class DirectorySource:
 
     def _resolve(self, path: DataPath) -> Path | None:
         parts = [part for part in path.text.split("/") if part]
-        if not parts or any(part == ".." for part in parts):
+        if not parts or any(part == ".." or ":" in part for part in parts):
             return None
         direct = self.root.joinpath(*parts)
         if direct.exists():

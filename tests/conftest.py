@@ -17,11 +17,12 @@ def pytest_configure(config: pytest.Config) -> None:
     # (which reads ANNO117_* variables) and the tests see the same configuration.
     dev_paths.export_to_environment()
     # Blender tests run inside Blender's own Python (bpy already loaded); everything else must use .venv.
-    if "bpy" in sys.modules:
+    if "bpy" in sys.modules or os.environ.get("CI"):
         return
     if Path(sys.prefix).resolve() != _VENV.resolve():
         raise pytest.UsageError(
-            rf"Run tests with the project venv: .venv\Scripts\python -m pytest ... (running under {sys.prefix})"
+            rf"Run tests with the project venv (.venv/bin/python, or .venv\Scripts\python on Windows) "
+            rf"-m pytest ... (running under {sys.prefix})"
         )
 
 

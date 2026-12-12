@@ -238,8 +238,12 @@ class LibraryIndex:
             except (AnnoError, OSError):
                 log.exception("cannot index %s", path)
                 return None
-            fhash = hash_bytes(data)
-            deps = None if old is not None and old[2] == fhash else scan_dependencies(data)
+            try:
+                fhash = hash_bytes(data)
+                deps = None if old is not None and old[2] == fhash else scan_dependencies(data)
+            except Exception:
+                log.exception("cannot scan %s", path)
+                return None
             return _Loaded(fhash, source.name, deps)
 
         new_entries: list[tuple[object, ...]] = []

@@ -47,15 +47,60 @@ class AnnoAddonPreferences(bpy.types.AddonPreferences):
     bl_idname = __package__[: -len(_PREFS_SUFFIX)] if __package__ else "anno117_tools"
 
     __annotations__ = {
-        "game_dir": StringProperty(name="Game Folder", default="", subtype="DIR_PATH"),
-        "cache_dir": StringProperty(name="Cache Folder (empty = default)", default="", subtype="DIR_PATH"),
-        "worker_count": IntProperty(name="Worker Processes", default=default_worker_count(), min=1, max=64),
-        "texture_quality": IntProperty(name="Texture Quality (0 = high)", default=0, min=0, max=2),
-        "texconv_path": StringProperty(name="texconv.exe", default="", subtype="FILE_PATH"),
-        "log_level": EnumProperty(name="Log Level", items=_LOG_LEVEL_ITEMS, default="INFO"),
-        "build_previews": BoolProperty(name="Render Library Previews", default=True),
-        "preview_engine": EnumProperty(name="Preview Renderer", items=_PREVIEW_ENGINE_ITEMS, default="EEVEE"),
-        "debug_timing": BoolProperty(name="Debug: Time Update Handlers", default=False),
+        "game_dir": StringProperty(
+            name="Game Folder",
+            description="Anno 117 install folder, the one that contains the 'data' folder",
+            default="",
+            subtype="DIR_PATH",
+        ),
+        "cache_dir": StringProperty(
+            name="Cache Folder (empty = default)",
+            description="Where converted library assets and caches are stored. Empty uses the default location",
+            default="",
+            subtype="DIR_PATH",
+        ),
+        "worker_count": IntProperty(
+            name="Worker Processes",
+            description="Number of background processes used for library builds and conversions",
+            default=default_worker_count(),
+            min=1,
+            max=64,
+        ),
+        "texture_quality": IntProperty(
+            name="Texture Quality (0 = high)",
+            description="Texture resolution: 0 = full size, 1 = half, 2 = quarter",
+            default=0,
+            min=0,
+            max=2,
+        ),
+        "texconv_path": StringProperty(
+            name="texconv.exe",
+            description="Path to texconv.exe (DirectXTex), used to convert DDS textures",
+            default="",
+            subtype="FILE_PATH",
+        ),
+        "log_level": EnumProperty(
+            name="Log Level",
+            description="How much the add-on writes to its log",
+            items=_LOG_LEVEL_ITEMS,
+            default="INFO",
+        ),
+        "build_previews": BoolProperty(
+            name="Render Library Previews",
+            description="Render thumbnails for library entries (slower builds, nicer browser)",
+            default=True,
+        ),
+        "preview_engine": EnumProperty(
+            name="Preview Renderer",
+            description="Render engine used for library thumbnails",
+            items=_PREVIEW_ENGINE_ITEMS,
+            default="EEVEE",
+        ),
+        "debug_timing": BoolProperty(
+            name="Debug: Time Update Handlers",
+            description="Log how long each depsgraph update handler takes (for developers)",
+            default=False,
+        ),
     }
 
     def draw(self, context: bpy.types.Context) -> None:

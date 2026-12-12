@@ -96,6 +96,13 @@ class ANNO_OT_feedback_config_remove(FeedbackEditOperator):
     bl_label = "Remove Config"
     bl_description = "Remove the picked config"
 
+    def invoke(self, context: bpy.types.Context, event: bpy.types.Event) -> set[str]:
+        return set(
+            context.window_manager.invoke_confirm(
+                self, event, message="Remove the picked config with its loops and steps?"
+            )
+        )
+
     def edit(self, group: Any) -> None:
         config = active_config(group, sub_nodes(group.anno.element.sub_elements))
         if config is not None:
@@ -134,6 +141,9 @@ class ANNO_OT_feedback_loop_remove(FeedbackEditOperator):
     bl_idname = "anno.feedback_loop_remove"
     bl_label = "Remove Loop"
     bl_description = "Remove the picked loop with its steps"
+
+    def invoke(self, context: bpy.types.Context, event: bpy.types.Event) -> set[str]:
+        return set(context.window_manager.invoke_confirm(self, event, message="Remove the picked loop with its steps?"))
 
     def edit(self, group: Any) -> None:
         nodes = sub_nodes(group.anno.element.sub_elements)

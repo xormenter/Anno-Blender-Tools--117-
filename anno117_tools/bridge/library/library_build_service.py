@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 import time
@@ -41,6 +42,7 @@ MAX_BATCH = 100
 CREATE_NO_WINDOW = 0x08000000
 BELOW_NORMAL_PRIORITY_CLASS = 0x00004000
 STALE_JOB_SECONDS = 24 * 3600
+_JOB_DIR = re.compile(r"[0-9a-f]{32}")
 PREVIEW_POLL_SECONDS = 2.0
 GROUP = "library"
 PREVIEW_WORKER = "library:previews"
@@ -287,7 +289,10 @@ class LibraryBuildService:
     def _remove_stale_jobs(root: Path) -> None:
         """Delete preview job folders of earlier sessions (a running worker is never that old)."""
         limit = time.time() - STALE_JOB_SECONDS
-        for old in root.glob("previews-*"):
+        if not root.is_dir():
+            return
+        stale = [p for p in root.iterdir() if p.name.startswith("previews-") or _JOB_DIR.fullmatch(p.name)]
+        for old in stale:
             try:
                 if old.stat().st_mtime < limit:
                     shutil.rmtree(old, ignore_errors=True)
@@ -350,9 +355,22 @@ class LibraryBuildService:
             payload = json.loads(batch.result_file.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return []  # being replaced; read it on the next poll
-        batch.startup = float(payload.get("startup_seconds", 0.0))
-        records: list[dict[str, Any]] = payload["results"][batch.seen :]
-        batch.seen += len(records)
+        if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
+            return []
+        try:
+            batch.startup = float(payload.get("startup_seconds", 0.0))
+        except (TypeError, ValueError):
+            batch.startup = 0.0
+        raw = payload["results"][batch.seen :]
+        batch.seen += len(raw)
+        records: list[dict[str, Any]] = []
+        for index, item in enumerate(raw, batch.seen - len(raw)):
+            if isinstance(item, dict) and isinstance(item.get("data_path"), str):
+                records.append(item)
+            else:  # a bad record fails its own entry (the batch's paths are in order)
+                bad: dict[str, Any] = {"ok": False, "error": "malformed worker result", "issues": []}
+                bad["data_path"] = batch.paths[index].text if index < len(batch.paths) else ""
+                records.append(bad)
         return records
 
     def _finish_entry(

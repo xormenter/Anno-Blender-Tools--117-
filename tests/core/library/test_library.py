@@ -283,3 +283,25 @@ def test_healthy_index_survives_reopen(tmp_path: Path) -> None:
     assert idx.get_meta("probe") == "x"
     idx.close()
     assert not (tmp_path / "library_index.sqlite.corrupt").exists()
+
+
+def test_refresh_survives_scan_failure(game: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import anno117_tools.core.library.library_index as li
+
+    real = li.scan_dependencies
+
+    def flaky(data: bytes):  # type: ignore[no-untyped-def]
+        if b"door.cfg" in data:
+            raise RuntimeError("boom")
+        return real(data)
+
+    monkeypatch.setattr(li, "scan_dependencies", flaky)
+    fs = make_fs(game)
+    idx = LibraryIndex(Path(":memory:"))
+    stats = idx.refresh(fs, all_cfgs(fs))
+    assert stats.failed_reads == 1 and stats.added == 4
+
+
+def test_directory_source_rejects_drive_segment(tmp_path: Path) -> None:
+    src = DirectorySource(tmp_path, "t")
+    assert not src.exists(DataPath.of("c" + ":/x/y.ini"))

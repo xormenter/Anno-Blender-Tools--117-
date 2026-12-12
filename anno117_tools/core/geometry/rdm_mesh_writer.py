@@ -119,6 +119,13 @@ def write_rdm_mesh(arrays: MeshArrays, fmt: VertexFormat, material_count: int, m
     if not subs:
         subs = [Submesh(0, int(arrays.corner_vertex.size), 0)]
     count = max(material_count, len(meta.material_names), 1)
+    if any(
+        s.first_corner < 0 or s.corner_count < 0 or s.first_corner + s.corner_count > arrays.corner_vertex.size
+        for s in subs
+    ):
+        raise WriteError("submesh range exceeds index count")
+    if arrays.joint_weights is not None and (arrays.joint_weights.ndim != 2 or arrays.joint_weights.shape[1] != 4):
+        raise WriteError("joint_weights must have 4 columns")
     if any(s.material_index >= count or s.material_index < 0 for s in subs):
         raise WriteError(f"submesh material index exceeds material count {count}")
     names = [meta.material_names[i] if i < len(meta.material_names) else f"material{i}" for i in range(count)]

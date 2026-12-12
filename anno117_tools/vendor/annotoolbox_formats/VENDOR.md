@@ -32,7 +32,7 @@ file-level `# ruff: noqa: E501, UP031` (upstream style, not reformatted). Only `
 `write_rdm` and `write_animation_rdm` take the keyword arguments `header1_size`, `export_path`, `header1_floats`;
 `write_file` passes them from `SRdmFile`. No alignment/padding patch was needed.
 
-## Round trip (`tools/rdm_roundtrip_corpus.py --game "D:/Anno-Modding/Anno 117/data" --sample 2000 --seed 2026`)
+## Round trip (`tools/rdm_roundtrip_corpus.py --game "D:/Games/Anno 117/data" --sample 2000 --seed 2026`)
 
 | | Byte-identical | Field-equal only | Different | Errors |
 |---|---|---|---|---|

@@ -21,7 +21,7 @@ class ANNO_PT_animation_hint(bpy.types.Panel):
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
     bl_category = "Anno Animation"
-    bl_order = 30
+    bl_order = -1
     bl_options: ClassVar[set[str]] = {"HIDE_HEADER"}
 
     def draw(self, context: Any) -> None:
@@ -29,7 +29,7 @@ class ANNO_PT_animation_hint(bpy.types.Panel):
         layout = self.layout
         try:
             if find_asset_root(active_element_object(context)) is None:
-                layout.label(text="Select part of an asset", icon="INFO")
+                layout.label(text="Select an Anno asset (or any part of it) to edit its animation", icon="INFO")
         except Exception:
             report_error("animation hint panel failed to draw", once=True, logger=log)
             layout.label(text="Animation hint panel failed, see the log", icon="ERROR")

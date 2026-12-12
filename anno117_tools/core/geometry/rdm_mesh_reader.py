@@ -82,6 +82,8 @@ def _decode_skeleton(sk: SSkeleton) -> Skeleton:
 def _decode_mesh(mesh: SMesh) -> RdmMesh:
     fmt = VertexFormat.from_vendor(mesh.elements)
     v = mesh.vertex_count
+    if sum(ve.size for ve in fmt.elements) > mesh.stride:
+        raise ReadError(f"mesh {mesh.name!r}: vertex format is wider than the mesh stride {mesh.stride}")
     raw = np.frombuffer(mesh.vertices, dtype=np.uint8, count=v * mesh.stride).reshape(v, mesh.stride)
     positions: F32 | None = None
     dirs: dict[str, F32] = {}
@@ -149,6 +151,8 @@ def _decode_mesh(mesh: SMesh) -> RdmMesh:
     if n_idx and int(idx.max()) >= v:
         raise ReadError(f"mesh {mesh.name!r}: index out of range")
     subs = [Submesh(s.first_index, s.index_count, s.material) for s in mesh.submeshes]
+    if any(s.first_corner < 0 or s.corner_count < 0 or s.first_corner + s.corner_count > n_idx for s in subs):
+        raise ReadError(f"mesh {mesh.name!r}: submesh range exceeds index count {n_idx}")
     if not subs and n_idx:
         subs = [Submesh(0, n_idx, 0)]
     n_b = directions_to_blender(dirs["N"]) if "N" in dirs else None
@@ -185,6 +189,11 @@ def read_rdm_meshes(data: bytes) -> RdmContent:
     for m in meshes:
         if m.skeleton_index is not None and m.skeleton_index >= len(skeletons):
             log.warning("mesh names skeleton %d of %d", m.skeleton_index, len(skeletons))
+        elif m.skeleton_index is not None and m.arrays.joint_indices is not None and m.arrays.joint_indices.size:
+            count = len(skeletons[m.skeleton_index].joints)
+            ji = m.arrays.joint_indices
+            if count and int(ji.max()) >= count:
+                log.warning("mesh joint index %d >= joint count %d", int(ji.max()), count)
     return RdmContent(meshes, skeletons, len(rdm.materials), rdm)
 
 
@@ -230,7 +239,7 @@ def read_rdm_animations(data: bytes) -> list[AnimationClip]:
     return clips
 
 
-@functools.lru_cache(maxsize=128)
+@functools.lru_cache(maxsize=16)
 def read_rdm_animations_cached(data: bytes) -> tuple[AnimationClip, ...]:
     """``read_rdm_animations`` memoised on the file bytes (measuring and loading a clip decode it once). Read-only."""
     return tuple(read_rdm_animations(data))

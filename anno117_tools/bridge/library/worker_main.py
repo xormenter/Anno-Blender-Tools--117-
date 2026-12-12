@@ -26,7 +26,14 @@ log = logging.getLogger("anno117_tools.bridge.library.worker_main")
 def _write_result(path: Path, payload: dict[str, Any]) -> None:
     temp = path.with_name(path.name + ".tmp")
     temp.write_text(json.dumps(payload), encoding="utf-8")
-    temp.replace(path)
+    for attempt in range(5):
+        try:
+            temp.replace(path)
+            return
+        except PermissionError:  # Windows: the reader may hold the file open for a moment
+            if attempt == 4:
+                raise
+            time.sleep(0.05 * (attempt + 1))
 
 
 def _package(script: Path) -> tuple[str, Path]:

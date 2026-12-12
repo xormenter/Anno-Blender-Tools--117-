@@ -1,6 +1,6 @@
 # Review 1 (QA)
 
-Zip: dist/anno117_tools-0.1.0.zip (5,921,139 bytes; build OK, `extension validate` OK).
+Zip: dist/anno117_tools-<version>.zip (5,921,139 bytes; build OK, `extension validate` OK).
 Environment: Blender 5.3.0, headless (`-b`) because the Blender MCP tools were not available to this reviewer; renders are Workbench renders (docs/qa/img/r*.png), not GUI viewport screenshots. Library panel UI and library build were NOT exercised.
 
 ## Verified
